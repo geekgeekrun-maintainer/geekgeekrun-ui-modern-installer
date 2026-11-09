@@ -23,7 +23,9 @@ LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 ```
 
 `MT_EXE`、`PLUGIN_DIR`、`PRODUCT_NAME`、`PRODUCT_DIR`、`PRODUCT_EXE`、`PRODUCT_VERSION` 由 `build.ps1`
-以 `/D` 传入。`/DBASELINE` 时不使用插件、使用原生 `Page directory` + `Page instfiles`（体积对照用）。
+以 `/D` 传入。`/DBASELINE` 时不使用插件，改为经典 MUI2 界面作为体积对照（Constitution 原则 III 的口径）：
+`!include MUI2.nsh`，页面 `MUI_PAGE_DIRECTORY` → `MUI_PAGE_INSTFILES` → `MUI_PAGE_FINISH`，
+`MUI_LANGUAGE "English"` / `"SimpChinese"`，payload 与正式包相同。
 
 ## 页面编排
 

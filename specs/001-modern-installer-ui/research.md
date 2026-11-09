@@ -106,6 +106,12 @@
   - 选择退出 → `Abort` → `.onInstFailed` 中静默执行 `uninstall.exe /S _?=$INSTDIR` 按日志删除（只删本次写入的文件，
     不会误删用户已有目录中的文件），然后退出。
 - **Alternatives**: NSIS 默认的 Abort/Retry/Ignore 原生消息框——不符合 FR-030“在安装器内显示”，否决。
+- **Open question（`/speckit-analyze` C2）**: NSIS 文档只保证 `SetOverwrite try` 在“无法覆盖”时设置错误标志，
+  其他失败（目标只读、目录拒绝写入、磁盘写满）是否也只设错误标志而不弹原生对话框尚未验证。
+  由 Phase 2 的 spike（`installer/spike/file-errors.nsi`）逐一验证 4 种失败，结论写回本节。
+- **Fallback**（任一失败会弹原生框时）: 插件在首次从 NSIS 工作线程收到 `SetStage` 调用时，为该线程安装
+  `WH_CBT` 线程钩子，拦截 NSIS 创建的 `#32770` 消息框，改用应用内 RetryDialog 显示，并把用户选择映射回
+  `IDRETRY` / `IDABORT`（忽略按钮不提供）。
 
 ## R9. 前置校验（FR-015）
 
@@ -140,7 +146,9 @@
   - 估算：单张 250% 约 1900×900 JPEG ≈ 60 KB，6 个倍率合计 ≈ 150 KB；6 组图片 ≈ 0.9 MB。
     DuiLib 静态链接 + 插件代码 ≈ 0.8 MB（LZMA 后约 0.4 MB）。总增量预计 ≈ 1.4 MB < 3 MB 预算。
   - `scripts/check-assets.ps1` 校验所有位图的倍率齐全；`scripts/size-report.ps1` 对比同 payload 的
-    基线安装包（`/DBASELINE` 编译出不带插件的经典 instfiles 版本）输出体积增量。
+    基线安装包输出体积增量。基线按 Constitution 原则 III 的口径使用**经典 MUI2**：`/DBASELINE` 时不加载插件，
+    `!include MUI2.nsh`，页面为 `MUI_PAGE_DIRECTORY` → `MUI_PAGE_INSTFILES` → `MUI_PAGE_FINISH`，
+    `MUI_LANGUAGE "English"` / `"SimpChinese"`，payload 与正式包相同（`/speckit-analyze` D2）。
 - **Alternatives**: PNG 渐变占位图——估算 6 组 × 6 倍率超过 4 MB，超出预算，否决。
 
 ## R13. 测试策略（原则 V）
@@ -157,11 +165,25 @@
 
 ## R14. 工具链固定
 
+Constitution 原则 V 要求工具链版本“在仓库中固定”，因此下表都是精确版本，不使用范围
+（`/speckit-analyze` D1）。
+
 | 工具 | 版本 | 固定方式 |
 |------|------|----------|
-| NSIS | 3.13 | `scripts/build.ps1` 检查 `makensis /VERSION`，不符即失败 |
-| Visual Studio | 2022（v143），Windows SDK 10.0.22621+ | `CMakePresets.json` 指定生成器与工具集 |
-| CMake | ≥ 3.25 | `cmake_minimum_required` |
+| NSIS | **3.13** | `scripts/build.ps1` 检查 `makensis /VERSION` = `v3.13`，不符即失败 |
+| Visual Studio | 2022 **17.14**，MSVC 工具集 **v143 / 14.44** | `CMakePresets.json`：`"toolset": {"value": "v143,version=14.44", "strategy": "set"}`；build.ps1 用 vswhere 校验 VS 17.14 与 `VC\Tools\MSVC\14.44.*` |
+| Windows SDK | **10.0.22621.0** | `CMakePresets.json`：`CMAKE_SYSTEM_VERSION=10.0.22621.0`（`mt.exe` 也取自该版本）；build.ps1 校验目录存在 |
+| CMake | **3.31.x**（使用 VS 17.14 自带的 CMake） | `cmake_minimum_required(VERSION 3.31)`；build.ps1 优先使用 VS 自带 cmake 并校验主次版本 |
 | DuiLib_Ultimate | `6c06c41` | git submodule `third_party/duilib` |
+| NSIS 插件 API 源码 | NSIS 3.13（`kichik/nsis` 标签 `v313`） | 固定拷贝 `third_party/nsis-pluginapi/`（见 R15） |
 | doctest | 2.4.11 | git submodule `third_party/doctest` |
 | Pester | 5.x | `tests/requirements.psd1` |
+
+## R15. NSIS 插件 API 的来源
+
+- **发现**: NSIS 3.13 安装目录的 `Examples/Plugin/nsis/` 只有 `pluginapi.h`、`api.h`、`nsis_tchar.h` 和
+  预编译的 `pluginapi-x86-unicode.lib`，**没有 `pluginapi.c`**（已在本机 NSIS 3.13 上核实）。
+  预编译 lib 的 C 运行库类型未知，与 `/MT` 混用可能产生 `LNK4098` 等链接冲突。
+- **Decision**: 从 NSIS 官方 GitHub 镜像 `kichik/nsis` 标签 `v313` 的 `Contrib/ExDLL/` 复制
+  `pluginapi.c`、`pluginapi.h`、`api.h`、`nsis_tchar.h` 到 `third_party/nsis-pluginapi/`（zlib 许可证，
+  附 `README.md` 注明来源与标签），与插件一起以 `/MT` 编译。构建不再依赖 NSIS 安装目录中的插件 API 文件。

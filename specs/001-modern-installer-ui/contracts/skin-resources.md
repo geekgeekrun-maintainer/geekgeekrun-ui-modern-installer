@@ -54,11 +54,14 @@ skin/
 
 ## 自定义控件属性
 
+**颜色写法**：所有颜色属性统一使用 Duilib 的 `#AARRGGBB`（例如 `#66FFFFFF` 为 40% 不透明白色）；
+不透明颜色可写 `#RRGGBB`。不要使用 CSS 风格的 `#RRGGBBAA`。
+
 | 控件 | 属性 | 示例 |
 |------|------|------|
 | GradientButton | `gradient="#14E2F0,#4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` | 开始安装 / 立刻启动 |
 | CaptionButton | `glyph="min|close"` `hovercolor="#3AA8E0"` `fade="vertical"` `corner="tr"` | 右上角按钮 |
-| ShimmerProgress | `fill="#0070C0,#00A89C"` `track="#FFB4D2A0"` `shimmercolor="#FFFFFFC0"` | 进度条 |
+| ShimmerProgress | `fill="#0070C0,#00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
 | Carousel | `interval="5000"` `anim="400"` `arrowsize="64"` `dotsize="8,14"` | 轮播 |
 | VectorCheckBox | `boxsize="22"` `checkcolor="#14E2F0"` | 协议 / 快捷方式 |
 

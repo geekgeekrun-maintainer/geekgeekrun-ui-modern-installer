@@ -17,11 +17,13 @@ HiDPI 方面：`!packhdr` + `mt.exe` 把 Per-Monitor v2 写进 manifest，插件
 
 ## Technical Context
 
-**Language/Version**: C++17（MSVC v143，Win32/x86 Unicode，`/MT` 静态运行库）；NSIS 3.13 脚本（x86-unicode）；
-PowerShell 7（构建与测试脚本）
+**Language/Version**: C++17（VS 2022 17.14，MSVC v143 工具集 14.44，Windows SDK 10.0.22621.0，
+Win32/x86 Unicode，`/MT` 静态运行库）；CMake 3.31；NSIS 3.13 脚本（x86-unicode）；PowerShell 7（构建与测试脚本）。
+版本全部固定，见 research R14
 
 **Primary Dependencies**: DuiLib_Ultimate @ `6c06c41`（静态库，git submodule，补丁见 `patches/duilib/`）；
-GDI+（系统自带）；NSIS 插件 API（取自 NSIS 3.13 安装目录 `Examples/Plugin/nsis`）；doctest 2.4.11（仅测试）
+GDI+（系统自带）；NSIS 3.13 插件 API 源码（固定拷贝在 `third_party/nsis-pluginapi/`，见 research R15）；
+doctest 2.4.11（仅测试）
 
 **Storage**: 无数据库。安装日志 `$INSTDIR\install.log`（回滚 / 卸载用）；卸载信息写入
 `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD`
@@ -123,7 +125,8 @@ demo-app/                     # 演示用 payload：abcd.exe（最小 Win32 窗�
 
 third_party/
 ├── duilib/                   # submodule: qdtroy/DuiLib_Ultimate @ 6c06c41
-└── doctest/                  # submodule: doctest/doctest @ v2.4.11
+├── doctest/                  # submodule: doctest/doctest @ v2.4.11
+└── nsis-pluginapi/           # 固定拷贝：kichik/nsis v313 的 Contrib/ExDLL（pluginapi.c/.h、api.h、nsis_tchar.h）
 
 patches/duilib/               # 0001-shadow-dpi.patch 等，构建前自动应用
 
@@ -194,3 +197,4 @@ Phase 1 设计完成后复核（详见各契约文档）：
 |------|----------|------|
 | `!packhdr` + `mt.exe` 合并 manifest 的方案未经实测（R2） | VI | 第一个 spike 任务验证；失败则先 PATCH 修订 Constitution，再改用 `.onInit` 调用 API |
 | 分层窗口在 250% 下整窗刷新的性能（R5） | IV / SC-004 | spike 测量；不达标则回退到 DWM 圆角 / `SetWindowRgn` |
+| 部分 `File` 写入失败可能弹出 NSIS 原生对话框（R8） | FR-030 / IV | spike 验证 4 种失败；若会弹框，改用工作线程 `WH_CBT` 钩子转为应用内对话框 |

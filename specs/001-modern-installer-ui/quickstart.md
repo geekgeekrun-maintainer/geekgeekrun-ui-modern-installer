@@ -5,9 +5,11 @@
 | 工具 | 版本 | 说明 |
 |------|------|------|
 | Windows | 10 1809+ / 11 | 开发与测试 |
-| Visual Studio 2022 | 17.x，含“使用 C++ 的桌面开发”、Windows SDK 10.0.22621+ | 提供 MSVC v143 与 `mt.exe` |
-| CMake | ≥ 3.25 | VS 自带即可 |
+| Visual Studio 2022 | **17.14**，含“使用 C++ 的桌面开发”、MSVC 工具集 **14.44**、Windows SDK **10.0.22621.0** | 提供 MSVC 与 `mt.exe` |
+| CMake | **3.31.x** | 使用 VS 17.14 自带的即可 |
 | NSIS | **3.13** | 安装到默认目录，或设置环境变量 `NSIS_DIR` |
+
+版本均为精确要求（Constitution 原则 V），`scripts/build.ps1` 会逐项校验，不符即失败。
 | PowerShell | 7.x | 构建与测试脚本 |
 | Pester | 5.x | `Install-Module Pester -MinimumVersion 5.0 -Scope CurrentUser` |
 
@@ -26,7 +28,7 @@ git submodule update --init --recursive      # third_party/duilib, third_party/d
 
 `build.ps1` 依次执行：校验工具版本 → 应用 `patches/duilib/*.patch` → CMake 构建 `ui/`、`demo-app/`、单元测试
 → 打包 `ui/skin` 为 `skin.zip` 并嵌入 DLL → `check-assets.ps1` → `makensis` 生成 `dist/setup.exe`
-→ 生成基线包并输出 `dist/size-report.txt`。任何一步失败即中止。
+→ 生成 MUI2 基线包并输出 `dist/size-report.txt`。任何一步失败即中止。
 
 ## 3. 运行与手动验证
 
