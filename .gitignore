@@ -1,0 +1,29 @@
+# Build outputs
+build/
+out/
+dist/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.lib
+*.exp
+
+# CMake / IDE
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+.vs/
+.vscode/
+*.user
+
+# Qt
+*.qmlc
+*.jsc
+moc_*.cpp
+qrc_*.cpp
+ui_*.h
+
+# Local Claude settings
+.claude/settings.local.json
