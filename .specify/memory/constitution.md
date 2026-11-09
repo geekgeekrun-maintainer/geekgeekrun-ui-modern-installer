@@ -1,5 +1,20 @@
 <!--
 Sync Impact Report
+- Version change: 1.0.1 → 1.1.0 (MINOR: HiDPI guidance materially expanded)
+- Modified principles:
+  IV. 现代化且可访问的体验 — HiDPI requirements split out into a dedicated, testable list
+- Added principles:
+  VI. HiDPI 一等支持 (NON-NEGOTIABLE)
+- Renumbered principles: VI. 简单优先 → VII. 简单优先 (content unchanged)
+- Modified sections:
+  技术约束 — DuiLib_Ultimate DPI capabilities/gaps recorded
+  开发流程与质量门禁 — DPI test matrix added as a merge gate
+- Removed sections: none
+- Templates requiring updates: ✅ none (plan Constitution Check enumerates principles from this file)
+- Follow-up TODOs:
+  - /speckit-plan 中核实所用 NSIS 版本的 ManifestDPIAwareness 支持情况
+
+Previous report (1.0.1):
 - Version change: 1.0.0 → 1.0.1 (PATCH: resolves deferred UI framework TODO; no principle added
   or removed)
 - Modified principles:
@@ -74,7 +89,7 @@ Previous report (1.0.0):
 
 - 无边框自绘窗口、圆角/阴影、过渡动画等现代视觉 MUST 在 Windows 10 1809+ 与 Windows 11 上
   表现一致；在不支持的特性上 MUST 优雅降级而非报错。
-- MUST 支持 Per-Monitor DPI v2，在 100%–250% 缩放下无模糊、无裁切。
+- HiDPI 要求见原则 VI。
 - MUST 支持完整键盘操作（Tab/Enter/Esc）与读屏软件可读的控件名称。
 - 所有界面文案 MUST 外置为可翻译资源，至少提供 `zh-CN` 与 `en-US`；NSIS 使用 Unicode 版本。
 - 动画 MUST 尊重系统“显示动画”设置。
@@ -88,11 +103,33 @@ Previous report (1.0.0):
 - 每个 feature MUST 附带可自动执行的冒烟测试：静默安装 → 校验文件/注册表/快捷方式 →
   静默卸载 → 校验无残留。
 - 插件契约 MUST 有契约测试（用最小 `.nsi` 驱动插件导出函数）。
-- 涉及视觉的变更 SHOULD 附截图（100% 与 200% DPI）供评审。
+- 涉及视觉的变更 MUST 附 DPI 截图（见「开发流程与质量门禁」）供评审。
 
 **Rationale**: 安装器的缺陷往往只在干净机器上暴露，自动化冒烟测试是唯一可靠的防线。
 
-### VI. 简单优先
+### VI. HiDPI 一等支持 (NON-NEGOTIABLE)
+
+- 安装器进程 MUST 是 Per-Monitor DPI aware（优先 Per-Monitor v2，系统不支持时回退到
+  Per-Monitor）。感知模式 MUST 通过 NSIS 生成的 manifest 声明（`ManifestDPIAware` /
+  `ManifestDPIAwareness`），MUST NOT 依赖插件在窗口创建后调用 `SetProcessDpiAwareness`。
+- 窗口创建时 MUST 按其所在显示器的 DPI 初始化缩放（`CDPI::GetDPIOfMonitor`），
+  MUST NOT 只取主显示器 DPI。
+- 每个 Duilib 窗口 MUST 处理 `WM_DPICHANGED`：调用 `SetDPI` + `ResetDPIAssets`，
+  并按系统建议的矩形调整窗口位置与大小；在不同缩放的显示器之间拖动窗口时 MUST 即时重排。
+- XML 皮肤中的尺寸一律按 96 DPI（100%）书写，由 Duilib 缩放；C++ 代码中出现的像素值
+  MUST 经过 `GetDPIObj()->Scale()`。
+- 位图资源 MUST 提供 `@125`、`@150`、`@175`、`@200`、`@250` 倍率版本（Duilib 按
+  `name@<scale>.png` 自动选择）；构建脚本 MUST 校验缺失的倍率并使构建失败。
+  能用 Duilib 的颜色/边框/圆角属性绘制的元素 SHOULD 不使用位图，以控制体积（原则 III）。
+- 字体、文本输入框（含原生 EDIT 控件）、阴影、圆角、命中区域（拖动/缩放/按钮）在所有
+  支持的缩放下 MUST 与视觉一致，无模糊、裁切或错位。
+- 支持的缩放范围：100%、125%、150%、175%、200%、250%。
+
+**Rationale**: 现在的笔记本和 4K 显示器默认缩放都在 125% 以上，安装界面一旦发虚或错位，
+“现代化 UI”的目标就失败了。DuiLib_Ultimate 提供了缩放能力，但 DPI 变化处理需要应用层自己
+接入，因此必须作为硬性规则写明。
+
+### VII. 简单优先
 
 - 这是一个演示/模板项目：只实现 spec 中明确要求的页面与能力，YAGNI。
 - 优先使用 NSIS 自带能力与成熟插件；引入新的第三方依赖 MUST 在 plan 中说明替代方案为何不可行。
@@ -107,6 +144,10 @@ Previous report (1.0.0):
 - **UI 框架**: Duilib（DuiLib_Ultimate），以 git submodule 固定到指定 commit，编译为静态库
   链接进 NSIS 插件 DLL；界面使用 XML 皮肤描述，皮肤与图片资源打包为 zip 嵌入 DLL 资源。
   对 Duilib 源码的修改 MUST 以补丁形式记录在仓库中，便于升级上游。
+- **Duilib HiDPI 现状**（已核实上游源码）: `CDPI` 提供 Per-Monitor（v1）感知、按显示器取 DPI
+  与坐标缩放；`CPaintManagerUI::SetDPI`/`ResetDPIAssets` 切换缩放并按 `@<scale>` 后缀加载位图；
+  `WM_DPICHANGED` 不由框架自动处理，需在窗口基类中统一接入（参考上游 `Demos/HiDPITest`）。
+  Per-Monitor v2 上下文、原生 EDIT 控件字体等不足之处按补丁方式修复。
 - **权限**: 默认按需提权；同时支持 per-user（无需管理员）与 per-machine 安装模式。
 - **签名**: 发布构建 SHOULD 支持对 `setup.exe` 与卸载程序进行 Authenticode 签名（可配置跳过）。
 - **仓库结构（建议）**: `installer/`（NSIS 脚本）、`ui/`（插件源码）、`third_party/duilib/`（submodule）、`resources/`（皮肤、图标、
@@ -116,9 +157,12 @@ Previous report (1.0.0):
 
 - 所有功能按 Spec Kit 流程推进：`/speckit-specify` → （可选 `/speckit-clarify`）→
   `/speckit-plan` → `/speckit-tasks` → （可选 `/speckit-analyze`）→ `/speckit-implement`。
-- `/speckit-plan` 中的 Constitution Check MUST 逐条核对原则 I–VI；任何偏离 MUST 写入
+- `/speckit-plan` 中的 Constitution Check MUST 逐条核对原则 I–VII；任何偏离 MUST 写入
   Complexity Tracking 并给出理由。
-- 合并前门禁：一键构建通过、冒烟测试通过、体积报告在预算内、插件契约文档与实现一致。
+- 合并前门禁：一键构建通过、冒烟测试通过、体积报告在预算内、插件契约文档与实现一致、
+  位图倍率校验通过。
+- 涉及界面的变更 MUST 附 DPI 测试矩阵结果：100% / 150% / 200% / 250% 截图，以及在两块不同
+  缩放显示器间拖动窗口的验证（无条件时可在一台机器上运行中途修改缩放来替代）。
 - 每个 feature 在独立分支上开发（`NNN-short-name`），提交信息使用 Conventional Commits。
 
 ## Governance
@@ -128,4 +172,4 @@ Previous report (1.0.0):
 - 版本策略：删除或重新定义原则为 MAJOR；新增原则/章节或实质扩展为 MINOR；措辞澄清为 PATCH。
 - 每次 `/speckit-plan` 与代码评审都 MUST 核对本文件的合规性。
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-09 | **Last Amended**: 2026-11-09
+**Version**: 1.1.0 | **Ratified**: 2026-11-09 | **Last Amended**: 2026-11-09
