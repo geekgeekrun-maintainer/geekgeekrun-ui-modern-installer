@@ -1,5 +1,17 @@
 <!--
 Sync Impact Report
+- Version change: 1.0.0 → 1.0.1 (PATCH: resolves deferred UI framework TODO; no principle added
+  or removed)
+- Modified principles:
+  I. 安装逻辑与界面分离 — UI 层明确为 Duilib
+  II. 稳定的插件契约 — rationale no longer references dual Qt/Duilib implementations
+  III. 零运行时依赖与体积预算 — Qt budget removed; Duilib must be statically linked
+- Modified sections: 技术约束 — UI 框架 fixed to DuiLib_Ultimate (static lib, pinned submodule)
+- Removed sections: none
+- Templates requiring updates: ✅ none (plan/spec/tasks templates are framework-agnostic)
+- Follow-up TODOs: none
+
+Previous report (1.0.0):
 - Version change: (template) → 1.0.0
 - Modified principles: n/a (initial adoption)
 - Added principles:
@@ -17,9 +29,8 @@ Sync Impact Report
   ✅ .specify/templates/spec-template.md — no mandatory section added/removed
   ✅ .specify/templates/tasks-template.md — task categories (setup/tests/core/polish) cover the
      principle-driven work (build, smoke tests, size checks)
-- Follow-up TODOs:
-  - UI 框架最终选型（Qt 6 静态 vs Duilib）在第一个 feature 的 /speckit-plan 阶段决定，并回写到
-    「技术约束」一节（PATCH 版本）
+- Follow-up TODOs (resolved in 1.0.1):
+  - UI 框架最终选型 → Duilib
 -->
 
 # NSIS Modern UI Demo Constitution
@@ -30,7 +41,7 @@ Sync Impact Report
 
 - NSIS 脚本 (`.nsi`/`.nsh`) 是安装行为的唯一事实来源：文件释放、注册表、快捷方式、卸载、
   权限提升、回滚 MUST 全部在 NSIS 中实现。
-- UI 层（Qt 或 Duilib）MUST 只负责呈现与收集用户输入（安装路径、组件勾选、协议同意等），
+- UI 层（Duilib）MUST 只负责呈现与收集用户输入（安装路径、组件勾选、协议同意等），
   并通过插件契约把结果交还给 NSIS；UI 层 MUST NOT 直接写文件系统或注册表来完成安装步骤。
 - 静默安装 (`/S`) MUST 在完全不加载 UI 插件的情况下得到与默认选项一致的安装结果。
 
@@ -45,15 +56,15 @@ Sync Impact Report
 - 长耗时安装步骤 MUST 在后台线程执行，UI 线程 MUST NOT 被 NSIS 的同步操作阻塞
   （窗口不得出现“未响应”）。
 
-**Rationale**: 明确的边界让 Qt 与 Duilib 两种实现可以对照验证，也让 NSIS 脚本作者不需要
-了解 C++ 细节。
+**Rationale**: 明确的边界让 NSIS 脚本作者不需要了解 C++/Duilib 细节，也让 UI 皮肤与页面可以
+独立迭代而不影响安装逻辑。
 
 ### III. 零运行时依赖与体积预算
 
 - 最终产物 MUST 是单个 `setup.exe`，在干净的目标系统上无需预装任何运行库
-  （VC++ Redist、Qt DLL、.NET 等）即可运行；C++ 运行库与 UI 框架 MUST 静态链接或随包内嵌解压。
-- UI 引入的额外体积（相对同样 payload 的经典 NSIS MUI2 安装包）MUST 有明确预算并在每次构建
-  时输出：Duilib 方案 ≤ 3 MB，Qt 方案 ≤ 15 MB（压缩后）。超出预算 MUST 在 plan 的
+  （VC++ Redist、.NET 等）即可运行；C++ 运行库（`/MT`）与 Duilib MUST 静态链接进插件 DLL。
+- UI 引入的额外体积（相对同样 payload 的经典 NSIS MUI2 安装包）MUST 在每次构建时输出，
+  预算为 ≤ 3 MB（压缩后，含皮肤与图片资源）。超出预算 MUST 在 plan 的
   Complexity Tracking 中说明理由。
 - 启动到首屏可交互 SHOULD ≤ 1.5 秒（普通 SSD 机器）。
 
@@ -73,7 +84,7 @@ Sync Impact Report
 ### V. 可重复构建与自动化验证
 
 - 从干净检出到产出 `setup.exe` MUST 只需一条命令（如 `scripts/build.ps1`），
-  工具链版本（NSIS、CMake、MSVC、Qt/Duilib）MUST 在仓库中固定。
+  工具链版本（NSIS、CMake、MSVC、Duilib）MUST 在仓库中固定。
 - 每个 feature MUST 附带可自动执行的冒烟测试：静默安装 → 校验文件/注册表/快捷方式 →
   静默卸载 → 校验无残留。
 - 插件契约 MUST 有契约测试（用最小 `.nsi` 驱动插件导出函数）。
@@ -93,11 +104,12 @@ Sync Impact Report
 - **目标平台**: Windows 10 1809+ / Windows 11，x64（x86 与 ARM64 为可选扩展）。
 - **安装引擎**: NSIS 3.x Unicode 版本。
 - **UI 层语言**: C++17，MSVC 2022 工具链，CMake 构建插件 DLL。
-- **UI 框架**: Qt 6（静态构建，Widgets 或 QML）或 Duilib（如 DuiLib_Ultimate），
-  最终选型在首个 feature 的 `/speckit-plan` 中依据原则 III、IV 决定并记录。
+- **UI 框架**: Duilib（DuiLib_Ultimate），以 git submodule 固定到指定 commit，编译为静态库
+  链接进 NSIS 插件 DLL；界面使用 XML 皮肤描述，皮肤与图片资源打包为 zip 嵌入 DLL 资源。
+  对 Duilib 源码的修改 MUST 以补丁形式记录在仓库中，便于升级上游。
 - **权限**: 默认按需提权；同时支持 per-user（无需管理员）与 per-machine 安装模式。
 - **签名**: 发布构建 SHOULD 支持对 `setup.exe` 与卸载程序进行 Authenticode 签名（可配置跳过）。
-- **仓库结构（建议）**: `installer/`（NSIS 脚本）、`ui/`（插件源码）、`resources/`（皮肤、图标、
+- **仓库结构（建议）**: `installer/`（NSIS 脚本）、`ui/`（插件源码）、`third_party/duilib/`（submodule）、`resources/`（皮肤、图标、
   语言包）、`scripts/`（构建与测试脚本）、`tests/`（冒烟/契约测试）、`docs/`。
 
 ## 开发流程与质量门禁
@@ -116,4 +128,4 @@ Sync Impact Report
 - 版本策略：删除或重新定义原则为 MAJOR；新增原则/章节或实质扩展为 MINOR；措辞澄清为 PATCH。
 - 每次 `/speckit-plan` 与代码评审都 MUST 核对本文件的合规性。
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-09 | **Last Amended**: 2026-11-09
+**Version**: 1.0.1 | **Ratified**: 2026-11-09 | **Last Amended**: 2026-11-09

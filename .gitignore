@@ -18,12 +18,5 @@ CMakeFiles/
 .vscode/
 *.user
 
-# Qt
-*.qmlc
-*.jsc
-moc_*.cpp
-qrc_*.cpp
-ui_*.h
-
 # Local Claude settings
 .claude/settings.local.json

@@ -1,9 +1,9 @@
 # NSIS Modern UI Demo
 
-基于 **NSIS** + **Qt / Duilib** 的现代化界面 Windows 安装包示例。
+基于 **NSIS** + **Duilib** 的现代化界面 Windows 安装包示例。
 
 - NSIS 负责全部安装逻辑（释放文件、注册表、快捷方式、卸载）。
-- Qt 或 Duilib 编写的 NSIS 插件 DLL 只负责现代化界面（无边框窗口、动画、HiDPI、多语言）。
+- 基于 Duilib（DuiLib_Ultimate）编写的 NSIS 插件 DLL 只负责现代化界面（无边框窗口、动画、HiDPI、多语言）。
 - 产物为单个、无需额外运行库的 `setup.exe`，并支持 `/S` 静默安装。
 
 项目原则见 [.specify/memory/constitution.md](.specify/memory/constitution.md)。
@@ -25,4 +25,4 @@
 - Windows 10 1809+ / Windows 11
 - NSIS 3.x（Unicode）
 - Visual Studio 2022（MSVC, C++17）、CMake 3.25+
-- Qt 6（静态构建）或 Duilib —— 在首个 feature 的 plan 阶段选定
+- Duilib（DuiLib_Ultimate，作为 git submodule 静态链接）
