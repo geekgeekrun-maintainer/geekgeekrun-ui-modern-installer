@@ -1,0 +1,105 @@
+# Contract: DuiInstaller 插件（v1.0.0）
+
+**Status**: Draft（随实现发布到 `docs/plugin-contract.md`，Constitution 原则 II）
+**Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
+
+## 通用约定
+
+- 调用语法：`DuiInstaller::<Function> [args...]`，参数按 NSIS 惯例**从左到右依次出栈**。
+- 返回值：压栈（调用方随后 `Pop`）。无返回值的函数不压栈。
+- 插件在首次调用时 `extra->RegisterPluginCallback` 保持常驻，`NSPIM_UNLOAD` 时销毁窗口、停止定时器、移除钩子。
+- **静默模式**：所有函数检测 `extra->exec_flags->silent`；为真时立即返回（有返回值的函数压默认值，见各函数）。
+  正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
+- **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
+  标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
+- **版本**：`DuiInstaller::GetVersion` 返回 `1.0.0`。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+
+## 函数
+
+### `Init <langId> <productName> <productDirName>` — UI 线程，`.onGUIInit`
+
+- 隐藏 NSIS 主窗口（移出屏幕 + alpha 0 + 工具窗口样式），创建 Duilib 顶层窗口（初始不可见），按 `langId`
+  （`$LANGUAGE`，1033 / 2052，其他值按 1033）加载皮肤语言包，记录产品名与目录名。
+- 按窗口将出现的显示器 DPI 初始化缩放；设置 `DUI_FORCE_SCALE` 环境变量时使用指定缩放（仅调试 / 截图）。
+- 返回：`ok` 或 `error:<原因>`（例如皮肤资源损坏）。脚本在 `error` 时应 `Abort` 并显示原生消息框。
+
+### `RegisterCallback <name> <funcAddress>` — UI 线程
+
+- 注册 NSIS 回调函数，`funcAddress` 来自 `GetFunctionAddress`。v1.0.0 定义的回调：
+
+| name | 何时调用 | 输入 | 输出 |
+|------|----------|------|------|
+| `validate` | 首页点击“开始安装”、插件路径规则检查通过后 | `$INSTDIR` = 用户输入路径 | `$R9` = 结果码，`$R8` = 附加数据（见 data-model §2） |
+
+- 插件通过 `extra->ExecuteCodeSegment(funcAddress - 1, hwndParent)` 在 UI 线程同步调用。
+- 无返回值。
+
+### `ShowWelcome` — UI 线程，`Page custom` 的 create 函数
+
+- 显示窗口（首次显示时居中淡入），切换到首页，**运行模态消息循环**直至：
+  - 用户点击“开始安装”且校验通过（含 `nonempty` 覆盖确认）→ 写 `$INSTDIR`，返回 `next`；
+  - 用户点击关闭 / Esc 并在确认框选择“是” → 返回 `cancel`。
+- 返回：`next` | `cancel`。静默模式返回 `next`。
+
+### `AttachProgress` — UI 线程，`Page instfiles` 的 show 函数
+
+- 查找 instfiles 内层对话框的进度条（控件 ID 1004）并子类化，转发 `PBM_SETPOS` / `PBM_SETRANGE32`；
+  切换到进度页，启动轮播与扫光，禁用关闭按钮。
+- 无返回值。
+
+### `SetStage <text>` — 任意线程（通常在 Section 中）
+
+- 设置当前阶段描述（已本地化的文字，例如 “解压文件”），状态文字显示为 `正在<text>(<percent>%)`
+  （英文为 `<text>... (<percent>%)`，格式串来自语言包 `progress.format`）。
+- 工作线程调用时用 `PostMessage` 封送，不阻塞安装。
+- 无返回值。
+
+### `AskRetry <reason>` — 任意线程（通常在 `DuiFile` 宏中）
+
+- 暂停轮播，显示应用内错误对话框（原因 + “重试” / “退出”），**阻塞调用线程**直到用户选择
+  （工作线程调用时用 `SendMessage` 封送到 UI 线程，UI 线程保持响应）。
+- 返回：`retry` | `abort`。静默模式返回 `abort`。
+
+### `ShowFinish` — UI 线程，`Page custom` 的 create 函数
+
+- 停止轮播与扫光，切换到完成页（关闭按钮恢复可用），模态运行直至用户点击 “立刻启动” / “完成安装” / 关闭。
+- 返回（两次压栈，先 `Pop` 得到动作）：
+  1. `launch` | `finish`
+  2. `1` | `0`（是否创建桌面快捷方式）
+- 静默模式不应调用；若调用返回 `finish`、`1`。
+
+### `ShowError <message>` — UI 线程
+
+- 在当前窗口显示仅含“退出”按钮的错误对话框（用于 `.onInstFailed` 等无法重试的场景），模态直至关闭。
+- 无返回值。
+
+### `Close` — UI 线程
+
+- 淡出并销毁 Duilib 窗口、恢复 NSIS 主窗口原状（便于后续原生消息框正确定位）。可重复调用。
+- 无返回值。
+
+### `GetVersion` — 任意线程
+
+- 返回：契约版本字符串，例如 `1.0.0`。
+
+## 自动化与调试开关（环境变量）
+
+| 变量 | 作用 |
+|------|------|
+| `DUI_FORCE_SCALE=<100..250>` | 忽略系统 DPI，强制以该缩放渲染（截图矩阵用） |
+| `DUI_AUTOMATION=1` | 模态页面启用自动化友好行为：禁用淡入淡出、轮播 / 扫光仍运行；所有控件保证有 MSAA 名称 |
+| `DUI_LOG=<path>` | 输出调试日志（页面切换、DPI 变化、回调结果） |
+
+## 错误处理
+
+- 参数缺失或格式错误：函数不崩溃，按默认值处理，并写入 `DUI_LOG`（若开启）。
+- 回调未注册而需要 `validate`：视为 `ok`（便于契约测试）；正式脚本必须注册。
+- 插件内部异常不跨越 DLL 边界：所有导出函数入口用 `try/catch(...)` 包裹，失败时按“静默默认值”返回。
+
+## 契约测试（tests/contract）
+
+每个函数至少一个最小 `.nsi` 驱动脚本 + Pester 断言：
+- 返回值与压栈顺序（`ShowFinish` 两个值的顺序）；
+- 静默模式默认值；
+- `SetStage` / `AskRetry` 从工作线程调用不死锁（Section 中调用，5 s 超时）；
+- `validate` 回调的 `$R9` / `$R8` 被正确解析（用固定结果码的假回调）。
