@@ -1,0 +1,198 @@
+#include <shobjidl.h>
+
+#include "app/InstallerWindow.h"
+#include "app/Log.h"
+#include "app/ModalLoop.h"
+#include "app/Pages.h"
+#include "app/SkinResources.h"
+#include "controls/ButtonControls.h"
+#include "core/PathRules.h"
+#include "plugin/App.h"
+
+namespace dui {
+namespace {
+
+const wchar_t* PathErrorKey(core::PathError e) {
+    switch (e) {
+    case core::PathError::Empty: return L"path.err.empty";
+    case core::PathError::NotAbsolute: return L"path.err.not_absolute";
+    case core::PathError::IllegalChar: return L"path.err.illegal_char";
+    case core::PathError::DriveRootOnly: return L"path.err.drive_root";
+    case core::PathError::TooLong: return L"path.err.too_long";
+    default: return nullptr;
+    }
+}
+
+std::wstring ExistingAncestor(std::wstring path) {
+    while (!path.empty()) {
+        const DWORD attrs = GetFileAttributesW(path.c_str());
+        if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) return path;
+        const size_t slash = path.find_last_of(L'\\');
+        if (slash == std::wstring::npos) break;
+        path.resize(slash);
+    }
+    return {};
+}
+
+std::wstring KbToMb(const std::wstring& kb) {
+    const double mb = _wtof(kb.c_str()) / 1024.0;
+    wchar_t buf[32];
+    swprintf_s(buf, mb >= 10 ? L"%.0f" : L"%.1f", mb);
+    return buf;
+}
+
+}  // namespace
+
+void WelcomePage::Enter(const std::wstring& initialPath) {
+    result_ = Result::None;
+    if (auto* edit = w_.Find<CControlUI>(L"edit_path")) edit->SetText(initialPath.c_str());
+    ClearError();
+    w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });
+    w_.SetKeyHandler([this](WPARAM k) { return OnKey(k); });
+    w_.SetCloseHandler([this] {
+        DialogSpec spec;
+        spec.title = LangText(L"confirm.exit_title");
+        spec.body = LangText(L"confirm.exit");
+        spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
+        spec.cancelIndex = 0;
+        spec.defaultIndex = 0;
+        if (w_.ShowDialog(spec) == 1) result_ = Result::Cancel;
+    });
+    w_.ShowPage(InstallerWindow::Page::Welcome);
+}
+
+WelcomePage::Result WelcomePage::Run() {
+    modal::Run([this] { return result_ != Result::None; });
+    if (result_ == Result::None) result_ = Result::Cancel;  // WM_QUIT
+    return result_;
+}
+
+void WelcomePage::OnNotify(TNotifyUI& msg) {
+    const CDuiString name = msg.pSender ? msg.pSender->GetName() : CDuiString();
+    if (msg.sType == DUI_MSGTYPE_CLICK) {
+        if (name == L"btn_install") OnInstall();
+        else if (name == L"btn_browse") OnBrowse();
+    } else if (msg.sType == DUI_MSGTYPE_LINK && name == L"link_license") {
+        OnLicense();
+    } else if (msg.sType == DUI_MSGTYPE_RETURN && name == L"edit_path") {
+        OnInstall();  // Enter inside the native edit window
+    } else if (msg.sType == DUI_MSGTYPE_TEXTCHANGED && name == L"edit_path") {
+        ClearError();
+    } else if (msg.sType == DUI_MSGTYPE_SELECTCHANGED && name == L"chk_agree") {
+        ClearError();
+    }
+}
+
+bool WelcomePage::OnKey(WPARAM key) {
+    if (key != VK_RETURN) return false;
+    CControlUI* focus = w_.PM().GetFocus();
+    // Enter on a focused button / link / checkbox activates that control (DuiLib default).
+    if (focus && (focus->GetInterface(DUI_CTR_BUTTON) || focus->GetInterface(L"LinkText"))) return false;
+    OnInstall();  // otherwise Enter = "开始安装" (FR-051)
+    return true;
+}
+
+void WelcomePage::ShowError(const std::wstring& text) {
+    if (auto* label = w_.Find<CControlUI>(L"lbl_path_error")) {
+        label->SetText(text.c_str());
+        label->SetVisible(true);
+        a11y::NotifyFocus(label);
+    }
+    Log(L"welcome error: %s", text.c_str());
+}
+
+void WelcomePage::ClearError() {
+    if (auto* label = w_.Find<CControlUI>(L"lbl_path_error")) label->SetVisible(false);
+}
+
+void WelcomePage::OnInstall() {
+    auto* agree = w_.Find<COptionUI>(L"chk_agree");
+    if (agree && !agree->IsSelected()) {
+        if (auto* box = static_cast<VectorCheckBoxUI*>(agree->GetInterface(L"VectorCheckBox"))) box->Flash();
+        agree->SetFocus();
+        ShowError(LangText(L"welcome.need_agree"));
+        return;
+    }
+    auto* edit = w_.Find<CControlUI>(L"edit_path");
+    const std::wstring raw = edit ? edit->GetText().GetData() : L"";
+    if (const wchar_t* key = PathErrorKey(core::ValidatePath(raw))) {
+        ShowError(LangText(key));
+        if (edit) edit->SetFocus();
+        return;
+    }
+    const std::wstring path = core::NormalizePath(raw);
+    if (edit && path != raw) edit->SetText(path.c_str());
+
+    const ValidationResult vr = App::Get().Validate(path);
+    if (vr.code == L"ok") {
+        result_ = Result::Next;
+    } else if (vr.code == L"nonempty") {
+        DialogSpec spec;
+        spec.title = LangText(L"confirm.overwrite_title");
+        spec.body = ReplaceAll(LangText(L"confirm.overwrite"), L"{path}", path);
+        spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
+        spec.cancelIndex = 0;
+        spec.defaultIndex = 1;
+        if (w_.ShowDialog(spec) == 1) result_ = Result::Next;
+    } else if (vr.code == L"space") {
+        const size_t colon = vr.data.find(L':');
+        const std::wstring need = KbToMb(vr.data.substr(0, colon));
+        const std::wstring free = colon == std::wstring::npos ? L"0" : KbToMb(vr.data.substr(colon + 1));
+        ShowError(ReplaceAll(ReplaceAll(LangText(L"path.err.space"), L"{need}", need), L"{free}", free));
+    } else if (vr.code == L"readonly") {
+        ShowError(LangText(L"path.err.readonly"));
+    } else {
+        ShowError(LangText(L"path.err.invalid"));
+    }
+}
+
+void WelcomePage::OnBrowse() {
+    IFileOpenDialog* dlg = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) return;
+    DWORD options = 0;
+    dlg->GetOptions(&options);
+    dlg->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    dlg->SetTitle(LangText(L"welcome.browse_title").c_str());
+    auto* edit = w_.Find<CControlUI>(L"edit_path");
+    const std::wstring start = ExistingAncestor(core::NormalizePath(edit ? edit->GetText().GetData() : L""));
+    if (!start.empty()) {
+        IShellItem* folder = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(start.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
+            dlg->SetFolder(folder);
+            folder->Release();
+        }
+    }
+    if (SUCCEEDED(dlg->Show(w_.GetHWND()))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dlg->GetResult(&item))) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                const std::wstring full = core::AppendProductDir(path, App::Get().ProductDir());
+                if (edit) {
+                    edit->SetText(full.c_str());
+                    a11y::NotifyValueChange(edit);
+                }
+                ClearError();
+                CoTaskMemFree(path);
+            }
+            item->Release();
+        }
+    }
+    dlg->Release();
+}
+
+void WelcomePage::OnLicense() {
+    std::wstring text;
+    if (!skin::ReadText(L"license/" + std::to_wstring(skin::CurrentLanguage()) + L".txt", text))
+        skin::ReadText(L"license/1033.txt", text);
+    DialogSpec spec;
+    spec.title = LangText(L"license.title");
+    spec.body = ReplaceAll(text, L"\r\n", L"\n");
+    spec.buttons = {LangText(L"license.close")};
+    spec.cancelIndex = 0;
+    spec.defaultIndex = 0;
+    spec.wide = true;
+    w_.ShowDialog(spec);
+}
+
+}  // namespace dui

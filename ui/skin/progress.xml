@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Installing page (design figures 3-4, FR-020..030). The 14px progress bar overlaps the bottom of the
+     carousel area, like the design. -->
+<Window>
+<VerticalLayout name="page_progress">
+  <Container height="415">
+    <Carousel name="carousel" slides="images/slide1.jpg;images/slide2.jpg;images/slide3.jpg;images/slide4.jpg"
+              arrowsize="64" arrowmargin="27" dotsize="8,14" dotgap="33" dotbottom="49" />
+    <VerticalLayout mouse="false">
+      <Control mouse="false" />
+      <ShimmerProgress name="progress" height="14" mouse="false" fill="#FF0070C0,#FF00A89C" track="#66FFFFFF"
+                       shimmercolor="#C0FFFFFF" />
+    </VerticalLayout>
+  </Container>
+  <HorizontalLayout bkcolor="#FFF5F5F5">
+    <GText name="lbl_status" font="0" textcolor="#FF333333" valign="vcenter" textpadding="26,0,26,0"
+           endellipsis="true" accname="@text" />
+  </HorizontalLayout>
+</VerticalLayout>
+</Window>

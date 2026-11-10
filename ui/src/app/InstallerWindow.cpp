@@ -1,0 +1,390 @@
+#include "app/InstallerWindow.h"
+
+#include <dwmapi.h>
+
+#include "app/Log.h"
+#include "app/ModalLoop.h"
+#include "controls/BasicControls.h"
+#include "controls/ButtonControls.h"
+#include "controls/CarouselUI.h"
+#include "controls/ControlFactory.h"
+#include "dpi/DpiController.h"
+
+namespace dui {
+namespace {
+constexpr int kDialogButtons = 2;
+
+void CollectFocusable(CControlUI* c, std::vector<CControlUI*>& out) {
+    if (!c || !c->IsVisible()) return;
+    if (c->IsEnabled() && c->IsKeyboardEnabled() && (c->GetControlFlags() & UIFLAG_TABSTOP)) out.push_back(c);
+    if (auto* container = static_cast<IContainerUI*>(c->GetInterface(L"IContainer")))
+        for (int i = 0; i < container->GetCount(); ++i) CollectFocusable(container->GetItemAt(i), out);
+}
+
+void DumpTree(CControlUI* c, int depth) {
+    if (!c) return;
+    const RECT rc = c->GetPos();
+    Log(L"%*s%s '%s' vis=%d pos=%ld,%ld,%ld,%ld text='%s'", depth * 2, L"", c->GetClass(), c->GetName().GetData(),
+        c->IsVisible() ? 1 : 0, rc.left, rc.top, rc.right, rc.bottom, c->GetText().Left(24).GetData());
+    if (auto* container = static_cast<IContainerUI*>(c->GetInterface(L"IContainer")))
+        for (int i = 0; i < container->GetCount(); ++i) DumpTree(container->GetItemAt(i), depth + 1);
+}
+
+CControlUI* FindShortcut(CControlUI* c, wchar_t ch) {
+    if (!c || !c->IsVisible() || !c->IsEnabled()) return nullptr;
+    if (c->GetShortcut() && towupper(c->GetShortcut()) == ch) return c;
+    if (auto* container = static_cast<IContainerUI*>(c->GetInterface(L"IContainer"))) {
+        for (int i = 0; i < container->GetCount(); ++i)
+            if (CControlUI* hit = FindShortcut(container->GetItemAt(i), ch)) return hit;
+    }
+    return nullptr;
+}
+}  // namespace
+
+bool InstallerWindow::CreateHidden() {
+    const std::wstring title = LangText(L"window.title");
+    // WS_POPUP + minimize box: taskbar minimise works, no system frame (FR-001).
+    HWND hwnd = Create(nullptr, title.c_str(), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
+                       WS_EX_APPWINDOW);
+    if (!hwnd) return false;
+    // Windows 11 would otherwise also round / shadow the layered window frame on its own.
+    const DWM_WINDOW_CORNER_PREFERENCE pref = DWMWCP_DONOTROUND;
+    DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &pref, sizeof(pref));
+    HMONITOR monitor = nullptr;
+    dpi::Apply(m_pm, dpi::InitialDpi(&monitor));
+    return true;
+}
+
+CControlUI* InstallerWindow::CreateControl(LPCTSTR pstrClass) { return CreateCustomControl(pstrClass); }
+
+void InstallerWindow::InitWindow() {
+    acc_ = new a11y::AccessibleWindow(m_hWnd, &m_pm);
+    a11y::SetActiveWindow(acc_);
+    if (auto* pages = Find<CTabLayoutUI>(L"pages")) pages->SelectItem(0);
+    if (auto* overlay = Find<CControlUI>(L"overlay")) overlay->SetVisible(false);
+}
+
+void InstallerWindow::OnFinalMessage(HWND hWnd) {
+    WindowImplBase::OnFinalMessage(hWnd);
+    // The window object itself is owned by App.
+}
+
+LRESULT InstallerWindow::OnDestroy(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) {
+    if (acc_) {
+        acc_->Disconnect();
+        acc_->Release();
+        acc_ = nullptr;
+    }
+    a11y::SetActiveWindow(nullptr);
+    bHandled = FALSE;
+    return 0;
+}
+
+void InstallerWindow::ShowPage(Page page) {
+    auto* pages = Find<CTabLayoutUI>(L"pages");
+    if (!pages) return;
+    const bool animate = revealed_ && page != page_ && UiState::TransitionsEnabled();
+    if (animate) Fade(255, 150, 110);
+    page_ = page;
+    pages->SelectItem(static_cast<int>(page));
+    m_pm.SetFocus(nullptr);
+    m_pm.SetFocusNeeded(pages->GetItemAt(static_cast<int>(page)));
+    if (animate) Fade(150, 255, 130);
+    Log(L"page -> %d", static_cast<int>(page));
+}
+
+void InstallerWindow::Reveal() {
+    if (revealed_) return;
+    revealed_ = true;
+    // Centre on the monitor the installer was launched on.
+    HMONITOR monitor = nullptr;
+    dpi::InitialDpi(&monitor);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfoW(monitor, &mi);
+    RECT rc;
+    GetWindowRect(m_hWnd, &rc);
+    const int w = rc.right - rc.left, h = rc.bottom - rc.top;
+    SetWindowPos(m_hWnd, nullptr, mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - w) / 2,
+                 mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - h) / 2, 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (UiState::TransitionsEnabled()) m_pm.SetLayeredOpacity(0);
+    ShowWindow(true, true);
+    BringToFront();
+    if (UiState::TransitionsEnabled()) Fade(0, 255, 180);
+    if (LogEnabled()) {
+        modal::RunFor(50);  // let the first layout happen
+        DumpTree(m_pm.GetRoot(), 0);
+    }
+}
+
+void InstallerWindow::BringToFront() {
+    if (!m_hWnd) return;
+    if (IsIconic(m_hWnd)) return;  // respect a user-minimised window (US4 scenario 3)
+    SetForegroundWindow(m_hWnd);
+    SetActiveWindow(m_hWnd);
+    ::SetFocus(m_hWnd);
+}
+
+void InstallerWindow::Fade(BYTE from, BYTE to, DWORD ms) {
+    const DWORD start = GetTickCount();
+    m_pm.SetLayeredOpacity(from);
+    modal::RunFor(ms, [&] {
+        const DWORD t = GetTickCount() - start;
+        const double p = t >= ms ? 1.0 : static_cast<double>(t) / ms;
+        m_pm.SetLayeredOpacity(static_cast<BYTE>(from + (to - from) * p));
+        return t >= ms;
+    });
+    m_pm.SetLayeredOpacity(to);
+}
+
+void InstallerWindow::FadeOutAndDestroy() {
+    if (!m_hWnd) return;
+    if (revealed_ && IsWindowVisible(m_hWnd) && !IsIconic(m_hWnd) && UiState::TransitionsEnabled()) Fade(255, 0, 160);
+    ShowWindow(false, false);
+    DestroyWindow(m_hWnd);
+}
+
+void InstallerWindow::SetCloseEnabled(bool enabled) {
+    if (auto* close = Find<CControlUI>(L"btn_close")) {
+        close->SetEnabled(enabled);
+        a11y::NotifyStateChange(close);
+    }
+}
+
+void InstallerWindow::RequestClose() {
+    if (dialogOpen_) {
+        if (dialogSpec_ && dialogSpec_->cancelIndex >= 0) dialogResult_ = dialogSpec_->cancelIndex;
+        return;
+    }
+    auto* close = Find<CControlUI>(L"btn_close");
+    if (close && !close->IsEnabled()) return;  // installing: closing is disabled (FR-004)
+    if (onClose_) onClose_();
+}
+
+LRESULT InstallerWindow::OnClose(UINT, WPARAM, LPARAM, BOOL& bHandled) {
+    // Alt+F4, taskbar "Close window", SC_CLOSE: never destroy directly; the page decides (FR-005).
+    bHandled = TRUE;
+    RequestClose();
+    return 0;
+}
+
+void InstallerWindow::Notify(TNotifyUI& msg) {
+    const CDuiString& type = msg.sType;
+    const CDuiString name = msg.pSender ? msg.pSender->GetName() : CDuiString();
+    if (type == DUI_MSGTYPE_SETFOCUS) a11y::NotifyFocus(msg.pSender);
+    else if (type == DUI_MSGTYPE_SELECTCHANGED) a11y::NotifyStateChange(msg.pSender);
+    else if (type == DUI_MSGTYPE_TEXTCHANGED) a11y::NotifyValueChange(msg.pSender);
+
+    if (type == DUI_MSGTYPE_CLICK) {
+        if (name == L"btn_min") {
+            ::ShowWindow(m_hWnd, SW_MINIMIZE);
+            return;
+        }
+        if (name == L"btn_close") {
+            RequestClose();
+            return;
+        }
+        if (dialogOpen_ && name.Left(8) == L"dlg_btn_") {
+            dialogResult_ = static_cast<int>(msg.pSender->GetTag());  // spec index (see LayoutDialog)
+            return;
+        }
+    }
+    if (!dialogOpen_ && onNotify_) onNotify_(msg);
+}
+
+bool InstallerWindow::HandleShortcut(wchar_t ch) {
+    CControlUI* root = dialogOpen_ ? Find<CControlUI>(L"overlay") : m_pm.GetRoot();
+    CControlUI* target = FindShortcut(root, static_cast<wchar_t>(towupper(ch)));
+    if (!target) return false;
+    UiState::focusCues = true;
+    target->SetFocus();
+    target->Activate();
+    return true;
+}
+
+void InstallerWindow::CycleDialogFocus(bool backwards) {
+    std::vector<CControlUI*> items;
+    CollectFocusable(Find<CControlUI>(L"overlay"), items);
+    if (items.empty()) return;
+    CControlUI* focus = m_pm.GetFocus();
+    int index = -1;
+    for (int i = 0; i < static_cast<int>(items.size()); ++i)
+        if (items[i] == focus) index = i;
+    const int n = static_cast<int>(items.size());
+    index = index < 0 ? 0 : (index + (backwards ? n - 1 : 1)) % n;
+    items[index]->SetFocus();
+}
+
+LRESULT InstallerWindow::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& bHandled) {
+    switch (uMsg) {
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+        if (UiState::focusCues) {
+            UiState::focusCues = false;
+            m_pm.Invalidate();
+        }
+        break;
+    case WM_SYSKEYDOWN:
+        if (!UiState::focusCues && (wParam == VK_MENU || wParam == VK_F10)) {
+            UiState::focusCues = true;
+            m_pm.Invalidate();
+        }
+        break;
+    case WM_SYSCHAR:
+        // Our own lookup: only visible controls of the current page / open dialog (DuiLib's would also
+        // trigger controls on hidden pages).
+        bHandled = true;
+        if (!HandleShortcut(static_cast<wchar_t>(wParam))) MessageBeep(0);
+        return 0;
+    case WM_KEYDOWN:
+        if (wParam == VK_TAB || wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_UP || wParam == VK_DOWN) {
+            if (!UiState::focusCues) {
+                UiState::focusCues = true;
+                m_pm.Invalidate();
+            }
+        }
+        if (dialogOpen_) {
+            if (wParam == VK_TAB) {
+                CycleDialogFocus(GetKeyState(VK_SHIFT) < 0);
+                bHandled = true;
+                return 0;
+            }
+            if (wParam == VK_ESCAPE) {
+                RequestClose();
+                bHandled = true;
+                return 0;
+            }
+            if (wParam == VK_RETURN) {
+                CControlUI* focus = m_pm.GetFocus();
+                if (focus && focus->GetName().Left(8) == L"dlg_btn_") {
+                    dialogResult_ = static_cast<int>(focus->GetTag());  // Enter on a focused dialog button
+                } else {
+                    dialogResult_ = dialogSpec_ && dialogSpec_->defaultIndex >= 0
+                                        ? dialogSpec_->defaultIndex
+                                        : static_cast<int>(dialogSpec_ ? dialogSpec_->buttons.size() : 1) - 1;
+                }
+                bHandled = true;
+                return 0;
+            }
+            break;
+        }
+        if (wParam == VK_ESCAPE) {
+            RequestClose();
+            bHandled = true;
+            return 0;
+        }
+        if (onKey_ && onKey_(wParam)) {
+            bHandled = true;
+            return 0;
+        }
+        break;
+    default:
+        break;
+    }
+    return FALSE;
+}
+
+LRESULT InstallerWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) {
+    switch (uMsg) {
+    case WM_GETOBJECT: {
+        LRESULT result = 0;
+        if (acc_ && acc_->HandleGetObject(wParam, lParam, &result)) {
+            bHandled = TRUE;
+            return result;
+        }
+        break;
+    }
+    case WM_DPICHANGED:
+        bHandled = TRUE;
+        return dpi::OnDpiChanged(m_pm, m_hWnd, wParam, lParam);
+    case WM_SETTINGCHANGE:
+        UiState::RefreshMotion();  // FR-054: follow "Animation effects" changes while running
+        break;
+    case WM_ACTIVATE:
+        if (LOWORD(wParam) == WA_INACTIVE) break;
+        m_pm.Invalidate();
+        break;
+    default:
+        break;
+    }
+    bHandled = FALSE;
+    return 0;
+}
+
+bool InstallerWindow::IsDraggableAt(POINT pt) {
+    CControlUI* c = m_pm.FindControl(pt);
+    if (!c) return true;
+    if (auto* carousel = static_cast<CarouselUI*>(c->GetInterface(L"Carousel"))) return !carousel->IsInteractiveAt(pt);
+    if (c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(DUI_CTR_EDIT) || c->GetInterface(L"LinkText") ||
+        c->GetInterface(DUI_CTR_SCROLLBAR))
+        return false;
+    for (CControlUI* p = c; p; p = p->GetParent()) {
+        if (p->GetName() == L"overlay") return false;  // dialogs are modal: no dragging through them
+        if (p->GetInterface(L"RoundBox")) return false;     // the path box (edit + browse)
+    }
+    return true;
+}
+
+LRESULT InstallerWindow::OnNcHitTest(UINT, WPARAM, LPARAM lParam, BOOL& bHandled) {
+    bHandled = TRUE;
+    POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+    ::ScreenToClient(m_hWnd, &pt);
+    return IsDraggableAt(pt) ? HTCAPTION : HTCLIENT;  // never resizable (FR-006)
+}
+
+void InstallerWindow::LayoutDialog(const DialogSpec& spec) {
+    if (auto* t = Find<CControlUI>(L"dlg_title")) t->SetText(spec.title.c_str());
+    if (auto* b = Find<CControlUI>(L"dlg_text")) b->SetText(spec.body.c_str());
+    if (auto* card = Find<CControlUI>(L"dlg_card")) {
+        card->SetFixedWidth(spec.wide ? 600 : 420);
+        card->SetFixedHeight(spec.wide ? 400 : 210);
+    }
+    if (auto* scroll = Find<CVerticalLayoutUI>(L"dlg_scroll")) {
+        if (auto* sb = scroll->GetVerticalScrollBar()) sb->SetScrollPos(0);
+        scroll->NeedUpdate();
+    }
+    if (auto* row = Find<CControlUI>(L"dlg_row")) row->SetFixedHeight(spec.wide ? 400 : 210);
+    const int count = static_cast<int>(spec.buttons.size());
+    for (int i = 0; i < kDialogButtons; ++i) {
+        auto* btn = Find<CControlUI>((L"dlg_btn_" + std::to_wstring(i)).c_str());
+        if (!btn) continue;
+        // Buttons are filled right-aligned: the last spec button uses dlg_btn_<n-1> (primary style).
+        const bool visible = i >= kDialogButtons - count;
+        btn->SetVisible(visible);
+        if (visible) {
+            const int specIndex = i - (kDialogButtons - count);
+            btn->SetText(spec.buttons[static_cast<size_t>(specIndex)].c_str());
+            btn->SetTag(static_cast<UINT_PTR>(specIndex));
+        }
+    }
+}
+
+int InstallerWindow::ShowDialog(const DialogSpec& spec) {
+    auto* overlay = Find<CControlUI>(L"overlay");
+    if (!overlay || spec.buttons.empty()) return spec.cancelIndex;
+    if (!revealed_) Reveal();
+    LayoutDialog(spec);
+    CControlUI* previousFocus = m_pm.GetFocus();
+    dialogSpec_ = &spec;
+    dialogResult_ = -2;
+    dialogOpen_ = true;
+    overlay->SetVisible(true);
+    m_pm.NeedUpdate();
+    const int count = static_cast<int>(spec.buttons.size());
+    const int def = spec.defaultIndex >= 0 ? spec.defaultIndex : count - 1;
+    if (auto* btn = Find<CControlUI>((L"dlg_btn_" + std::to_wstring(kDialogButtons - count + def)).c_str())) btn->SetFocus();
+    if (auto* text = Find<CControlUI>(L"dlg_text")) a11y::NotifyFocus(text);
+    Log(L"dialog: %s", spec.title.c_str());
+
+    modal::Run([&] { return dialogResult_ != -2 || !IsWindow(m_hWnd); });
+    const int result = dialogResult_ == -2 ? spec.cancelIndex : dialogResult_;  // always a spec index
+    dialogOpen_ = false;
+    dialogSpec_ = nullptr;
+    overlay->SetVisible(false);
+    m_pm.NeedUpdate();
+    if (previousFocus && previousFocus->IsVisible()) previousFocus->SetFocus();
+    Log(L"dialog result: %d", result);
+    return result;
+}
+
+}  // namespace dui

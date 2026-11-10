@@ -1,0 +1,28 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 31, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "win32-base",
+      "hidden": true,
+      "generator": "Visual Studio 17 2022",
+      "architecture": { "value": "Win32,version=10.0.22621.0", "strategy": "set" },
+      "toolset": { "value": "v143,version=14.44", "strategy": "set" },
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_VERSION": "10.0.22621.0",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    { "name": "win32-release", "inherits": "win32-base", "displayName": "Win32 Release (/MT)" },
+    { "name": "win32-debug", "inherits": "win32-base", "displayName": "Win32 Debug (/MTd)" }
+  ],
+  "buildPresets": [
+    { "name": "win32-release", "configurePreset": "win32-release", "configuration": "Release" },
+    { "name": "win32-debug", "configurePreset": "win32-debug", "configuration": "Debug" }
+  ],
+  "testPresets": [
+    { "name": "win32-release", "configurePreset": "win32-release", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "win32-debug", "configurePreset": "win32-debug", "configuration": "Debug", "output": { "outputOnFailure": true } }
+  ]
+}

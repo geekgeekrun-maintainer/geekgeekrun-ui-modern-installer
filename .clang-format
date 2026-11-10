@@ -1,0 +1,8 @@
+BasedOnStyle: Microsoft
+ColumnLimit: 120
+IndentWidth: 4
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+PointerAlignment: Left
+SortIncludes: Never

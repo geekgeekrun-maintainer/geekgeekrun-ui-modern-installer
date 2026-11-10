@@ -1,0 +1,15 @@
+<!-- T085: clean-machine smoke run in Windows Sandbox (Windows 10/11 Pro/Enterprise with the
+     "Windows Sandbox" feature). Edit the HostFolder paths if the repository is not at D:\repos\nsis-modern-ui-demo.
+     Results land in dist\sandbox-results on the host. -->
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>D:\repos\nsis-modern-ui-demo</HostFolder>
+      <SandboxFolder>C:\repo</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\repo\tests\smoke\run-in-sandbox.ps1</Command>
+  </LogonCommand>
+</Configuration>

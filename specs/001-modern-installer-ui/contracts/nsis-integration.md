@@ -22,8 +22,19 @@ LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 !include "lang\SimpChinese.nsh"
 ```
 
-`MT_EXE`、`PLUGIN_DIR`、`PRODUCT_NAME`、`PRODUCT_DIR`、`PRODUCT_EXE`、`PRODUCT_VERSION` 由 `build.ps1`
-以 `/D` 传入。`/DBASELINE` 时不使用插件，改为经典 MUI2 界面作为体积对照（Constitution 原则 III 的口径）：
+`MT_EXE`、`PLUGIN_DIR`、`PRODUCT_NAME`、`PRODUCT_DIR`、`PRODUCT_EXE`、`PRODUCT_VERSION`、`PAYLOAD_NSH`、
+`INSTALL_MODE`、`OUTFILE` 由 `build.ps1` 以 `/D` 传入。
+
+**安装模式**（Constitution 技术约束：同时支持 per-user 与 per-machine）：`INSTALL_MODE=machine`（默认，
+`RequestExecutionLevel admin`、`$PROGRAMFILES64`、HKLM、`SetShellVarContext all`）或 `INSTALL_MODE=user`
+（`RequestExecutionLevel user`、`$LOCALAPPDATA\Programs`、HKCU、`SetShellVarContext current`，无需管理员，
+自动化测试使用此模式）。
+
+**Payload**：`PAYLOAD_NSH` 由 `scripts/gen-payload.ps1` 生成（每个子目录一行 `${DuiLogDir}`、每个文件一行
+`${DuiFile}`），`build.ps1 -Payload demo|firefox|<dir>` 选择内容。
+
+**manifest**：`!packhdr` 调用 `installer/tools/merge-manifest.ps1`（research R2 的实测结论），makensis 必须以
+绝对路径指定 .nsi（`${__FILEDIR__}` 在相对路径下会拼错）。`/DBASELINE` 时不使用插件，改为经典 MUI2 界面作为体积对照（Constitution 原则 III 的口径）：
 `!include MUI2.nsh`，页面 `MUI_PAGE_DIRECTORY` → `MUI_PAGE_INSTFILES` → `MUI_PAGE_FINISH`，
 `MUI_LANGUAGE "English"` / `"SimpChinese"`，payload 与正式包相同。
 
@@ -52,8 +63,8 @@ UninstPage instfiles                  ; 卸载界面不在本 feature 范围，�
 | 宏 | 展开后行为 |
 |----|------------|
 | `${DuiStage} <LangStringName>` | `${IfNot} ${Silent}` → `DuiInstaller::SetStage "$(<name>)"` |
-| `${DuiFile} <src> <destName>` | 循环：`ClearErrors` → `SetOverwrite try` → `File` → 无错误则把 `$OUTDIR\<destName>` 追加到 `install.log` 并跳出；有错误：静默时直接 `Abort`，否则 `DuiInstaller::AskRetry "$(err.write) $OUTDIR\<destName>"`，`retry` 继续循环，`abort` → `Abort` |
-| `${DuiLogDir} <dir>` | 记录本次创建的目录到 `install.log`（卸载时逆序 `RMDir`，非递归） |
+| `${DuiFile} <src> <destName>` | 循环：`ClearErrors` → `SetOverwrite try` → `File` → 无错误则把 `$OUTDIR\<destName>` 追加到 `dui-install.log` 并跳出；有错误：静默时直接 `Abort`，否则 `DuiInstaller::AskRetry "$(err.write) $OUTDIR\<destName>"`，`retry` 继续循环，`abort` → `Abort` |
+| `${DuiLogDir} <dir>` | 记录本次创建的目录到 `dui-install.log`（卸载时逆序 `RMDir`，非递归） |
 
 **规则**：Section 中 MUST NOT 直接调用 `DuiInstaller::*`，只能经上述宏，保证静默安装时插件不被释放和加载
 （Constitution 原则 I）。契约测试检查静默安装后 `$PLUGINSDIR` 中没有 `DuiInstaller.dll`。
@@ -62,7 +73,7 @@ UninstPage instfiles                  ; 卸载界面不在本 feature 范围，�
 
 ```text
 Section "Install"
-  ${DuiStage} stage.prepare     ; 建目录、写卸载程序（WriteUninstaller）、写 install.log 头
+  ${DuiStage} stage.prepare     ; 建目录、写卸载程序（WriteUninstaller）、写 dui-install.log 头
   ${DuiStage} stage.extract     ; 多个 ${DuiFile}
   ${DuiStage} stage.config      ; 卸载注册表项（DisplayName/Version/UninstallString/InstallLocation/EstimatedSize）
   ${DuiStage} stage.shortcut    ; 开始菜单快捷方式
@@ -73,10 +84,13 @@ SectionEnd
 
 ## 回滚与卸载
 
-- `uninstall.exe` 读取 `$INSTDIR\install.log`：逆序删除文件、逆序 `RMDir`（非递归，非空则保留），
+- `uninstall.exe` 读取 `$INSTDIR\dui-install.log`：逆序删除文件、逆序 `RMDir`（非递归，非空则保留），
   删除注册表项与快捷方式，最后删除自身与日志。
 - `.onInstFailed`：若 `uninstall.exe` 已写出 → `ExecWait '"$INSTDIR\uninstall.exe" /S _?=$INSTDIR'`，
-  再删除 `uninstall.exe`；否则无需回滚。
+  再删除 `uninstall.exe`；否则无需回滚。最后 `DuiInstaller::Close` + `Quit`。
+- 界面模式下 NSIS 要等用户按 instfiles 页的 “取消” 才会调用 `.onInstFailed`；该页已隐藏，所以插件在
+  `AskRetry` 返回 `abort`（或拦截到原生写入错误框）后自动按下它（见 plugin-contract）。
+  `tests/smoke/Rollback.Tests.ps1` 覆盖界面与静默两条路径。
 
 ## 启动产品（FR-043）
 

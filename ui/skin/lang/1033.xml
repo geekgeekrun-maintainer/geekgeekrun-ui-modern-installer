@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English (LANGID 1033), also the fallback for every language without a pack (FR-053).
+     {product} is replaced by the product name; "&amp;X" marks a mnemonic. -->
+<Language>
+  <Text id="window.title" value="{product} Setup" />
+
+  <Text id="welcome.path_label" value="Install location" />
+  <Text id="welcome.browse" value="&amp;Browse" />
+  <Text id="welcome.browse_title" value="Choose install location" />
+  <Text id="welcome.agree_prefix" value="I have read and accept the" />
+  <Text id="welcome.license_link" value="License Agreement" />
+  <Text id="welcome.agree_suffix" value=" (&amp;A)" />
+  <Text id="welcome.install" value="&amp;Install" />
+  <Text id="welcome.need_agree" value="Please accept the License Agreement first" />
+
+  <Text id="path.err.empty" value="Please enter an install location" />
+  <Text id="path.err.not_absolute" value="Enter a full path, e.g. C:\Program Files\{product}" />
+  <Text id="path.err.illegal_char" value="The path contains invalid characters or a reserved name" />
+  <Text id="path.err.drive_root" value="Cannot install directly into a drive root" />
+  <Text id="path.err.too_long" value="The path is too long; choose a shorter one" />
+  <Text id="path.err.space" value="Not enough disk space: {need} MB needed, {free} MB free" />
+  <Text id="path.err.readonly" value="This location is not writable; choose another one" />
+  <Text id="path.err.invalid" value="This path is not valid; check that the drive exists" />
+
+  <Text id="confirm.exit_title" value="Exit Setup" />
+  <Text id="confirm.exit" value="Are you sure you want to cancel the {product} installation?" />
+  <Text id="confirm.overwrite_title" value="Folder is not empty" />
+  <Text id="confirm.overwrite" value="&quot;{path}&quot; already contains files or an older version. Files with the same name will be overwritten. Continue?" />
+  <Text id="common.yes" value="Yes" />
+  <Text id="common.no" value="No" />
+
+  <Text id="progress.initial" value="Preparing" />
+  <Text id="progress.format" value="{stage}... ({percent}%)" />
+
+  <Text id="finish.done" value="{product} has been installed" />
+  <Text id="finish.launch" value="&amp;Launch now" />
+  <Text id="finish.finish" value="&amp;Finish" />
+  <Text id="finish.shortcut" value="Create &amp;desktop shortcut" />
+
+  <Text id="retry.title" value="Setup ran into a problem" />
+  <Text id="retry.retry" value="Retry" />
+  <Text id="retry.exit" value="Exit" />
+  <Text id="error.title" value="Setup failed" />
+  <Text id="error.ok" value="Exit" />
+
+  <Text id="license.title" value="License Agreement" />
+  <Text id="license.close" value="Close" />
+
+  <Text id="a11y.btn_min" value="Minimize" />
+  <Text id="a11y.btn_close" value="Close" />
+  <Text id="a11y.edit_path" value="Install location" />
+  <Text id="a11y.chk_agree" value="I have read and accept the License Agreement" />
+  <Text id="a11y.progress" value="Installation progress" />
+  <Text id="a11y.carousel" value="Product tour" />
+  <Text id="a11y.carousel_prev" value="Previous slide" />
+  <Text id="a11y.carousel_next" value="Next slide" />
+  <Text id="a11y.carousel_dot" value="Slide {n}" />
+  <Text id="a11y.action_press" value="Press" />
+  <Text id="a11y.action_check" value="Check" />
+  <Text id="a11y.action_uncheck" value="Uncheck" />
+  <Text id="a11y.action_open" value="Open" />
+</Language>

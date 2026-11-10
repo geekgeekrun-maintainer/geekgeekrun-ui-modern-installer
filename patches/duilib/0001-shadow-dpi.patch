@@ -1,0 +1,102 @@
+diff --git a/DuiLib/Utils/UIShadow.cpp b/DuiLib/Utils/UIShadow.cpp
+index 8acc335..f05affd 100644
+--- a/DuiLib/Utils/UIShadow.cpp
++++ b/DuiLib/Utils/UIShadow.cpp
+@@ -18,6 +18,11 @@ CShadowUI::CShadowUI(void)
+ , m_nSize(0)
+ , m_nxOffset(0)
+ , m_nyOffset(0)
++, m_nLogicalSize(0)
++, m_nLogicalSharpness(5)
++, m_nLogicalXOffset(0)
++, m_nLogicalYOffset(0)
++, m_pManager(NULL)
+ , m_Color(RGB(0, 0, 0))
+ , m_WndSize(0)
+ , m_bUpdate(false)
+@@ -264,8 +269,22 @@ void GetLastErrorMessage()
+ 	LocalFree(lpMsgBuf);
+ }
+ 
++void CShadowUI::ApplyDpiScale()
++{
++	int nScale = (m_pManager != NULL) ? (int)m_pManager->GetDPIObj()->GetScale() : 100;
++	int nSize = MulDiv(m_nLogicalSize, nScale, 100);
++	int nSharpness = MulDiv(m_nLogicalSharpness, nScale, 100);
++	int nX = MulDiv(m_nLogicalXOffset, nScale, 100);
++	int nY = MulDiv(m_nLogicalYOffset, nScale, 100);
++	m_nSize = (signed char)max(-127, min(127, nSize));
++	m_nSharpness = (unsigned char)max(0, min(255, nSharpness));
++	m_nxOffset = (signed char)max(-127, min(127, nX));
++	m_nyOffset = (signed char)max(-127, min(127, nY));
++}
++
+ void CShadowUI::Update(HWND hParent)
+ {
++	ApplyDpiScale();
+ 	if(!m_bIsShowShadow || !(m_Status & SS_VISABLE)) return;
+ 	RECT WndRect;
+ 	GetWindowRect(hParent, &WndRect);
+@@ -579,6 +598,7 @@ bool CShadowUI::SetSize(int NewSize)
+ 	if(NewSize > 35 || NewSize < -35)
+ 		return false;
+ 
++	m_nLogicalSize = (signed char)NewSize;
+ 	m_nSize = (signed char)NewSize;
+ 	if(m_hWnd != NULL && (SS_VISABLE & m_Status))
+ 		Update(GetParent(m_hWnd));
+@@ -590,6 +610,7 @@ bool CShadowUI::SetSharpness(unsigned int NewSharpness)
+ 	if(NewSharpness > 35)
+ 		return false;
+ 
++	m_nLogicalSharpness = (unsigned char)NewSharpness;
+ 	m_nSharpness = (unsigned char)NewSharpness;
+ 	if(m_hWnd != NULL && (SS_VISABLE & m_Status))
+ 		Update(GetParent(m_hWnd));
+@@ -613,6 +634,8 @@ bool CShadowUI::SetPosition(int NewXOffset, int NewYOffset)
+ 		NewYOffset > 35 || NewYOffset < -35)
+ 		return false;
+ 	
++	m_nLogicalXOffset = (signed char)NewXOffset;
++	m_nLogicalYOffset = (signed char)NewYOffset;
+ 	m_nxOffset = (signed char)NewXOffset;
+ 	m_nyOffset = (signed char)NewYOffset;
+ 	if(m_hWnd != NULL && (SS_VISABLE & m_Status))
+@@ -660,14 +683,14 @@ bool CShadowUI::CopyShadow(CShadowUI* pShadow)
+ 	if (m_bIsImageMode) {
+ 		pShadow->SetImage(m_sShadowImage);
+ 		pShadow->SetShadowCorner(m_rcShadowCorner);
+-		pShadow->SetSize((int)m_nSize);
++		pShadow->SetSize((int)m_nLogicalSize);
+ 	}
+ 	else {
+-		pShadow->SetSize((int)m_nSize);
+-		pShadow->SetSharpness((unsigned int)m_nSharpness);
++		pShadow->SetSize((int)m_nLogicalSize);
++		pShadow->SetSharpness((unsigned int)m_nLogicalSharpness);
+ 		pShadow->SetDarkness((unsigned int)m_nDarkness);
+ 		pShadow->SetColor(m_Color);
+-		pShadow->SetPosition((int)m_nxOffset, (int)m_nyOffset);
++		pShadow->SetPosition((int)m_nLogicalXOffset, (int)m_nLogicalYOffset);
+ 	}
+ 
+ 	pShadow->ShowShadow(m_bIsShowShadow);
+diff --git a/DuiLib/Utils/UIShadow.h b/DuiLib/Utils/UIShadow.h
+index 6292be1..519abf4 100644
+--- a/DuiLib/Utils/UIShadow.h
++++ b/DuiLib/Utils/UIShadow.h
+@@ -92,6 +92,14 @@ protected:
+ 	signed char m_nxOffset;
+ 	signed char m_nyOffset;
+ 
++	// DPI: values passed to the setters are 96-DPI (logical) values; Update() scales them
++	// by the owning CPaintManagerUI's DPI before laying out the shadow window.
++	signed char m_nLogicalSize;
++	unsigned char m_nLogicalSharpness;
++	signed char m_nLogicalXOffset;
++	signed char m_nLogicalYOffset;
++	void ApplyDpiScale();
++
+ 	// Restore last parent window size, used to determine the update strategy when parent window is resized
+ 	LPARAM m_WndSize;
+ 

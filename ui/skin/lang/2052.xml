@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 简体中文 (LANGID 2052). {product} is replaced by the product name passed to DuiInstaller::Init.
+     "&amp;X" marks a mnemonic: X is underlined and Alt+X activates the control. -->
+<Language>
+  <Text id="window.title" value="{product} 安装程序" />
+
+  <Text id="welcome.path_label" value="安装路径" />
+  <Text id="welcome.browse" value="浏览(&amp;B)" />
+  <Text id="welcome.browse_title" value="选择安装位置" />
+  <Text id="welcome.agree_prefix" value="我已阅读并接受" />
+  <Text id="welcome.license_link" value="用户协议" />
+  <Text id="welcome.agree_suffix" value=" (&amp;A)" />
+  <Text id="welcome.install" value="开始安装(&amp;I)" />
+  <Text id="welcome.need_agree" value="请先阅读并接受用户协议" />
+
+  <Text id="path.err.empty" value="请输入安装路径" />
+  <Text id="path.err.not_absolute" value="请输入完整路径，例如 C:\Program Files\{product}" />
+  <Text id="path.err.illegal_char" value="路径包含非法字符或保留名称" />
+  <Text id="path.err.drive_root" value="不能直接安装到磁盘根目录" />
+  <Text id="path.err.too_long" value="路径过长，请选择较短的路径" />
+  <Text id="path.err.space" value="磁盘空间不足：需要 {need} MB，可用 {free} MB" />
+  <Text id="path.err.readonly" value="该位置不可写入，请选择其他路径" />
+  <Text id="path.err.invalid" value="该路径无效，请检查磁盘是否存在" />
+
+  <Text id="confirm.exit_title" value="退出安装" />
+  <Text id="confirm.exit" value="确定要退出 {product} 的安装吗？" />
+  <Text id="confirm.overwrite_title" value="目录不为空" />
+  <Text id="confirm.overwrite" value="“{path}” 已存在文件或旧版本，继续安装将覆盖同名文件。是否继续？" />
+  <Text id="common.yes" value="是" />
+  <Text id="common.no" value="否" />
+
+  <Text id="progress.initial" value="准备安装" />
+  <Text id="progress.format" value="正在{stage}({percent}%)" />
+
+  <Text id="finish.done" value="{product} 已安装成功" />
+  <Text id="finish.launch" value="立刻启动(&amp;L)" />
+  <Text id="finish.finish" value="完成安装(&amp;F)" />
+  <Text id="finish.shortcut" value="创建桌面快捷方式(&amp;D)" />
+
+  <Text id="retry.title" value="安装遇到问题" />
+  <Text id="retry.retry" value="重试" />
+  <Text id="retry.exit" value="退出" />
+  <Text id="error.title" value="安装失败" />
+  <Text id="error.ok" value="退出" />
+
+  <Text id="license.title" value="用户协议" />
+  <Text id="license.close" value="关闭" />
+
+  <Text id="a11y.btn_min" value="最小化" />
+  <Text id="a11y.btn_close" value="关闭" />
+  <Text id="a11y.edit_path" value="安装路径" />
+  <Text id="a11y.chk_agree" value="我已阅读并接受用户协议" />
+  <Text id="a11y.progress" value="安装进度" />
+  <Text id="a11y.carousel" value="产品介绍" />
+  <Text id="a11y.carousel_prev" value="上一张" />
+  <Text id="a11y.carousel_next" value="下一张" />
+  <Text id="a11y.carousel_dot" value="第 {n} 张" />
+  <Text id="a11y.action_press" value="按下" />
+  <Text id="a11y.action_check" value="选中" />
+  <Text id="a11y.action_uncheck" value="取消选中" />
+  <Text id="a11y.action_open" value="打开" />
+</Language>

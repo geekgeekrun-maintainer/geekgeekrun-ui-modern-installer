@@ -1,0 +1,77 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <string>
+
+#include "app/NsisWindowHider.h"
+#include "plugin/UiThreadDispatcher.h"
+
+namespace dui {
+
+class InstallerWindow;
+class WelcomePage;
+class ProgressPage;
+class FinishPage;
+
+// Result of the NSIS `validate` callback (data-model §2).
+struct ValidationResult {
+    std::wstring code;  // ok | space | readonly | invalid | nonempty
+    std::wstring data;  // $R8
+};
+
+// Runs fn on the UI thread later (always posted, never inline). Used by MSAA actions so an assistive
+// technology / UIA client is never blocked by a modal page loop.
+void Defer(std::function<void()> fn);
+
+// Implements contracts/plugin-contract.md v1.0.0. All methods except SetStage / AskRetry / ShowError
+// must be called on the UI (NSIS main) thread.
+class App {
+public:
+    static App& Get();
+    static constexpr const wchar_t* kVersion = L"1.0.0";
+
+    void SetModule(HINSTANCE module) { module_ = module; }
+    HINSTANCE Module() const { return module_; }
+
+    std::wstring Init(int langId, const std::wstring& productName, const std::wstring& productDir);
+    void RegisterCallback(const std::wstring& name, int address);
+    std::wstring ShowWelcome();
+    void AttachProgress();
+    void SetStage(const std::wstring& text);        // any thread
+    std::wstring AskRetry(const std::wstring& reason);  // any thread
+    void ShowFinish(std::wstring& action, bool& shortcut);
+    void ShowError(const std::wstring& message);    // any thread
+    void Close();
+    void Unload();
+
+    ValidationResult Validate(const std::wstring& path);
+    // After the user chose to exit a failed install: NSIS only runs .onInstFailed (rollback) once its
+    // own - hidden - Cancel button is pressed, so press it as soon as NSIS enables it.
+    void ScheduleFailureClose();
+    const std::wstring& ProductName() const { return productName_; }
+    const std::wstring& ProductDir() const { return productDir_; }
+    InstallerWindow* Window() { return window_.get(); }
+    UiThreadDispatcher& Dispatcher() { return dispatcher_; }
+    ProgressPage* Progress() { return progress_.get(); }
+
+private:
+    App();
+    ~App();
+    bool EnsureWindow();
+
+    HINSTANCE module_ = nullptr;
+    bool initialized_ = false;
+    bool comInitialized_ = false;
+    std::wstring productName_ = L"ABCD";
+    std::wstring productDir_ = L"abcd";
+    int validateAddress_ = 0;
+    UiThreadDispatcher dispatcher_;
+    NsisWindowHider hider_;
+    std::unique_ptr<InstallerWindow> window_;
+    std::unique_ptr<WelcomePage> welcome_;
+    std::unique_ptr<ProgressPage> progress_;
+    std::unique_ptr<FinishPage> finish_;
+};
+
+}  // namespace dui

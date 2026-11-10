@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In-window modal dialog layer: exit / overwrite confirmation, licence, retry, error.
+     InstallerWindow::ShowDialog fills dlg_title / dlg_text and the buttons (dlg_btn_1 is the primary one). -->
+<Window>
+<VerticalLayout name="overlay" bkcolor="#80101828" visible="false">
+  <Control />
+  <HorizontalLayout name="dlg_row" height="210">
+    <Control />
+    <RoundBox name="dlg_card" width="420" boxcolor="#FFFFFFFF" boxborder="#FFDDDDDD" boxradius="8" boxborderwidth="1">
+      <VerticalLayout inset="24,18,24,18">
+        <GText name="dlg_title" height="32" font="6" textcolor="#FF1E1E1E" valign="vcenter" endellipsis="true"
+               accname="@text" />
+        <ScrollArea name="dlg_scroll" padding="0,6,0,10">
+          <GText name="dlg_text" font="5" textcolor="#FF404040" wordbreak="true" autocalcheight="true" align="left"
+                 valign="top" textpadding="0,0,10,0" accname="@text" />
+        </ScrollArea>
+        <HorizontalLayout height="36" childpadding="12">
+          <Control />
+          <GradientButton name="dlg_btn_0" width="96" style="outline" radius="6" font="0" textcolor="#FF505050"
+                          accname="@text" />
+          <GradientButton name="dlg_btn_1" width="96" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20"
+                          radius="6" font="0" textcolor="#FFFFFFFF" accname="@text" />
+        </HorizontalLayout>
+      </VerticalLayout>
+    </RoundBox>
+    <Control />
+  </HorizontalLayout>
+  <Control />
+</VerticalLayout>
+</Window>

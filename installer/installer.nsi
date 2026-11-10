@@ -1,0 +1,335 @@
+; NSIS Modern UI Demo installer (contracts/nsis-integration.md).
+; Build through scripts/build.ps1, which passes:
+;   PRODUCT_NAME PRODUCT_DIR PRODUCT_EXE PRODUCT_VERSION MT_EXE PLUGIN_DIR PAYLOAD_NSH INSTALL_MODE OUTFILE
+;   [TEST_HOOKS] [SLOW_PAYLOAD] [BASELINE]
+; NSIS owns every install action (files, registry, shortcuts, launch, rollback); DuiInstaller.dll only
+; presents the UI and returns the user's choices (Constitution principle I).
+
+Unicode true
+Target x86-unicode
+
+!ifndef PRODUCT_NAME
+  !define PRODUCT_NAME "ABCD"
+!endif
+!ifndef PRODUCT_DIR
+  !define PRODUCT_DIR "abcd"
+!endif
+!ifndef PRODUCT_EXE
+  !define PRODUCT_EXE "abcd.exe"
+!endif
+!ifndef PRODUCT_VERSION
+  !define PRODUCT_VERSION "1.0.0"
+!endif
+!ifndef INSTALL_MODE
+  !define INSTALL_MODE "machine"
+!endif
+!ifndef OUTFILE
+  !define OUTFILE "setup.exe"
+!endif
+!define PRODUCT_PUBLISHER "ABCD Demo"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+
+Name "${PRODUCT_NAME}"
+OutFile "${OUTFILE}"
+SetCompressor /SOLID lzma
+BrandingText " "
+AutoCloseWindow true
+ShowInstDetails nevershow
+ShowUninstDetails nevershow
+CRCCheck on
+VIProductVersion "${PRODUCT_VERSION}.0"
+VIAddVersionKey /LANG=0 "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey /LANG=0 "FileDescription" "${PRODUCT_NAME} Setup"
+VIAddVersionKey /LANG=0 "FileVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey /LANG=0 "ProductVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey /LANG=0 "LegalCopyright" "${PRODUCT_PUBLISHER}"
+
+!if "${INSTALL_MODE}" == "user"
+  RequestExecutionLevel user
+  InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_DIR}"
+  !define UNINST_ROOT HKCU
+!else
+  RequestExecutionLevel admin
+  InstallDir "$PROGRAMFILES64\${PRODUCT_DIR}"
+  !define UNINST_ROOT HKLM
+!endif
+
+; --- HiDPI: Per-Monitor v2 manifest (research R2 / T009) -------------------------------------------
+ManifestDPIAware true
+ManifestSupportedOS all
+!ifdef MT_EXE
+  !packhdr "$%TEMP%\dui-exehead-${PRODUCT_DIR}.tmp" 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${__FILEDIR__}\tools\merge-manifest.ps1" -ExeHead "$%TEMP%\dui-exehead-${PRODUCT_DIR}.tmp" -Mt "${MT_EXE}" -Manifest "${__FILEDIR__}\manifest\dpi.manifest"'
+!endif
+
+!include LogicLib.nsh
+!include FileFunc.nsh
+!include TextFunc.nsh
+!include WinMessages.nsh
+!include "include\DuiInstaller.nsh"
+!include "include\Validate.nsh"
+
+!ifdef PLUGIN_DIR
+  !addplugindir /x86-unicode "${PLUGIN_DIR}"
+!endif
+
+; --- Pages & languages -------------------------------------------------------------------------------
+; English is loaded first so it is the fallback for every other system language (FR-053, research R7).
+!ifdef BASELINE
+  ; Classic MUI2 installer with the same payload: the size baseline of Constitution principle III.
+  !include MUI2.nsh
+  !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXE}"
+  !insertmacro MUI_PAGE_DIRECTORY
+  !insertmacro MUI_PAGE_INSTFILES
+  !insertmacro MUI_PAGE_FINISH
+  !insertmacro MUI_UNPAGE_INSTFILES
+  !insertmacro MUI_LANGUAGE "English"
+  !insertmacro MUI_LANGUAGE "SimpChinese"
+!else
+  LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
+  LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
+  Page custom WelcomeCreate
+  Page instfiles "" InstShow
+  Page custom FinishCreate
+  UninstPage instfiles
+!endif
+!include "lang\English.nsh"
+!include "lang\SimpChinese.nsh"
+
+Var CreatedInstDir
+
+; --- Callbacks ---------------------------------------------------------------------------------------
+Function .onInit
+  !if "${INSTALL_MODE}" == "user"
+    SetShellVarContext current
+  !else
+    SetShellVarContext all
+  !endif
+  SetRegView 64
+  ; Test-only language override: /LANG=1033 or /LANG=2052 (tests/smoke/Language.Tests.ps1).
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/LANG=" $1
+  ${IfNot} ${Errors}
+    StrCpy $LANGUAGE $1
+  ${EndIf}
+FunctionEnd
+
+!ifndef BASELINE
+Function .onGUIInit
+  DuiInstaller::Init $LANGUAGE "${PRODUCT_NAME}" "${PRODUCT_DIR}"
+  Pop $0
+  ${If} $0 != "ok"
+    MessageBox MB_ICONSTOP "$(err.uifail) $0"
+    Abort
+  ${EndIf}
+  GetFunctionAddress $0 DuiValidate
+  DuiInstaller::RegisterCallback "validate" $0
+FunctionEnd
+
+Function WelcomeCreate
+  DuiInstaller::ShowWelcome
+  Pop $0
+  ${If} $0 == "cancel"
+    DuiInstaller::Close
+    Quit
+  ${EndIf}
+FunctionEnd
+
+Function InstShow
+  DuiInstaller::AttachProgress
+FunctionEnd
+
+Function FinishCreate
+  DuiInstaller::ShowFinish
+  Pop $0 ; launch | finish
+  Pop $1 ; 1 | 0  desktop shortcut
+  ${If} $1 == "1"
+    CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
+  ${EndIf}
+  ${If} $0 == "launch"
+    ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
+      ; Through Explorer: the product runs with the user's normal (non-elevated) token (research R10).
+      Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXE}"'
+    ${Else}
+      DuiInstaller::ShowError "$(err.launch)"
+    ${EndIf}
+  ${EndIf}
+  DuiInstaller::Close
+FunctionEnd
+!endif
+
+Function .onInstSuccess
+  ${If} ${Silent}
+    CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}" ; checked by default (FR-042)
+  ${EndIf}
+  !ifdef TEST_HOOKS
+    Call WritePluginsDirListing
+  !endif
+FunctionEnd
+
+Function .onInstFailed
+  ; Rollback: remove exactly what dui-install.log recorded (research R8). Files that existed before and
+  ; were not overwritten, and any user files, are left untouched. Does not need uninstall.exe, which is
+  ; only written after the payload (see the Install section).
+  FileClose $DuiLog
+  Call DuiRemoveLogged
+  Delete "$INSTDIR\uninstall.exe"
+  ${If} $DuiWroteKey == "1"
+    SetRegView 64
+    DeleteRegKey ${UNINST_ROOT} "${UNINST_KEY}"
+  ${EndIf}
+  ${If} $DuiWroteShortcut == "1"
+    Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+  ${EndIf}
+  Delete "$INSTDIR\dui-install.log"
+  ${If} $CreatedInstDir == "1"
+    RMDir "$INSTDIR"
+  ${EndIf}
+  !ifdef TEST_HOOKS
+    Call WritePluginsDirListing
+  !endif
+  !ifndef BASELINE
+    ${IfNot} ${Silent}
+      DuiInstaller::Close
+    ${EndIf}
+  !endif
+  Quit
+FunctionEnd
+
+!ifdef TEST_HOOKS
+Function WritePluginsDirListing
+  FileOpen $9 "$TEMP\abcd-plugins.txt" w
+  FindFirst $7 $8 "$PLUGINSDIR\*.*"
+  ${DoWhile} $8 != ""
+    FileWrite $9 "$8$\r$\n"
+    FindNext $7 $8
+  ${Loop}
+  FindClose $7
+  FileClose $9
+FunctionEnd
+!endif
+
+; --- Removal of logged files (shared by rollback and uninstall) ---------------------------------------
+; Deletes every "F|" file of $INSTDIR\dui-install.log, then every "D|" folder deepest-first (folders are
+; logged parent-first, so they go through the stack) without recursion: folders still holding user files
+; stay. Sets $DuiRootLogged = 1 when the log says the install folder itself was created by the installer.
+Var DuiRootLogged
+Var DuiWroteKey
+Var DuiWroteShortcut
+!macro DuiRemoveLoggedFunc UN
+Function ${UN}DuiRemoveLogged
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $R0
+  StrCpy $R0 0
+  StrCpy $DuiRootLogged "0"
+  ClearErrors
+  FileOpen $0 "$INSTDIR\dui-install.log" r
+  ${IfNot} ${Errors}
+    ${Do}
+      ClearErrors
+      FileRead $0 $1
+      ${If} ${Errors}
+        ${Break}
+      ${EndIf}
+      ${TrimNewLines} "$1" $1
+      StrCpy $2 $1 2
+      StrCpy $3 $1 "" 2
+      ${If} $2 == "F|"
+        Delete "$INSTDIR\$3"
+      ${ElseIf} $2 == "D|"
+        ${If} $3 == "."
+          StrCpy $DuiRootLogged "1"
+        ${Else}
+          Push $3
+          IntOp $R0 $R0 + 1
+        ${EndIf}
+      ${EndIf}
+    ${Loop}
+    FileClose $0
+  ${EndIf}
+  ${DoWhile} $R0 > 0
+    Pop $3
+    IntOp $R0 $R0 - 1
+    RMDir "$INSTDIR\$3"
+  ${Loop}
+  Pop $R0
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+!macroend
+!insertmacro DuiRemoveLoggedFunc ""
+!insertmacro DuiRemoveLoggedFunc "un."
+
+; --- Install -----------------------------------------------------------------------------------------
+Section "Install" SEC_INSTALL
+  ${DuiStage} stage.prepare
+  StrCpy $CreatedInstDir "0"
+  StrCpy $DuiWroteKey "0"
+  StrCpy $DuiWroteShortcut "0"
+  ${IfNot} ${FileExists} "$INSTDIR\*.*"
+    StrCpy $CreatedInstDir "1"
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+  FileOpen $DuiLog "$INSTDIR\dui-install.log" w
+  FileWrite $DuiLog "; ${PRODUCT_NAME} ${PRODUCT_VERSION} install log - used by the uninstaller$\r$\n"
+  ${If} $CreatedInstDir == "1"
+    FileWrite $DuiLog "D|.$\r$\n"
+  ${EndIf}
+
+  ${DuiStage} stage.extract
+  !ifdef PAYLOAD_NSH
+    !include "${PAYLOAD_NSH}"
+  !endif
+
+  ${DuiStage} stage.config
+  ; Written after the payload on purpose: with /SOLID LZMA the uninstaller data sits at the end of the
+  ; compressed stream, so writing it first would decompress the whole payload during "准备安装" with the
+  ; progress bar frozen (found with the 335 MB Firefox payload).
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  SetRegView 64
+  StrCpy $DuiWroteKey "1"
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "DisplayName" "${PRODUCT_NAME}"
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${PRODUCT_EXE}"
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "NoRepair" 1
+  SectionGetSize ${SEC_INSTALL} $0
+  WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "EstimatedSize" $0
+
+  ${DuiStage} stage.shortcut
+  StrCpy $DuiWroteShortcut "1"
+  CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
+  FileClose $DuiLog
+SectionEnd
+
+; --- Uninstall ---------------------------------------------------------------------------------------
+Function un.onInit
+  !if "${INSTALL_MODE}" == "user"
+    SetShellVarContext current
+  !else
+    SetShellVarContext all
+  !endif
+  SetRegView 64
+FunctionEnd
+
+Section "Uninstall"
+  Call un.DuiRemoveLogged  ; payload files, then the folders the installer created (deepest-first)
+  Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+  Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
+  SetRegView 64
+  DeleteRegKey ${UNINST_ROOT} "${UNINST_KEY}"
+  Delete "$INSTDIR\dui-install.log"
+  Delete "$INSTDIR\uninstall.exe" ; the uninstaller normally runs from a %TEMP% copy, so this succeeds
+  ${If} $DuiRootLogged == "1"
+    RMDir "$INSTDIR" ; non-recursive: a folder that still holds user files is kept
+  ${EndIf}
+SectionEnd

@@ -1,0 +1,80 @@
+#pragma once
+
+#include <functional>
+#include <vector>
+
+#include "a11y/AccessibleWindow.h"
+#include "app/Dui.h"
+
+namespace dui {
+
+struct DialogSpec {
+    std::wstring title;
+    std::wstring body;
+    std::vector<std::wstring> buttons;  // left to right; the last one is the primary (gradient) button
+    int defaultIndex = -1;              // Enter; -1 = last button
+    int cancelIndex = -1;               // Esc / caption close; -1 = Esc ignored
+    bool wide = false;                  // licence text: wider card, scrollable body
+};
+
+// The single layered DuiLib window hosting all pages (research R3, R5).
+class InstallerWindow : public WindowImplBase {
+public:
+    enum class Page { Welcome = 0, Progress = 1, Finish = 2 };
+
+    bool CreateHidden();
+    void ShowPage(Page page);
+    Page CurrentPage() const { return page_; }
+    void Reveal();             // first appearance: centre on the launch monitor, fade in, foreground
+    void BringToFront();
+    void FadeOutAndDestroy();
+
+    // Modal in-window dialog (overlay layer). Returns the button index, or cancelIndex on Esc / close.
+    int ShowDialog(const DialogSpec& spec);
+    bool IsDialogOpen() const { return dialogOpen_; }
+
+    void SetCloseHandler(std::function<void()> handler) { onClose_ = std::move(handler); }
+    void SetKeyHandler(std::function<bool(WPARAM)> handler) { onKey_ = std::move(handler); }
+    void SetNotifyHandler(std::function<void(TNotifyUI&)> handler) { onNotify_ = std::move(handler); }
+    void SetCloseEnabled(bool enabled);
+
+    CPaintManagerUI& PM() { return m_pm; }
+    template <class T>
+    T* Find(LPCTSTR name) {
+        return static_cast<T*>(m_pm.FindControl(name));
+    }
+
+    // WindowImplBase
+    LPCTSTR GetWindowClassName() const override { return L"DuiInstallerWindow"; }
+    CDuiString GetSkinFile() override { return L"window.xml"; }
+    CControlUI* CreateControl(LPCTSTR pstrClass) override;
+    void InitWindow() override;
+    void Notify(TNotifyUI& msg) override;
+    void OnFinalMessage(HWND hWnd) override;
+    LRESULT MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& bHandled) override;
+    LRESULT HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) override;
+    LRESULT OnNcHitTest(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) override;
+    LRESULT OnClose(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) override;
+    LRESULT OnDestroy(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled) override;
+    UINT GetClassStyle() const override { return CS_DBLCLKS; }
+
+private:
+    bool IsDraggableAt(POINT pt);
+    bool HandleShortcut(wchar_t ch);
+    void CycleDialogFocus(bool backwards);
+    void Fade(BYTE from, BYTE to, DWORD ms);
+    void RequestClose();
+    void LayoutDialog(const DialogSpec& spec);
+
+    Page page_ = Page::Welcome;
+    bool revealed_ = false;
+    bool dialogOpen_ = false;
+    int dialogResult_ = -2;
+    const DialogSpec* dialogSpec_ = nullptr;
+    a11y::AccessibleWindow* acc_ = nullptr;
+    std::function<void()> onClose_;
+    std::function<bool(WPARAM)> onKey_;
+    std::function<void(TNotifyUI&)> onNotify_;
+};
+
+}  // namespace dui

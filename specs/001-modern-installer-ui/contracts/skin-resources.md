@@ -12,7 +12,6 @@ skin/
 ├── progress.xml        # 进度页
 ├── finish.xml          # 完成页
 ├── dialogs.xml         # 退出确认 / 用户协议 / 重试 / 错误 对话框（窗口内遮罩层）
-├── slides.xml          # 轮播项列表（顺序即播放顺序）
 ├── lang/1033.xml       # 英文
 ├── lang/2052.xml       # 简体中文
 ├── license/1033.txt    # UTF-8，用户协议全文
@@ -23,6 +22,15 @@ skin/
     └── finish_bg.jpg（6 个倍率）
 ```
 
+**实现验证中确认的 DuiLib 行为（编写皮肤时必须遵守）**:
+
+- `<Include source="x.xml"/>` 只插入被包含文件**根元素的子节点**，根元素本身（连同其 `name` / `visible`
+  等属性）会被丢弃。因此 `welcome.xml`、`progress.xml`、`finish.xml`、`dialogs.xml` 都以 `<Window>` 作为
+  包装根，真正的页面容器放在其内。
+- `Box` 是 DuiLib 内置的 `Container` 别名，自定义圆角容器因此命名为 **`RoundBox`**。
+- DuiLib 的 `@<scale>` 位图查找只认精确倍率（113% 会去找不存在的 `@113`），所以照片类位图不走 DuiLib 的
+  `bkimage`，而由 `ScaledImage` / `Carousel` 控件按最近的已发布倍率加载并高质量缩放（`controls/ImageCache`）。
+- DuiLib 的 `roundcorner` 用 `SetWindowRgn`（锯齿），窗口圆角改由根容器 `Root radius="8"` 写入抗锯齿 alpha 遮罩。
 ## 尺寸与 DPI 规则（Constitution VI）
 
 - 所有 XML 中的坐标、尺寸、字号按 **100%（96 DPI）** 书写，由 Duilib 按当前 DPI 缩放。
@@ -37,18 +45,24 @@ skin/
 
 | 页面 | name | 类型 | 说明 |
 |------|------|------|------|
-| window | `title` | Label | “<产品名> 安装程序” |
+| window | `title` | GText | “<产品名> 安装程序” |
 | window | `btn_min` / `btn_close` | CaptionButton | `hovercolor` 蓝 / 红，渐隐 |
 | window | `pages` | TabLayout | 0=welcome 1=progress 2=finish |
-| welcome | `hero` | Control | `bkimage=images/hero.jpg` |
-| welcome | `edit_path` / `btn_browse` | Edit / Button | `shortcut="B"` 在浏览按钮 |
-| welcome | `chk_agree` / `link_license` | VectorCheckBox / LinkText | `shortcut="A"` |
-| welcome | `btn_install` | GradientButton | `shortcut="I"`，默认按钮（Enter） |
-| welcome | `lbl_path_error` | Label | 校验错误提示（默认隐藏） |
-| progress | `carousel` | Carousel | 子项来自 slides.xml |
-| progress | `progress` | ShimmerProgress | — |
-| progress | `lbl_status` | Label | “正在…(n%)” |
-| finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_shortcut` | Label / GradientButton / OutlineButton / VectorCheckBox | `shortcut` 分别为 L / F / D |
+| window | `overlay` / `captionbar` | VerticalLayout | 对话框层 / 标题栏层（`Root` 叠放三层） |
+| welcome | `hero` | ScaledImage | `image="images/hero.jpg"` |
+| welcome | `path_box` | RoundBox | 包住 `edit_path` 与 `btn_browse` 的圆角边框 |
+| welcome | `edit_path` / `btn_browse` | Edit / GradientButton(`style="flat"`) | 浏览按钮文字 `浏览(&B)` 决定 Alt+B |
+| welcome | `chk_agree` / `link_license` | VectorCheckBox / LinkText | `shortcut="A"` 在复选框 |
+| welcome | `btn_install` | GradientButton | 文字 `开始安装(&I)`，Enter 默认动作 |
+| welcome | `lbl_path_error` | GText | 校验错误提示（默认隐藏） |
+| progress | `carousel` | Carousel | `slides="images/slide1.jpg;…"`（分号分隔，顺序即播放顺序） |
+| progress | `progress` | ShimmerProgress | 与轮播叠放在同一 415 高容器底部 |
+| progress | `lbl_status` | GText | “正在…(n%)” |
+| finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_shortcut` | GText / GradientButton / GradientButton(`style="outline"`) / VectorCheckBox | 文字中的 `&L` / `&F` / `&D` |
+| dialogs | `dlg_title` / `dlg_scroll` / `dlg_text` / `dlg_btn_0` / `dlg_btn_1` | GText / ScrollArea / GText / GradientButton | `dlg_btn_1` 为主按钮 |
+
+快捷键：按钮 / 复选框文字中的 `&X` 自动成为 Alt+X（`GradientButton`、`VectorCheckBox` 读取文字设置
+`shortcut`）；插件自行查找快捷键且只在可见控件中查找，隐藏页面的快捷键不会生效。
 
 每个可交互控件 MUST 设置 `accname`（语言包键）供 MSAA 使用（FR-052）。
 
@@ -59,11 +73,16 @@ skin/
 
 | 控件 | 属性 | 示例 |
 |------|------|------|
-| GradientButton | `gradient="#14E2F0,#4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` | 开始安装 / 立刻启动 |
-| CaptionButton | `glyph="min|close"` `hovercolor="#3AA8E0"` `fade="vertical"` `corner="tr"` | 右上角按钮 |
-| ShimmerProgress | `fill="#0070C0,#00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
-| Carousel | `interval="5000"` `anim="400"` `arrowsize="64"` `dotsize="8,14"` | 轮播 |
-| VectorCheckBox | `boxsize="22"` `checkcolor="#14E2F0"` | 协议 / 快捷方式 |
+| Root | `radius="8"` | 根容器：叠放各层 + 抗锯齿圆角 |
+| GText | 标准 Label 属性（`font` `textcolor` `align` `valign` `wordbreak` `endellipsis` `autocalcwidth/height`） | GDI+ 文字（分层窗口 alpha 正确）+ `&X` 下划线 |
+| ScaledImage | `image="images/hero.jpg"` | 照片类位图，按最近倍率加载并 cover 填充 |
+| RoundBox | `boxcolor` `boxborder` `boxfocusborder` `boxradius` `boxborderwidth` | 圆角边框容器（子控件获得焦点时边框高亮） |
+| ScrollArea | — | 矢量滚动指示条 + 键盘滚动（协议正文） |
+| GradientButton | `style="fill\|outline\|flat"` `gradient="#FF14E2F0,#FF4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` `focusondark="true"` | 开始安装 / 立刻启动 / 完成安装 / 浏览 |
+| CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `corner="tr"` `cornerradius="8"` | 右上角按钮（自上而下渐隐的悬停背景） |
+| ShimmerProgress | `fill="#FF0070C0,#FF00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
+| Carousel | `slides="a.jpg;b.jpg"` `arrowsize="64"` `arrowmargin="27"` `dotsize="8,14"` `dotgap="33"` `dotbottom="49"` | 轮播（停留 5 s、滑动 400 ms 由 `core/CarouselModel` 固定） |
+| VectorCheckBox | `theme="light\|dark"` `boxsize="22"` `gap="10"` `checkcolor="#FF14A8E0"` | 协议 / 快捷方式 |
 
 ## 语言包键（lang/<langid>.xml）
 

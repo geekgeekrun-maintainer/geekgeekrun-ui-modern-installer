@@ -1,0 +1,7 @@
+[submodule "third_party/duilib"]
+	path = third_party/duilib
+	url = https://github.com/qdtroy/DuiLib_Ultimate.git
+	ignore = dirty
+[submodule "third_party/doctest"]
+	path = third_party/doctest
+	url = https://github.com/doctest/doctest.git

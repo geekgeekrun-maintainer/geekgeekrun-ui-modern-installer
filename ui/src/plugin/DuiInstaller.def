@@ -1,0 +1,12 @@
+LIBRARY DuiInstaller
+EXPORTS
+    Init
+    RegisterCallback
+    ShowWelcome
+    AttachProgress
+    SetStage
+    AskRetry
+    ShowFinish
+    ShowError
+    Close
+    GetVersion=DuiGetVersion

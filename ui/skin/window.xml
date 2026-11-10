@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Root window: 760x490 at 100% (96 DPI); all sizes are scaled by DuiLib (Constitution VI).
+     Layers (RootUI stacks children over the whole window): pages, dialog overlay, caption bar. -->
+<Window size="760,490" caption="0,0,0,-1" sizebox="0,0,0,0" layered="true" gdiplustext="true" textrenderinghint="3"
+        showshadow="true" shadowsize="14" shadowsharpness="16" shadowdarkness="70" shadowposition="0,4" shadowcolor="#000000">
+  <Font id="0" name="Microsoft YaHei UI" size="13" default="true" />
+  <Font id="1" name="Microsoft YaHei UI" size="15" />
+  <Font id="2" name="Microsoft YaHei UI" size="19" />
+  <Font id="3" name="Microsoft YaHei UI" size="30" bold="true" />
+  <Font id="4" name="Microsoft YaHei UI" size="12" />
+  <Font id="5" name="Microsoft YaHei UI" size="13" />
+  <Font id="6" name="Microsoft YaHei UI" size="16" bold="true" />
+  <Font id="7" name="Microsoft YaHei UI" size="14" />
+
+  <Root radius="8">
+    <TabLayout name="pages">
+      <Include source="welcome.xml" />
+      <Include source="progress.xml" />
+      <Include source="finish.xml" />
+    </TabLayout>
+
+    <Include source="dialogs.xml" />
+
+    <VerticalLayout name="captionbar" mouse="false">
+      <HorizontalLayout height="38" mouse="false">
+        <GText name="title" resourcetext="true" text="window.title" font="1" textcolor="#FFFFFFFF" valign="vcenter"
+               textpadding="25,2,0,0" mouse="false" accname="@text" />
+        <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" width="36" keyboard="false"
+                       accname="a11y.btn_min" />
+        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" corner="tr" cornerradius="8" width="40"
+                       keyboard="false" accname="a11y.btn_close" />
+      </HorizontalLayout>
+      <Control mouse="false" />
+    </VerticalLayout>
+  </Root>
+</Window>

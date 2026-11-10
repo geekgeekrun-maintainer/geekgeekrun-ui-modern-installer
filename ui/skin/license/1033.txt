@@ -1,0 +1,26 @@
+ABCD Software License Agreement (sample)
+
+This agreement is between you and the provider of the ABCD software ("the Software") and covers installing and using the Software. Please read it carefully before installing. By clicking "Install" you confirm that you have read and accept all of its terms.
+
+1. Grant of license
+The provider grants you a non-exclusive, non-transferable license to install and use the Software on computers you own or that are used inside your organisation.
+
+2. Restrictions
+You may not reverse engineer, decompile or disassemble the Software, and you may not rent, lend or otherwise make it available to third parties, except where the law expressly permits it.
+
+3. Data and privacy
+The Software may collect diagnostic information needed to improve its quality. No personally identifiable information is collected without your consent.
+
+4. Updates
+The Software may offer updates. Updates are covered by this agreement.
+
+5. Disclaimer
+The Software is provided "as is". To the maximum extent permitted by law, the provider is not liable for any indirect damages arising from the use of, or inability to use, the Software.
+
+6. Termination
+This license terminates automatically if you breach any of its terms; you must then uninstall and stop using the Software.
+
+7. Governing law
+This agreement is governed by the laws of the jurisdiction in which the provider is established.
+
+This text is provided only to demonstrate the installer UI and is not a legal agreement.

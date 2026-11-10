@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finish page (design figure 5, FR-040..044). -->
+<Window>
+<Container name="page_finish">
+  <ScaledImage name="finish_bg" image="images/finish_bg.jpg" />
+  <VerticalLayout>
+    <Control height="150" />
+    <GText name="lbl_done" font="3" textcolor="#FFFFFFFF" align="center" valign="vcenter" height="70"
+           resourcetext="true" text="finish.done" accname="@text" />
+    <Control height="45" />
+    <HorizontalLayout height="66">
+      <Control />
+      <GradientButton name="btn_launch" width="172" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6"
+                      font="2" textcolor="#FFFFFFFF" focusondark="true" resourcetext="true" text="finish.launch"
+                      accname="@text" />
+      <Control />
+    </HorizontalLayout>
+    <Control height="26" />
+    <HorizontalLayout height="33">
+      <Control />
+      <GradientButton name="btn_finish" width="104" style="outline" radius="4" font="7" textcolor="#FFFFFFFF"
+                      focusondark="true" resourcetext="true" text="finish.finish" accname="@text" />
+      <Control />
+    </HorizontalLayout>
+    <Control />
+    <HorizontalLayout height="44" padding="43,0,0,12">
+      <VectorCheckBox name="chk_shortcut" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
+                      selected="true" resourcetext="true" text="finish.shortcut" accname="@text" />
+      <Control />
+    </HorizontalLayout>
+  </VerticalLayout>
+</Container>
+</Window>

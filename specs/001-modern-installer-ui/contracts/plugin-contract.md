@@ -59,6 +59,9 @@
 - 暂停轮播，显示应用内错误对话框（原因 + “重试” / “退出”），**阻塞调用线程**直到用户选择
   （工作线程调用时用 `SendMessage` 封送到 UI 线程，UI 线程保持响应）。
 - 返回：`retry` | `abort`。静默模式返回 `abort`。
+- 返回 `abort` 后脚本应立即 `Abort`。NSIS 只有在用户按下（已隐藏的）instfiles 页 “取消” 按钮后才会调用
+  `.onInstFailed`，因此插件会在 NSIS 启用该按钮后自动按下它，使回滚与退出照常发生（实现验证中发现）。
+  拦截到 NSIS 原生写入错误框（research R8）时同样如此。
 
 ### `ShowFinish` — UI 线程，`Page custom` 的 create 函数
 
@@ -81,6 +84,16 @@
 ### `GetVersion` — 任意线程
 
 - 返回：契约版本字符串，例如 `1.0.0`。
+- 实现说明：C++ 函数名为 `DuiGetVersion`（避免与 kernel32 的 `GetVersion` 冲突），通过 `DuiInstaller.def`
+  以 `GetVersion` 名称导出，脚本侧调用方式不变。
+
+## 无障碍（FR-052）
+
+窗口对 `WM_GETOBJECT` 同时响应 `OBJID_CLIENT`（MSAA `IAccessible`）与 `UiaRootObjectId`
+（`UiaProviderFromIAccessible` 包装同一对象）。实现验证发现：仅提供 MSAA 时，UIA 客户端并不总会回退到
+MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当前页可见且带 `accname` 属性的控件（按钮、复选框、
+链接、编辑框、文本、进度条），以及轮播的 “上一张 / 下一张 / 第 n 张” 与当前序号（value `n/m`）。
+对话框打开时只暴露对话框与标题栏。
 
 ## 自动化与调试开关（环境变量）
 
@@ -88,7 +101,8 @@
 |------|------|
 | `DUI_FORCE_SCALE=<100..250>` | 忽略系统 DPI，强制以该缩放渲染（截图矩阵用） |
 | `DUI_AUTOMATION=1` | 模态页面启用自动化友好行为：禁用淡入淡出、轮播 / 扫光仍运行；所有控件保证有 MSAA 名称 |
-| `DUI_LOG=<path>` | 输出调试日志（页面切换、DPI 变化、回调结果） |
+| `DUI_LOG=<path>` | 输出调试日志（页面切换、DPI 变化、回调结果、控件树、进度页帧间隔统计） |
+| `DUI_MOTION=on\|off` | 覆盖系统“动画效果”设置（仅测试 / 截图用；默认跟随 `SPI_GETCLIENTAREAANIMATION`） |
 
 ## 错误处理
 

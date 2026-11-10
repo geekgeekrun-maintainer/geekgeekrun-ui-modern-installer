@@ -25,7 +25,7 @@ Win32/x86 Unicode，`/MT` 静态运行库）；CMake 3.31；NSIS 3.13 脚本（x
 GDI+（系统自带）；NSIS 3.13 插件 API 源码（固定拷贝在 `third_party/nsis-pluginapi/`，见 research R15）；
 doctest 2.4.11（仅测试）
 
-**Storage**: 无数据库。安装日志 `$INSTDIR\install.log`（回滚 / 卸载用）；卸载信息写入
+**Storage**: 无数据库。安装日志 `$INSTDIR\dui-install.log`（回滚 / 卸载用）；卸载信息写入
 `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD`
 
 **Testing**: doctest（`ui/src/core` 单元测试）；Pester 5（契约、冒烟、UIA 驱动的 UI 流程测试）；
@@ -166,7 +166,7 @@ CMakeLists.txt、CMakePresets.json  # 顶层：ui、demo-app、tests/unit
 5. **进度映射**：NSIS 进度范围 0–30000 → 百分比；`ProgressMapper` 平滑插值（200 ms 内追上目标值，不回退）。
 6. **DPI**（R2）：manifest 声明 PMv2；窗口创建时调用 `CDPI::GetDPIOfMonitor(MonitorFromPoint(...))`；
    `WM_DPICHANGED` → `SetDPI` + `ResetDPIAssets` + 按建议矩形 `SetWindowPos` + 重建阴影。
-7. **错误处理**（R8）：`DuiFile` 宏配合 `AskRetry`，在应用内重试；退出时按 `install.log` 回滚。
+7. **错误处理**（R8）：`DuiFile` 宏配合 `AskRetry`，在应用内重试；退出时按 `dui-install.log` 回滚。
 
 ## Phase 1 Outputs
 

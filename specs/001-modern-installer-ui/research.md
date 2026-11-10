@@ -33,6 +33,16 @@
 - **Verification**: 作为第一个 spike 任务——构建后用 `mt -inputresource:setup.exe;#1 -out:x.manifest`
   检查合并结果，并在运行时用 `GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext())`
   断言为 PMv2。
+- **Spike 结论（T009，2026-11-10，✅ 通过，不需要回退方案）**:
+  - `installer/spike/dpi-spike.nsi` 在 `ManifestDPIAware notset` 与 `true` 两种基线下，合并后的 manifest 都是
+    `<dpiAware>true/pm</dpiAware>` + `<dpiAwareness>PerMonitorV2, PerMonitor</dpiAwareness>`；运行时
+    `GetAwarenessFromDpiAwarenessContext` = 2（Per-Monitor），`AreDpiAwarenessContextsEqual(ctx, PMv2)` = 1。
+    安装包 CRC 正常、可运行。
+  - 实际做法改为 `!packhdr` 调用 `installer/tools/merge-manifest.ps1`：先提取 exehead 的 manifest，删除 NSIS
+    写入的 `windowsSettings`，再与 `dpi.manifest` 合并写回，避免两个 `dpiAware` 冲突，并记录每一步的退出码。
+  - 踩坑：makensis 的 `${__FILEDIR__}` 在以**相对路径**指定 .nsi 时会把目录拼接两次，导致 mt.exe 找不到
+    manifest（退出码 31）。`build.ps1` 一律以绝对路径调用 makensis。
+  - `scripts/verify-manifest.ps1` 在每次构建后校验 `PerMonitorV2`。
 - **Fallback**（若 `!packhdr` 方案不可行）: 在 `.onInit` 中（NSIS 尚未创建任何窗口）由插件调用
   `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)`。这与原则 VI 的 “MUST 通过 manifest 声明” 冲突，
   届时需要 PATCH 修订 Constitution（窗口创建之前的调用在效果上等价）。
@@ -77,10 +87,25 @@
 - **Risk**: 分层窗口每帧需整窗 `UpdateLayeredWindow`，250% 下约 1900×1225 像素。spike 任务测量轮播 + 扫光
   同时运行时的 CPU 与帧间隔；若不达标（SC-004），回退为非分层窗口 + Win11 DWM 圆角 / Win10 `SetWindowRgn`。
 - **Alternatives**: 仅 Win11 DWM 圆角+阴影——Win10 无效果，违背原则 IV 的一致性要求，作为回退。
+- **Spike 结论（T010，2026-11-10，✅ 通过，保留分层窗口）**: `tests/perf/layered_perf.exe` 模拟进度页最重的情形
+  （两张全宽位图横向滑动 + GDI+ 渐变进度条 + 径向扫光，整窗每帧重绘），在 20 逻辑核心的开发机上：
+
+  | 缩放 | 窗口像素 | 定时器 | 帧间隔 p50 / p95 / p99 | CPU（整机 / 单核） |
+  |------|----------|--------|------------------------|--------------------|
+  | 100% | 760×490 | 16 ms | 30.5 / 32.1 / 44.9 ms | 0.1% / 2.8% |
+  | 250% | 1900×1225 | 16 ms | 30.3 / 32.2 / 45.6 ms | 0.8% / 16.1% |
+  | 100% | 760×490 | **10 ms** | 15.5 / 16.4 / 30.1 ms | 0.3% / 6.3% |
+  | 250% | 1900×1225 | **10 ms** | 15.5 / 16.6 / 28.4 ms | 0.9% / 19.0% |
+
+  - 帧率瓶颈是 USER 定时器的 15.6 ms 粒度，而不是绘制：`SetTimer(16)` 会被取整到两个 tick（约 31 ms），
+    `SetTimer(10)` 取整到一个 tick（约 15.6 ms，即约 60 fps）。因此**所有动画定时器改用 10 ms**。
+  - 250% 下每帧绘制开销远低于一个 tick，单核占用 19%、整机 0.9%，不需要回退方案。
+  - 验收阈值据此确定（`/speckit-analyze` F4）：p95 帧间隔 ≤ 20 ms，CPU 以整机占比计 ≤ 15%。
 
 ## R6. 动画（轮播、扫光、页面过渡）
 
-- **Decision**: 自定义控件 `CarouselUI`、`ShimmerProgressUI` 基于 Duilib 控件定时器（`SetTimer`，16 ms）驱动，
+- **Decision**: 自定义控件 `CarouselUI`、`ShimmerProgressUI` 基于 Duilib 控件定时器（`SetTimer`，10 ms，
+  实际按 15.6 ms 的系统 tick 触发，见 R5 spike 结论）驱动，
   但**动画位置按真实时间计算**（`QueryPerformanceCounter`），定时器抖动不影响速度；
   轮播下一次切换时刻按“上次计划时刻 + 5 s”累计，避免漂移（SC-003）。
   纯逻辑（状态机、时间→位置映射、缓动函数）放在 `ui/src/core/`，与绘制分离以便单元测试。
@@ -102,7 +127,7 @@
   - 文件释放统一经宏 `DuiFile`：`SetOverwrite try` + `File`，失败时（错误标志）调用
     `DuiInstaller::AskRetry "<原因>"`（插件把请求从 NSIS 工作线程 `SendMessage` 到 UI 线程，显示应用内错误对话框，
     阻塞等待“重试 / 退出”）；重试则重新执行 `File`。
-  - 每个成功释放的文件路径追加到 `$INSTDIR\install.log`；Section 开头先写卸载程序。
+  - 每个成功释放的文件路径追加到 `$INSTDIR\dui-install.log`；Section 开头先写卸载程序。
   - 选择退出 → `Abort` → `.onInstFailed` 中静默执行 `uninstall.exe /S _?=$INSTDIR` 按日志删除（只删本次写入的文件，
     不会误删用户已有目录中的文件），然后退出。
 - **Alternatives**: NSIS 默认的 Abort/Retry/Ignore 原生消息框——不符合 FR-030“在安装器内显示”，否决。
@@ -112,6 +137,26 @@
 - **Fallback**（任一失败会弹原生框时）: 插件在首次从 NSIS 工作线程收到 `SetStage` 调用时，为该线程安装
   `WH_CBT` 线程钩子，拦截 NSIS 创建的 `#32770` 消息框，改用应用内 RetryDialog 显示，并把用户选择映射回
   `IDRETRY` / `IDABORT`（忽略按钮不提供）。
+- **Spike 结论（T011，2026-11-10）**: `scripts/spike-file-errors.ps1` 以**非静默**方式运行
+  `installer/spike/file-errors.nsi` 并监视原生对话框：
+
+  | 场景 | 错误标志 | 原生对话框 |
+  |------|----------|------------|
+  | (a) 目标文件被独占打开 | ✅ 设置 | 无 |
+  | (b) 目标文件只读 | ✅ 设置 | 无 |
+  | (c) 目录拒绝写入（icacls deny W,AD） | ✅ 设置 | 无 |
+  | (d) 磁盘写满 | — | 本机会话未提权，无法用 diskpart 建 VHD，**未实测** |
+
+  对照 NSIS 3.13 源码 `Source/exehead/exec.c` 的 `EW_EXTRACTFILE`：**打开文件失败**时，`try` 模式只设置错误
+  标志（与实测一致）；**写入过程中失败**（`ret == -2` 磁盘写满，或解压错误）时，NSIS 会弹出
+  `MB_OK|MB_ICONSTOP` 的原生消息框（`LANG_ERRORWRITING` / `LANG_ERRORDECOMPRESSING`），随后以 `EXEC_ERROR`
+  终止安装，**不可重试**。
+- **最终决定**:
+  - 打开失败（a/b/c）→ `DuiFile` 宏的 “重试 / 退出” 流程（不变）。
+  - 写入失败（d 等）→ 启用 Fallback，但调整为：在 NSIS 工作线程上安装 `WH_CALLWNDPROCRET` 线程钩子，捕获
+    原生消息框的 `WM_INITDIALOG`，读取其正文（静态控件 ID `0xFFFF`），把消息框移出屏幕并设为透明，在应用内
+    显示只有 “退出” 按钮的错误对话框（阻塞工作线程，封送到 UI 线程），用户确认后向消息框发送
+    `WM_COMMAND IDOK`；NSIS 随后终止安装并进入 `.onInstFailed` 回滚。
 
 ## R9. 前置校验（FR-015）
 
@@ -178,6 +223,24 @@ Constitution 原则 V 要求工具链版本“在仓库中固定”，因此下�
 | NSIS 插件 API 源码 | NSIS 3.13（`kichik/nsis` 标签 `v313`） | 固定拷贝 `third_party/nsis-pluginapi/`（见 R15） |
 | doctest | 2.4.11 | git submodule `third_party/doctest` |
 | Pester | 5.x | `tests/requirements.psd1` |
+
+## R16. 实现阶段的发现（/speckit-implement，2026-11-10）
+
+| 发现 | 影响 | 处理 |
+|------|------|------|
+| CMake ≥ 3.27（CMP0149）的 VS 生成器不再用 `CMAKE_SYSTEM_VERSION` 选择 SDK | SDK 实际用了最新的 10.0.26100 | `CMakePresets.json` 的 architecture 改为 `Win32,version=10.0.22621.0` |
+| DuiLib 源码为 GBK；依赖 `min/max` 宏；C++17 下 `byte` 与 `std::byte` 冲突 | 编译失败 | DuiLib 目标 `/source-charset:.936`、`_HAS_STD_BYTE=0`，`NOMINMAX` 只用于自己的纯逻辑库 |
+| `<Include>` 丢弃被包含文件的根元素 | 页面结构错乱、对话框层可见 | 被包含文件统一以 `<Window>` 包装（skin-resources 契约） |
+| `Box` 是 DuiLib 内置控件名 | 自定义控件未生效 | 改名 `RoundBox` |
+| DuiLib 的 Alt 快捷键查找不检查可见性 | 隐藏页面的按钮可被 Alt+X 触发 | 插件自行处理 `WM_SYSCHAR`，只查找可见控件（Keyboard 冒烟测试覆盖） |
+| 仅响应 `OBJID_CLIENT` 时 UIA 不一定使用 MSAA 代理 | UIA 时而只看到一个空 Pane | 同时响应 `UiaRootObjectId`（`UiaProviderFromIAccessible`） |
+| 界面模式下 NSIS 只有在按下 instfiles 页 “取消” 后才调用 `.onInstFailed` | 选择“退出”后安装器挂起 | 插件在 NSIS 启用取消按钮后自动按下（Rollback 冒烟测试覆盖） |
+| 开发机关闭了 Windows “动画效果”（`SPI_GETCLIENTAREAANIMATION = FALSE`） | 扫光与轮播滑动按 FR-054 被关闭 | 行为正确；新增 `DUI_MOTION=on/off` 仅供测试 / 截图覆盖 |
+| 由后台进程启动的安装器拿不到前台（前台锁） | 系统级模拟按键会打到其它程序 | 键盘测试改为向安装器窗口投递 `WM_KEYDOWN` / `WM_SYSCHAR`，走同一条键盘处理路径 |
+| Firefox payload 自带 `install.log` | 与安装器打开中的日志同名，写入失败 | 日志改名 `dui-install.log`；`gen-payload.ps1` 拒绝包含保留文件名的 payload |
+| `/SOLID` LZMA 下卸载程序数据位于压缩流末尾 | Section 开头 `WriteUninstaller` 会先解压全部 335 MB，“准备安装(1%)” 停留约 7 s | `WriteUninstaller` 移到文件之后；回滚不再依赖 uninstall.exe，安装器与卸载程序共用 `DuiRemoveLogged` 宏 |
+| 对话框里的长路径没有空格 | GDI+ 找不到换行点而截断 | 显示时在 `\` 后插入零宽空格 |
+| NSIS 只在指令之间更新进度 | 单个超大文件（Firefox `xul.dll` ≈150 MB）解压期间进度停留数秒 | NSIS 自身限制；扫光与轮播持续运动，界面不会显得卡死（FR-027 的目的） |
 
 ## R15. NSIS 插件 API 的来源
 
