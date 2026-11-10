@@ -31,6 +31,7 @@ private:
 
 // Window caption button (FR-002/003/004, design figure 2): white vector glyph; on hover a vertical
 // gradient from `hovercolor` to transparent; `corner="tr"` clips the hover wash to the window corner.
+// Also used for the dialog card's close button: glyphcolor, glyphsize, hoverfade="false".
 class CaptionButtonUI : public CButtonUI {
 public:
     LPCTSTR GetClass() const override { return L"CaptionButtonUI"; }
@@ -43,6 +44,9 @@ private:
     Gdiplus::Color hover_{255, 0x3A, 0xA8, 0xE0};
     bool cornerTR_ = false;
     float cornerRadius_ = 8.0f;
+    Gdiplus::Color glyph_{255, 255, 255, 255};  // glyphcolor
+    float glyphSize_ = 18.0f;                    // glyphsize (96-DPI px)
+    bool hoverFade_ = true;                      // hoverfade="false": solid hover fill
 };
 
 // Check box with a vector box/tick (FR-013, FR-042). theme="light" (white box, dark border) or "dark"

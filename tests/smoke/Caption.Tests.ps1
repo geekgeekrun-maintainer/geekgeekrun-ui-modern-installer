@@ -17,11 +17,11 @@ Describe 'Welcome close' {
             Set-UiaValue (Find-UiaElement $w '安装路径') $target
             Invoke-UiaElement (Find-UiaElement $w '关闭')
             Find-UiaElement $w '确定要退出 ABCD 的安装吗？' | Should -Not -BeNullOrEmpty
-            Invoke-UiaElement (Find-UiaElement $w '否')
+            Invoke-UiaElement (Find-UiaElement $w '否(N)')
             Start-Sleep -Milliseconds 500
             $p.HasExited | Should -BeFalse
             Invoke-UiaElement (Find-UiaElement $w '关闭')
-            Invoke-UiaElement (Find-UiaElement $w '是')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)')
             $p.WaitForExit(10000) | Should -BeTrue
             $target | Should -Not -Exist
             Test-UninstallKey | Should -BeFalse

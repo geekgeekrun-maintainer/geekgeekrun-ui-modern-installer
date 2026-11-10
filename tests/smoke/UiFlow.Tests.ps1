@@ -16,7 +16,7 @@ Describe 'Welcome page' {
             Find-UiaElement $w '请先阅读并接受用户协议' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
             Find-UiaElement $w '产品介绍' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty  # still on the welcome page
             Invoke-UiaElement (Find-UiaElement $w '关闭')
-            Invoke-UiaElement (Find-UiaElement $w '是')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)')
             $p.WaitForExit(10000) | Should -BeTrue
         } finally { if (-not $p.HasExited) { $p.Kill() } }
     }
@@ -27,7 +27,7 @@ Describe 'Welcome page' {
             $w = Get-InstallerWindowElement -Process $p
             Invoke-UiaElement (Find-UiaElement $w '用户协议' -TimeoutSec 5)
             Find-UiaElement $w 'ABCD 软件用户协议*' -Like -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-            Invoke-UiaElement (Find-UiaElement $w '关闭' | Where-Object { $_ })  # the dialog's close button comes first
+            Invoke-UiaElement (Find-UiaElement $w '关闭(C)')
             Wait-Until { -not (Find-UiaElement $w 'ABCD 软件用户协议*' -Like -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'licence closed'
             Find-UiaElement $w '开始安装(I)' | Should -Not -BeNullOrEmpty
         } finally { if (-not $p.HasExited) { $p.Kill() } }
@@ -59,7 +59,7 @@ Describe 'Install through the UI' {
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
         Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-        Invoke-UiaElement (Find-UiaElement $w '是' -TimeoutSec 10)  # folder not empty -> overwrite
+        Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)  # folder not empty -> overwrite
         $launch = Find-UiaElement $w '立刻启动(L)' -TimeoutSec 60
         Invoke-UiaElement $launch
         $p.WaitForExit(15000) | Should -BeTrue

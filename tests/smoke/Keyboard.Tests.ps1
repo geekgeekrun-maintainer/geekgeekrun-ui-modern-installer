@@ -25,6 +25,10 @@ BeforeAll {
         [void][DuiTest.Win32]::PostMessage($script:h, 0x0106, [IntPtr][int][char]::ToLower($ch), [IntPtr]0x20000001)  # WM_SYSCHAR
         Start-Sleep -Milliseconds 300
     }
+    function Post-Char([char] $ch) {
+        [void][DuiTest.Win32]::PostMessage($script:h, 0x0102, [IntPtr][int][char]::ToLower($ch), [IntPtr]1)  # WM_CHAR
+        Start-Sleep -Milliseconds 300
+    }
     function Get-FocusedName {
         foreach ($e in Get-UiaElements $script:w) {
             if (-not $e.Current.HasKeyboardFocus) { continue }
@@ -69,6 +73,34 @@ Describe 'Keyboard' {
         Post-Alt 'L'
         $script:p.HasExited | Should -BeFalse
         Find-UiaElement $script:w '开始安装(I)' | Should -Not -BeNullOrEmpty
+    }
+
+    It 'Esc asks to exit with "否(N)" as the default; N (without Alt) answers it' {
+        Post-Key 0x1B
+        Find-UiaElement $script:w '确定要退出 ABCD 的安装吗？' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Get-FocusedName | Should -Be '否(N)'
+        Post-Char 'N'
+        Wait-Until { -not (Find-UiaElement $script:w '确定要退出*' -Like -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'exit dialog closed'
+        $script:p.HasExited | Should -BeFalse
+    }
+
+    It 'Esc and the dialog close button both dismiss the exit question' {
+        Post-Key 0x1B
+        Find-UiaElement $script:w '确定要退出*' -Like -TimeoutSec 5 | Out-Null
+        Post-Key 0x1B
+        Wait-Until { -not (Find-UiaElement $script:w '确定要退出*' -Like -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'closed by Esc'
+        Post-Key 0x1B
+        Invoke-UiaElement (Find-UiaElement $script:w '关闭对话框' -TimeoutSec 5)
+        Wait-Until { -not (Find-UiaElement $script:w '确定要退出*' -Like -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'closed by X'
+        $script:p.HasExited | Should -BeFalse
+    }
+
+    It 'Alt+C closes the licence dialog' {
+        Invoke-UiaElement (Find-UiaElement $script:w '用户协议' -TimeoutSec 5)
+        Find-UiaElement $script:w '关闭(C)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Post-Alt 'C'
+        Wait-Until { -not (Find-UiaElement $script:w '关闭(C)' -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'licence closed'
+        $script:p.HasExited | Should -BeFalse
     }
 
     It 'Enter in the path box starts the install; Alt+F finishes' {

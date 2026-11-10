@@ -231,6 +231,33 @@ void ScrollAreaUI::DoInit() {
     }
 }
 
+bool ScrollAreaUI::ThumbRect(Gdiplus::RectF& thumb, float& travel) const {
+    CScrollBarUI* sb = const_cast<ScrollAreaUI*>(this)->GetVerticalScrollBar();
+    if (!sb || sb->GetScrollRange() <= 0) return false;
+    auto* self = const_cast<ScrollAreaUI*>(this);
+    const float view = static_cast<float>(m_rcItem.bottom - m_rcItem.top);
+    const float total = view + sb->GetScrollRange();
+    const float thumbH = (std::max)(gfx::S(self, 24.0f), view * view / total);
+    travel = view - thumbH;
+    const float y = m_rcItem.top + travel * sb->GetScrollPos() / sb->GetScrollRange();
+    const float w = gfx::S(self, (dragging_ || hotThumb_) ? 6.0f : 4.0f);
+    thumb = Gdiplus::RectF(m_rcItem.right - w - gfx::S(self, 2.0f), y, w, thumbH);
+    return true;
+}
+
+bool ScrollAreaUI::InThumbBand(POINT pt) const {
+    auto* self = const_cast<ScrollAreaUI*>(this);
+    return ::PtInRect(&m_rcItem, pt) && pt.x >= m_rcItem.right - gfx::SI(self, 14);
+}
+
+void ScrollAreaUI::ScrollTo(int pos) {
+    CScrollBarUI* sb = GetVerticalScrollBar();
+    if (!sb) return;
+    pos = (std::max)(0, (std::min)(pos, sb->GetScrollRange()));
+    SetScrollPos(CDuiSize(GetScrollPos().cx, pos));
+    Invalidate();
+}
+
 void ScrollAreaUI::DoEvent(TEventUI& event) {
     CScrollBarUI* sb = GetVerticalScrollBar();
     if (event.Type == UIEVENT_KEYDOWN && sb) {
@@ -244,24 +271,60 @@ void ScrollAreaUI::DoEvent(TEventUI& event) {
         default: break;
         }
     }
+    // The native scroll bar is zero-width (see DoInit), so the drawn thumb handles the mouse itself:
+    // drag the thumb, or click the strip above / below it to page.
+    Gdiplus::RectF thumb;
+    float travel = 0;
+    if ((event.Type == UIEVENT_BUTTONDOWN || event.Type == UIEVENT_DBLCLICK) && InThumbBand(event.ptMouse) &&
+        ThumbRect(thumb, travel)) {
+        const float y = static_cast<float>(event.ptMouse.y);
+        if (y >= thumb.Y && y < thumb.GetBottom()) {
+            dragging_ = true;
+            dragStartY_ = event.ptMouse.y;
+            dragStartPos_ = sb->GetScrollPos();
+        } else if (y < thumb.Y) {
+            PageUp();
+        } else {
+            PageDown();
+        }
+        Invalidate();
+        return;
+    }
+    if (event.Type == UIEVENT_MOUSEMOVE) {
+        if (dragging_ && ThumbRect(thumb, travel) && travel > 0) {
+            const float delta = static_cast<float>(event.ptMouse.y - dragStartY_);
+            ScrollTo(dragStartPos_ + static_cast<int>(std::lround(delta * sb->GetScrollRange() / travel)));
+            return;
+        }
+        const bool hot = InThumbBand(event.ptMouse) && ThumbRect(thumb, travel);
+        if (hot != hotThumb_) {
+            hotThumb_ = hot;
+            Invalidate();
+        }
+    }
+    if (event.Type == UIEVENT_BUTTONUP && dragging_) {
+        dragging_ = false;
+        Invalidate();
+        return;
+    }
+    if (event.Type == UIEVENT_MOUSELEAVE && hotThumb_ && !dragging_) {
+        hotThumb_ = false;
+        Invalidate();
+    }
     if (event.Type == UIEVENT_SETFOCUS || event.Type == UIEVENT_KILLFOCUS) Invalidate();
     CVerticalLayoutUI::DoEvent(event);
 }
 
 bool ScrollAreaUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) {
     const bool result = CVerticalLayoutUI::DoPaint(hDC, rcPaint, pStopControl);
-    CScrollBarUI* sb = GetVerticalScrollBar();
     Gdiplus::Graphics g(hDC);
     gfx::Prepare(g);
-    if (sb && sb->GetScrollRange() > 0) {
-        const float view = static_cast<float>(m_rcItem.bottom - m_rcItem.top);
-        const float total = view + sb->GetScrollRange();
-        const float thumbH = (std::max)(gfx::S(this, 24.0f), view * view / total);
-        const float y = m_rcItem.top + (view - thumbH) * sb->GetScrollPos() / sb->GetScrollRange();
-        const float w = gfx::S(this, 4.0f);
+    Gdiplus::RectF thumb;
+    float travel = 0;
+    if (ThumbRect(thumb, travel)) {
         Gdiplus::GraphicsPath path;
-        gfx::AddRoundRect(path, Gdiplus::RectF(m_rcItem.right - w - gfx::S(this, 2.0f), y, w, thumbH), w / 2);
-        Gdiplus::SolidBrush brush(Gdiplus::Color(110, 0, 0, 0));
+        gfx::AddRoundRect(path, thumb, thumb.Width / 2);
+        Gdiplus::SolidBrush brush(Gdiplus::Color(dragging_ ? 170 : hotThumb_ ? 140 : 110, 0, 0, 0));
         g.FillPath(&brush, &path);
     }
     if (IsFocused()) gfx::DrawFocusRing(g, this, gfx::ToRectF(m_rcItem), 2.0f, false);

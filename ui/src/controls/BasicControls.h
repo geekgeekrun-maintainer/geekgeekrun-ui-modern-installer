@@ -16,6 +16,7 @@ public:
     void SetAttribute(LPCTSTR name, LPCTSTR value) override;
     void SetPos(RECT rc, bool bNeedInvalidate = true) override;
     bool DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) override;
+    int Radius() const { return radius_; }  // 96-DPI px
 
 private:
     void ApplyCornerMask(HDC hDC, const RECT& rcPaint);
@@ -77,6 +78,17 @@ public:
     void DoInit() override;
     void DoEvent(TEventUI& event) override;
     bool DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) override;
+
+private:
+    // Thumb geometry in window pixels; false when there is nothing to scroll.
+    bool ThumbRect(Gdiplus::RectF& thumb, float& travel) const;
+    bool InThumbBand(POINT pt) const;  // the right-hand strip the thumb moves in (wider than the thumb)
+    void ScrollTo(int pos);
+
+    bool dragging_ = false;
+    bool hotThumb_ = false;
+    int dragStartY_ = 0;
+    int dragStartPos_ = 0;
 };
 
 }  // namespace dui

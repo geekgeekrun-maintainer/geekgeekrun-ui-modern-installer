@@ -239,7 +239,11 @@ Constitution 原则 V 要求工具链版本“在仓库中固定”，因此下�
 | 由后台进程启动的安装器拿不到前台（前台锁） | 系统级模拟按键会打到其它程序 | 键盘测试改为向安装器窗口投递 `WM_KEYDOWN` / `WM_SYSCHAR`，走同一条键盘处理路径 |
 | Firefox payload 自带 `install.log` | 与安装器打开中的日志同名，写入失败 | 日志改名 `dui-install.log`；`gen-payload.ps1` 拒绝包含保留文件名的 payload |
 | `/SOLID` LZMA 下卸载程序数据位于压缩流末尾 | Section 开头 `WriteUninstaller` 会先解压全部 335 MB，“准备安装(1%)” 停留约 7 s | `WriteUninstaller` 移到文件之后；回滚不再依赖 uninstall.exe，安装器与卸载程序共用 `DuiRemoveLogged` 宏 |
-| 对话框里的长路径没有空格 | GDI+ 找不到换行点而截断 | 显示时在 `\` 后插入零宽空格 |
+| 对话框里的长路径没有空格 | GDI+ 找不到换行点而截断 | 显示时在 `\` 后插入零宽空格（真正原因见下方 `valign` 一行） |
+| Label 的 `valign` 属性会清除 `DT_WORDBREAK`（评审反馈，2026-11-11） | 协议正文不换行，超出部分被裁掉 | `dlg_text` 把 `wordbreak` 写在 `valign` 之后；写入 skin-resources 契约 |
+| DuiLib 的 `TranslateMessage` 用 `GetParent()` 判断子窗口，而弹出窗口的 `GetParent()` 返回所有者（评审反馈） | 文件夹选择器里按 Esc 被安装器当成“退出”，弹出退出确认 | 消息钩子只把根窗口为安装器窗口的消息交给 DuiLib |
+| `WindowImplBase::OnSize` 总设置矩形窗口区域，阴影据此挖空（评审反馈） | 圆角外侧四个小角没有阴影，透出桌面（白角） | `0002-shadow-round-corners.patch`：阴影按 `Root radius` 的圆角矩形挖空 |
+| 零宽原生滚动条（评审反馈） | 自绘滑块无法拖动，只能滚轮 | `ScrollArea` 自己处理滑块拖动和轨道点击 |
 | NSIS 只在指令之间更新进度 | 单个超大文件（Firefox `xul.dll` ≈150 MB）解压期间进度停留数秒 | NSIS 自身限制；扫光与轮播持续运动，界面不会显得卡死（FR-027 的目的） |
 
 ## R15. NSIS 插件 API 的来源

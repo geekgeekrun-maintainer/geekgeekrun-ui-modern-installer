@@ -30,6 +30,19 @@ void DumpTree(CControlUI* c, int depth) {
         for (int i = 0; i < container->GetCount(); ++i) DumpTree(container->GetItemAt(i), depth + 1);
 }
 
+// Pointer feedback for clickable controls (buttons, check boxes, links, carousel arrows / dots).
+// Returns nullptr when DuiLib's default cursor handling should apply.
+LPCWSTR CursorFor(CControlUI* c, POINT pt) {
+    if (!c) return nullptr;
+    bool clickable = c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(L"LinkText");  // COption is a button too
+    if (auto* carousel = static_cast<CarouselUI*>(c->GetInterface(L"Carousel")))
+        clickable = carousel->IsInteractiveAt(pt);
+    if (!clickable) return nullptr;
+    for (CControlUI* p = c; p; p = p->GetParent())
+        if (!p->IsEnabled()) return IDC_NO;
+    return IDC_HAND;
+}
+
 CControlUI* FindShortcut(CControlUI* c, wchar_t ch) {
     if (!c || !c->IsVisible() || !c->IsEnabled()) return nullptr;
     if (c->GetShortcut() && towupper(c->GetShortcut()) == ch) return c;
@@ -62,6 +75,10 @@ void InstallerWindow::InitWindow() {
     a11y::SetActiveWindow(acc_);
     if (auto* pages = Find<CTabLayoutUI>(L"pages")) pages->SelectItem(0);
     if (auto* overlay = Find<CControlUI>(L"overlay")) overlay->SetVisible(false);
+    // The layered window draws its own anti-aliased rounded corners and has no window region: tell the
+    // shadow, so it is not cut out (left transparent) in the corners outside the rounded frame.
+    if (auto* root = static_cast<RootUI*>(m_pm.GetRoot() ? m_pm.GetRoot()->GetInterface(L"Root") : nullptr))
+        m_pm.GetShadow()->SetCornerRadius(root->Radius());
 }
 
 void InstallerWindow::OnFinalMessage(HWND hWnd) {
@@ -188,6 +205,10 @@ void InstallerWindow::Notify(TNotifyUI& msg) {
             dialogResult_ = static_cast<int>(msg.pSender->GetTag());  // spec index (see LayoutDialog)
             return;
         }
+        if (dialogOpen_ && name == L"dlg_close") {
+            RequestClose();  // same as Esc: the spec's cancel button
+            return;
+        }
     }
     if (!dialogOpen_ && onNotify_) onNotify_(msg);
 }
@@ -228,6 +249,15 @@ LRESULT InstallerWindow::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam,
         if (!UiState::focusCues && (wParam == VK_MENU || wParam == VK_F10)) {
             UiState::focusCues = true;
             m_pm.Invalidate();
+        }
+        break;
+    case WM_CHAR:
+        // In a dialog the mnemonic letter works without Alt too, like a Windows message box (是(Y) / 否(N)).
+        if (dialogOpen_ && iswalnum(static_cast<wint_t>(wParam))) {
+            if (HandleShortcut(static_cast<wchar_t>(wParam))) {
+                bHandled = true;
+                return 0;
+            }
         }
         break;
     case WM_SYSCHAR:
@@ -300,6 +330,18 @@ LRESULT InstallerWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
     case WM_SETTINGCHANGE:
         UiState::RefreshMotion();  // FR-054: follow "Animation effects" changes while running
         break;
+    case WM_SETCURSOR: {
+        if (LOWORD(lParam) != HTCLIENT || GetCapture() == m_hWnd) break;
+        POINT pt;
+        GetCursorPos(&pt);
+        ::ScreenToClient(m_hWnd, &pt);
+        if (LPCWSTR cursor = CursorFor(m_pm.FindControl(pt), pt)) {
+            ::SetCursor(::LoadCursorW(nullptr, cursor));
+            bHandled = TRUE;
+            return TRUE;
+        }
+        break;
+    }
     case WM_ACTIVATE:
         if (LOWORD(wParam) == WA_INACTIVE) break;
         m_pm.Invalidate();
@@ -344,7 +386,9 @@ void InstallerWindow::LayoutDialog(const DialogSpec& spec) {
         scroll->NeedUpdate();
     }
     if (auto* row = Find<CControlUI>(L"dlg_row")) row->SetFixedHeight(spec.wide ? 400 : 210);
+    if (auto* close = Find<CControlUI>(L"dlg_close")) close->SetVisible(spec.cancelIndex >= 0);
     const int count = static_cast<int>(spec.buttons.size());
+    const int def = spec.defaultIndex >= 0 ? spec.defaultIndex : count - 1;
     for (int i = 0; i < kDialogButtons; ++i) {
         auto* btn = Find<CControlUI>((L"dlg_btn_" + std::to_wstring(i)).c_str());
         if (!btn) continue;
@@ -355,6 +399,11 @@ void InstallerWindow::LayoutDialog(const DialogSpec& spec) {
             const int specIndex = i - (kDialogButtons - count);
             btn->SetText(spec.buttons[static_cast<size_t>(specIndex)].c_str());
             btn->SetTag(static_cast<UINT_PTR>(specIndex));
+            // The default button (Enter) is the primary, gradient one; the others are outlined.
+            const bool primary = specIndex == def;
+            btn->SetAttribute(L"style", primary ? L"fill" : L"outline");
+            btn->SetAttribute(L"textcolor", primary ? L"#FFFFFFFF" : L"#FF505050");
+            btn->Invalidate();
         }
     }
 }

@@ -85,7 +85,7 @@ Describe 'validate callback' {
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             $script:errorText = (Find-UiaElement $w '磁盘空间不足*' -Like).Current.Name
             Invoke-UiaElement (Find-UiaElement $w '关闭')
-            Invoke-UiaElement (Find-UiaElement $w '是')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)')
         }
         $script:errorText | Should -Be '磁盘空间不足：需要 1024 MB，可用 10 MB'
         $r.welcome | Should -Be 'cancel'
@@ -98,7 +98,7 @@ Describe 'validate callback' {
             Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Find-UiaElement $w '目录不为空' | Out-Null
-            Invoke-UiaElement (Find-UiaElement $w '是')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)')
         }
         $r.welcome | Should -Be 'next'
     }
@@ -112,7 +112,7 @@ Describe 'validate callback' {
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Find-UiaElement $w '请输入完整路径*' -Like | Out-Null
             Invoke-UiaElement (Find-UiaElement $w '关闭')
-            Invoke-UiaElement (Find-UiaElement $w '是')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)')
         }
         $r.Contains('validated') | Should -BeFalse
         $r.welcome | Should -Be 'cancel'
@@ -124,7 +124,7 @@ Describe 'Worker thread calls' {
         $r = Invoke-ContractNsi (Build-ContractNsi worker-thread) -TimeoutSec 20 -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
-            Invoke-UiaElement (Find-UiaElement $w '重试' -TimeoutSec 15)
+            Invoke-UiaElement (Find-UiaElement $w '重试(R)' -TimeoutSec 15)
         }
         $r.stages | Should -Be '200'
         $r.retry | Should -Be 'retry'

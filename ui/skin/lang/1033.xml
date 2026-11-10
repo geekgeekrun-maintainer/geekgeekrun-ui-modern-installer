@@ -26,8 +26,8 @@
   <Text id="confirm.exit" value="Are you sure you want to cancel the {product} installation?" />
   <Text id="confirm.overwrite_title" value="Folder is not empty" />
   <Text id="confirm.overwrite" value="&quot;{path}&quot; already contains files or an older version. Files with the same name will be overwritten. Continue?" />
-  <Text id="common.yes" value="Yes" />
-  <Text id="common.no" value="No" />
+  <Text id="common.yes" value="&amp;Yes" />
+  <Text id="common.no" value="&amp;No" />
 
   <Text id="progress.initial" value="Preparing" />
   <Text id="progress.format" value="{stage}... ({percent}%)" />
@@ -38,16 +38,17 @@
   <Text id="finish.shortcut" value="Create &amp;desktop shortcut" />
 
   <Text id="retry.title" value="Setup ran into a problem" />
-  <Text id="retry.retry" value="Retry" />
-  <Text id="retry.exit" value="Exit" />
+  <Text id="retry.retry" value="&amp;Retry" />
+  <Text id="retry.exit" value="E&amp;xit" />
   <Text id="error.title" value="Setup failed" />
-  <Text id="error.ok" value="Exit" />
+  <Text id="error.ok" value="E&amp;xit" />
 
   <Text id="license.title" value="License Agreement" />
-  <Text id="license.close" value="Close" />
+  <Text id="license.close" value="&amp;Close" />
 
   <Text id="a11y.btn_min" value="Minimize" />
   <Text id="a11y.btn_close" value="Close" />
+  <Text id="a11y.dlg_close" value="Close dialog" />
   <Text id="a11y.edit_path" value="Install location" />
   <Text id="a11y.chk_agree" value="I have read and accept the License Agreement" />
   <Text id="a11y.progress" value="Installation progress" />

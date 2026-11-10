@@ -13,8 +13,8 @@ Gdiplus::Color Brighten(Gdiplus::Color c, float f) {
 std::wstring ButtonText(CControlUI* c) { return std::wstring(c->GetText().GetData()); }
 
 void ApplyMnemonic(CControlUI* c, LPCTSTR text) {
-    const wchar_t ch = gfx::PrefixChar(text ? text : L"");
-    if (ch) c->SetShortcut(ch);
+    // Also clears a previous mnemonic: dialog buttons are reused with different labels.
+    c->SetShortcut(gfx::PrefixChar(text ? text : L""));
 }
 
 }  // namespace
@@ -84,11 +84,12 @@ bool GradientButtonUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCo
             Gdiplus::RectF rr = r;
             rr.Inflate(-bw / 2, -bw / 2);
             gfx::AddRoundRect(path, rr, radius);
+            Gdiplus::Color border = gfx::FromDuiColor(m_dwTextColor ? m_dwTextColor : 0xFFFFFFFF);
             if (hot || pushed) {
-                Gdiplus::SolidBrush wash(Gdiplus::Color(pushed ? 70 : 40, 255, 255, 255));
+                // Wash in the border colour: visible on the dark finish page and on white dialog cards.
+                Gdiplus::SolidBrush wash(gfx::WithAlpha(border, static_cast<BYTE>(pushed ? 48 : 22)));
                 g.FillPath(&wash, &path);
             }
-            Gdiplus::Color border = gfx::FromDuiColor(m_dwTextColor ? m_dwTextColor : 0xFFFFFFFF);
             if (!enabled) border = gfx::WithAlpha(border, 110);
             Gdiplus::Pen pen(border, bw);
             g.DrawPath(&pen, &path);
@@ -125,6 +126,9 @@ void CaptionButtonUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
     else if (_tcsicmp(name, L"hovercolor") == 0) hover_ = gfx::ParseColor(value, hover_);
     else if (_tcsicmp(name, L"corner") == 0) cornerTR_ = _tcsicmp(value, L"tr") == 0;
     else if (_tcsicmp(name, L"cornerradius") == 0) cornerRadius_ = static_cast<float>(_wtof(value));
+    else if (_tcsicmp(name, L"glyphcolor") == 0) glyph_ = gfx::ParseColor(value, glyph_);
+    else if (_tcsicmp(name, L"glyphsize") == 0) glyphSize_ = static_cast<float>(_wtof(value));
+    else if (_tcsicmp(name, L"hoverfade") == 0) hoverFade_ = _tcsicmp(value, L"false") != 0;
     else CButtonUI::SetAttribute(name, value);
 }
 
@@ -140,16 +144,22 @@ bool CaptionButtonUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCon
     gfx::Prepare(g);
     if (hot) {
         Gdiplus::Color top = pushed ? gfx::Mix(hover_, Gdiplus::Color(255, 0, 0, 0), 0.15f) : hover_;
-        Gdiplus::LinearGradientBrush brush(Gdiplus::PointF(r.X, r.Y - 1), Gdiplus::PointF(r.X, r.GetBottom()), top,
-                                           gfx::WithAlpha(top, 0));
         Gdiplus::GraphicsPath path;
         if (cornerTR_) gfx::AddRoundRect(path, r, gfx::S(this, cornerRadius_), gfx::kTR);
         else path.AddRectangle(r);
-        g.FillPath(&brush, &path);
+        if (hoverFade_) {
+            Gdiplus::LinearGradientBrush brush(Gdiplus::PointF(r.X, r.Y - 1), Gdiplus::PointF(r.X, r.GetBottom()), top,
+                                               gfx::WithAlpha(top, 0));
+            g.FillPath(&brush, &path);
+        } else {
+            Gdiplus::SolidBrush brush(top);
+            g.FillPath(&brush, &path);
+        }
     }
     const float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
-    const float half = gfx::S(this, 9.0f);  // 18 px glyphs, like the design (figure 1)
-    Gdiplus::Pen pen(Gdiplus::Color(enabled ? 255 : 100, 255, 255, 255), gfx::S(this, 2.2f));
+    const float half = gfx::S(this, glyphSize_ / 2);  // 18 px glyphs by default, like the design (figure 1)
+    const float stroke = gfx::S(this, (std::max)(1.5f, 2.2f * glyphSize_ / 18.0f));
+    Gdiplus::Pen pen(enabled ? glyph_ : gfx::WithAlpha(glyph_, 100), stroke);
     pen.SetStartCap(Gdiplus::LineCapFlat);
     pen.SetEndCap(Gdiplus::LineCapFlat);
     if (close_) {

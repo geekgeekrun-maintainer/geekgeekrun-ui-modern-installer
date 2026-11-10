@@ -34,10 +34,10 @@ Describe 'Rollback after a write failure' {
             Set-UiaValue (Find-UiaElement $w '安装路径') $s.Target
             Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-            Invoke-UiaElement (Find-UiaElement $w '是' -TimeoutSec 10)            # folder not empty
-            Invoke-UiaElement (Find-UiaElement $w '重试' -TimeoutSec 20)          # still locked
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)            # folder not empty
+            Invoke-UiaElement (Find-UiaElement $w '重试(R)' -TimeoutSec 20)          # still locked
             Start-Sleep -Milliseconds 500
-            Invoke-UiaElement (Find-UiaElement $w '退出' -TimeoutSec 20)
+            Invoke-UiaElement (Find-UiaElement $w '退出(X)' -TimeoutSec 20)
             $p.WaitForExit(30000) | Should -BeTrue
             $s.Lock.Dispose()
             Assert-RolledBack $s.Target

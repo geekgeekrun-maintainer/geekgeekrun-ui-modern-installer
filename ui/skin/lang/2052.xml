@@ -26,8 +26,8 @@
   <Text id="confirm.exit" value="确定要退出 {product} 的安装吗？" />
   <Text id="confirm.overwrite_title" value="目录不为空" />
   <Text id="confirm.overwrite" value="“{path}” 已存在文件或旧版本，继续安装将覆盖同名文件。是否继续？" />
-  <Text id="common.yes" value="是" />
-  <Text id="common.no" value="否" />
+  <Text id="common.yes" value="是(&amp;Y)" />
+  <Text id="common.no" value="否(&amp;N)" />
 
   <Text id="progress.initial" value="准备安装" />
   <Text id="progress.format" value="正在{stage}({percent}%)" />
@@ -38,16 +38,17 @@
   <Text id="finish.shortcut" value="创建桌面快捷方式(&amp;D)" />
 
   <Text id="retry.title" value="安装遇到问题" />
-  <Text id="retry.retry" value="重试" />
-  <Text id="retry.exit" value="退出" />
+  <Text id="retry.retry" value="重试(&amp;R)" />
+  <Text id="retry.exit" value="退出(&amp;X)" />
   <Text id="error.title" value="安装失败" />
-  <Text id="error.ok" value="退出" />
+  <Text id="error.ok" value="退出(&amp;X)" />
 
   <Text id="license.title" value="用户协议" />
-  <Text id="license.close" value="关闭" />
+  <Text id="license.close" value="关闭(&amp;C)" />
 
   <Text id="a11y.btn_min" value="最小化" />
   <Text id="a11y.btn_close" value="关闭" />
+  <Text id="a11y.dlg_close" value="关闭对话框" />
   <Text id="a11y.edit_path" value="安装路径" />
   <Text id="a11y.chk_agree" value="我已阅读并接受用户协议" />
   <Text id="a11y.progress" value="安装进度" />

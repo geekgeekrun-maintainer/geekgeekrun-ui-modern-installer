@@ -6,8 +6,18 @@ namespace dui::modal {
 namespace {
 HHOOK g_hook = nullptr;
 
+// Only messages for our own windows (and their children). DuiLib's TranslateMessage walks GetParent(),
+// which returns the *owner* of a popup: keys typed into the folder picker (owned by the installer
+// window) would otherwise reach the installer's key handling, e.g. Esc opening "退出安装".
+bool IsForDuiWindow(HWND hwnd) {
+    if (!hwnd) return false;
+    HWND root = GetAncestor(hwnd, GA_ROOT);
+    wchar_t cls[64] = {};
+    return root && GetClassNameW(root, cls, 64) && wcscmp(cls, L"DuiInstallerWindow") == 0;
+}
+
 LRESULT CALLBACK GetMessageProc(int code, WPARAM wParam, LPARAM lParam) {
-    if (code >= 0 && wParam == PM_REMOVE) {
+    if (code >= 0 && wParam == PM_REMOVE && IsForDuiWindow(reinterpret_cast<MSG*>(lParam)->hwnd)) {
         MSG* msg = reinterpret_cast<MSG*>(lParam);
         // Tab navigation, Alt shortcuts and default keys of DuiLib windows; consumed messages become WM_NULL.
         if (CPaintManagerUI::TranslateMessage(msg)) msg->message = WM_NULL;

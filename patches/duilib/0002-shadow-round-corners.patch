@@ -1,0 +1,66 @@
+diff --git a/DuiLib/Utils/UIShadow.cpp b/DuiLib/Utils/UIShadow.cpp
+index 60261a3..7cc1654 100644
+--- a/DuiLib/Utils/UIShadow.cpp
++++ b/DuiLib/Utils/UIShadow.cpp
+@@ -29,6 +29,7 @@ CShadowUI::CShadowUI(void)
+ , m_bIsImageMode(false)
+ , m_bIsShowShadow(false)
+ , m_bIsDisableShadow(false)
++, m_nLogicalCornerRadius(0)
+ {
+ 	::ZeroMemory(&m_rcShadowCorner, sizeof(RECT));
+ }
+@@ -376,6 +377,13 @@ void CShadowUI::MakeShadow(UINT32 *pShadBits, HWND hParent, RECT *rcParent)
+ 	// Get the region of parent window,
+ 	HRGN hParentRgn = CreateRectRgn(0, 0, abs(rcParent->right - rcParent->left), abs(rcParent->bottom - rcParent->top));
+ 	GetWindowRgn(hParent, hParentRgn);
++	// A corner radius wins over the window region (WindowImplBase::OnSize always sets a rectangular one).
++	if(m_nLogicalCornerRadius > 0) {
++		int nScale = (m_pManager != NULL) ? (int)m_pManager->GetDPIObj()->GetScale() : 100;
++		int nRadius = MulDiv(m_nLogicalCornerRadius, nScale, 100) + 1;	// +1: keep shadow under the anti-aliased rim
++		DeleteObject(hParentRgn);
++		hParentRgn = CreateRoundRectRgn(0, 0, abs(rcParent->right - rcParent->left) + 1, abs(rcParent->bottom - rcParent->top) + 1, 2 * nRadius, 2 * nRadius);
++	}
+ 
+ 	// Determine the Start and end point of each horizontal scan line
+ 	SIZE szParent = {rcParent->right - rcParent->left, rcParent->bottom - rcParent->top};
+@@ -644,6 +652,17 @@ bool CShadowUI::SetPosition(int NewXOffset, int NewYOffset)
+ 	return true;
+ }
+ 
++bool CShadowUI::SetCornerRadius(int nRadius)
++{
++	if(nRadius < 0 || nRadius > 64)
++		return false;
++
++	m_nLogicalCornerRadius = nRadius;
++	if(m_hWnd != NULL && (SS_VISABLE & m_Status))
++		Update(GetParent(m_hWnd));
++	return true;
++}
++
+ bool CShadowUI::SetColor(COLORREF NewColor)
+ {
+ 	m_Color = NewColor;
+diff --git a/DuiLib/Utils/UIShadow.h b/DuiLib/Utils/UIShadow.h
+index 5717362..6a69617 100644
+--- a/DuiLib/Utils/UIShadow.h
++++ b/DuiLib/Utils/UIShadow.h
+@@ -29,6 +29,9 @@ public:
+ 	bool SetDarkness(unsigned int NewDarkness = 200);
+ 	bool SetPosition(int NewXOffset = 5, int NewYOffset = 5);
+ 	bool SetColor(COLORREF NewColor = 0);
++	// Corner radius (96-DPI) of a layered parent that draws its own rounded corners (overrides its window region):
++	// the shadow is cut out only inside that rounded rectangle, so it also shows under the corners.
++	bool SetCornerRadius(int nRadius = 0);
+ 
+ 	// 图片阴影的函数
+ 	bool SetImage(LPCTSTR szImage);
+@@ -107,6 +110,7 @@ protected:
+ 	bool m_bUpdate;
+ 
+ 	COLORREF m_Color;	// Color of shadow
++	int m_nLogicalCornerRadius;	// see SetCornerRadius()
+ 
+ 	// 图片阴影成员变量
+ 	CDuiString	m_sShadowImage;
