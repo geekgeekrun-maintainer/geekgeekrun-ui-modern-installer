@@ -86,7 +86,7 @@ skin/
 | RoundBox | `boxcolor` `boxborder` `boxfocusborder` `boxradius` `boxborderwidth` | 圆角边框容器（子控件获得焦点时边框高亮） |
 | ScrollArea | — | 矢量滚动条（可拖动滑块、点击轨道翻页、滚轮）+ 键盘滚动（协议正文） |
 | GradientButton | `style="fill\|outline\|flat"` `gradient="#FF14E2F0,#FF4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` `focusondark="true"` | 开始安装 / 立刻启动 / 完成安装 / 浏览 |
-| CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `corner="tr"` `cornerradius="8"` `glyphcolor` `glyphsize="18"` `hoverfade="true"` | 右上角按钮（自上而下渐隐的悬停背景）；对话框关闭按钮用深色小图标、纯色悬停 |
+| CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `corner="tr"` `cornerradius="8"` `glyphcolor` `hoverglyphcolor` `glyphsize="18"` `hoverfade="true"` | 右上角按钮（自上而下渐隐的悬停背景）；对话框关闭按钮：平时无背景、黑色图标；悬停时纯红背景（`hoverfade="false"`）、白色图标 |
 | ShimmerProgress | `fill="#FF0070C0,#FF00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
 | Carousel | `slides="a.jpg;b.jpg"` `arrowsize="64"` `arrowmargin="27"` `dotsize="8,14"` `dotgap="33"` `dotbottom="49"` | 轮播（停留 5 s、滑动 400 ms 由 `core/CarouselModel` 固定） |
 | VectorCheckBox | `theme="light\|dark"` `boxsize="22"` `gap="10"` `checkcolor="#FF14A8E0"` | 协议 / 快捷方式 |
