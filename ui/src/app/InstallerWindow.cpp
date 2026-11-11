@@ -57,8 +57,11 @@ CControlUI* FindShortcut(CControlUI* c, wchar_t ch) {
 bool InstallerWindow::CreateHidden() {
     const std::wstring title = LangText(L"window.title");
     // WS_POPUP + minimize box: taskbar minimise works, no system frame (FR-001).
+    // WS_EX_LAYERED from the start: DuiLib only adds it in its first WM_PAINT, so on ShowWindow the window
+    // would briefly be an ordinary, unpainted (blank) window. A layered window stays invisible until its
+    // first UpdateLayeredWindow, i.e. until the first real frame.
     HWND hwnd = Create(nullptr, title.c_str(), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
-                       WS_EX_APPWINDOW);
+                       WS_EX_APPWINDOW | WS_EX_LAYERED);
     if (!hwnd) return false;
     // Windows 11 would otherwise also round / shadow the layered window frame on its own.
     const DWM_WINDOW_CORNER_PREFERENCE pref = DWMWCP_DONOTROUND;
@@ -124,10 +127,20 @@ void InstallerWindow::Reveal() {
     SetWindowPos(m_hWnd, nullptr, mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - w) / 2,
                  mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - h) / 2, 0, 0,
                  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    if (UiState::TransitionsEnabled()) m_pm.SetLayeredOpacity(0);
+    // The shadow is a separate window that DuiLib shows together with ours (WM_SHOWWINDOW), before our first
+    // frame is painted: an empty, shadowed frame would flash up. Keep it hidden until the window is drawn.
+    CShadowUI* shadow = m_pm.GetShadow();
+    shadow->DisableShadow(true);
+    const bool fade = UiState::TransitionsEnabled();
+    if (fade) m_pm.SetLayeredOpacity(0);
     ShowWindow(true, true);
+    shadow->DisableShadow(true);  // WM_SHOWWINDOW has just shown it again
+    // Paint the first frame now. DuiLib's first WM_PAINT may only lay out and invalidate again (layered
+    // opacity changed), so allow a few passes; each is a no-op once nothing is invalid.
+    for (int i = 0; i < 3; ++i) ::UpdateWindow(m_hWnd);
     BringToFront();
-    if (UiState::TransitionsEnabled()) Fade(0, 255, 180);
+    if (fade) Fade(0, 255, 180);
+    shadow->DisableShadow(false);  // shows and draws the shadow right behind the finished window
     if (LogEnabled()) {
         modal::RunFor(50);  // let the first layout happen
         DumpTree(m_pm.GetRoot(), 0);
@@ -156,6 +169,7 @@ void InstallerWindow::Fade(BYTE from, BYTE to, DWORD ms) {
 
 void InstallerWindow::FadeOutAndDestroy() {
     if (!m_hWnd) return;
+    m_pm.GetShadow()->DisableShadow(true);  // no shadow left behind a window that is fading out
     if (revealed_ && IsWindowVisible(m_hWnd) && !IsIconic(m_hWnd) && UiState::TransitionsEnabled()) Fade(255, 0, 160);
     ShowWindow(false, false);
     DestroyWindow(m_hWnd);
