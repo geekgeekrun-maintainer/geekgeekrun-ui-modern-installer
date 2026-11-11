@@ -119,6 +119,7 @@ void ProgressPage::FinishGracefully() {
     if (!bar) return;
     // instfiles completed: the bar is at its end even if NSIS skipped the last PBM_SETPOS.
     bar->Mapper().SetPos(INT_MAX / 2, std::chrono::steady_clock::now());
+    bar->FinishShimmer();  // the flow is complete: no new sweep after the current one
     UpdateStatus();
     const auto minShown = shownAt_ + std::chrono::milliseconds(600);
     modal::RunFor(1500, [&] {

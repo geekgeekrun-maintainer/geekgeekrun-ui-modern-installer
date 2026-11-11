@@ -119,6 +119,7 @@ void UninstallProgressPage::Complete() {
     auto* bar = Bar(w_);
     if (bar) {
         bar->Mapper().SetPos(100, std::chrono::steady_clock::now());
+        bar->FinishShimmer();  // the uninstall is complete: no new sweep after the current one
         UpdateStatus();
         modal::RunFor(1200, [&] { return bar->Mapper().IsDisplayComplete(std::chrono::steady_clock::now()); });
     }

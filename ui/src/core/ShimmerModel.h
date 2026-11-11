@@ -24,16 +24,25 @@ public:
     void Start(Clock::time_point now) {
         start_ = now;
         running_ = true;
+        finishing_ = false;
     }
     void Stop() { running_ = false; }
     bool IsRunning() const { return running_; }
+
+    // The install / uninstall flow is complete: the sweep in progress runs to its end (where it has
+    // faded out anyway), and no new sweep starts. Has no effect once already finishing.
+    void Finish(Clock::time_point now);
+    // True once Finish() was called and the last sweep has ended.
+    bool IsFinished(Clock::time_point now) const { return finishing_ && now >= endAt_; }
 
     // The highlight at `now`, or nullopt when nothing should be drawn.
     std::optional<Highlight> At(Clock::time_point now, double filledWidth) const;
 
 private:
     Clock::time_point start_{};
+    Clock::time_point endAt_{};
     bool running_ = false;
+    bool finishing_ = false;
 };
 
 }  // namespace dui::core

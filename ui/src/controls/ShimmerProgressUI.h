@@ -25,6 +25,8 @@ public:
     core::ProgressMapper& Mapper() { return mapper_; }
     void Start();  // starts the 10 ms frame timer + shimmer
     void Stop();
+    // The install / uninstall has finished: the current sweep ends normally, then no more shimmer.
+    void FinishShimmer() { shimmer_.Finish(core::ShimmerModel::Clock::now()); }
     // Called on every frame (UI thread) so the page can refresh its status text.
     void SetFrameCallback(std::function<void()> cb) { onFrame_ = std::move(cb); }
 

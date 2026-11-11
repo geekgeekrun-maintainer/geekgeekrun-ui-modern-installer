@@ -64,10 +64,15 @@
   <HorizontalLayout height="74" bkcolor="#FFF7F7F7">
     <GText name="lbl_status" font="0" textcolor="#FF333333" valign="vcenter" textpadding="26,0,26,0"
            endellipsis="true" accname="@text" />
-    <VerticalLayout width="155" padding="0,12,26,12">
-      <GradientButton name="btn_next" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6" hotlight="1.08"
-                      font="2" textcolor="#FFFFFFFF" enabled="false" resourcetext="true" text="un.next"
+    <!-- Design figure 2: 129 x 50, right edge flush with the memo / contact boxes above (27), vertically centred
+         in the panel like the status text. The height must be explicit: without it DuiLib sizes the button
+         to its text (~29). -->
+    <VerticalLayout width="129" padding="0,0,27,0">
+      <Control />
+      <GradientButton name="btn_next" height="50" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6"
+                      hotlight="1.08" font="2" textcolor="#FFFFFFFF" enabled="false" resourcetext="true" text="un.next"
                       accname="@text" />
+      <Control />
     </VerticalLayout>
   </HorizontalLayout>
 </VerticalLayout>

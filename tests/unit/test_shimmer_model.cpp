@@ -86,3 +86,42 @@ TEST_CASE("Not started means no highlight") {
     m.Stop();
     CHECK_FALSE(m.At(T0 + 100ms, 400.0).has_value());
 }
+
+TEST_CASE("Finish during a sweep lets that sweep reach the end, then no new sweep starts") {
+    ShimmerModel m;
+    m.Start(T0);
+    m.Finish(T0 + 600ms);                                   // 40 % into the first sweep
+    REQUIRE(m.At(T0 + 1000ms, 400.0).has_value());          // the current sweep goes on
+    CHECK(m.At(T0 + 1000ms, 400.0)->centerX == doctest::Approx(400.0 * 1000 / 1500));
+    CHECK_FALSE(m.IsFinished(T0 + 1499ms));
+    CHECK(m.IsFinished(T0 + 1500ms));                       // ends at the end of the filled part
+    for (auto t = T0 + 1500ms; t < T0 + 20s; t += 10ms) CHECK_FALSE(m.At(t, 400.0).has_value());
+}
+
+TEST_CASE("Finish during the gap ends the shimmer right away") {
+    ShimmerModel m;
+    m.Start(T0);
+    m.Finish(T0 + 1700ms);                                  // between two sweeps
+    CHECK(m.IsFinished(T0 + 1700ms));
+    CHECK_FALSE(m.At(T0 + 2000ms, 400.0).has_value());      // the next sweep never starts
+    CHECK_FALSE(m.At(T0 + 2750ms, 400.0).has_value());
+}
+
+TEST_CASE("Finish in a later cycle uses that cycle's sweep end; a second Finish changes nothing") {
+    ShimmerModel m;
+    m.Start(T0);
+    m.Finish(T0 + 4500ms);                                  // cycle 3 (starts at 4 s), 500 ms in
+    m.Finish(T0 + 5000ms);
+    CHECK(m.At(T0 + 5400ms, 400.0).has_value());
+    CHECK(m.IsFinished(T0 + 5500ms));
+    CHECK_FALSE(m.At(T0 + 6000ms, 400.0).has_value());
+}
+
+TEST_CASE("Start after Finish shows the shimmer again") {
+    ShimmerModel m;
+    m.Start(T0);
+    m.Finish(T0 + 1700ms);
+    m.Start(T0 + 3s);
+    CHECK_FALSE(m.IsFinished(T0 + 3s));
+    CHECK(m.At(T0 + 3s + 100ms, 400.0).has_value());
+}
