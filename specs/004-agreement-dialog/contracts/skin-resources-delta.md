@@ -1,0 +1,27 @@
+# Contract delta: 皮肤资源（相对 specs/001-modern-installer-ui/contracts/skin-resources.md）
+
+## 删除
+
+- `license/1033.txt`、`license/2052.txt`
+- welcome：`chk_agree`、`link_license`、`lbl_agree_suffix`
+- 文案：`welcome.agree_prefix`、`welcome.license_link`、`welcome.agree_suffix`、`welcome.need_agree`、`license.close`、`a11y.chk_agree`
+
+## 新增
+
+- `agreement.xml`（独立窗口皮肤）：`dlg_title`（GText）、`btn_close`（CaptionButton）、`web_host`（容器，网页子窗口的位置）、
+  `btn_disagree`、`btn_agree`（GradientButton，主按钮为 `btn_agree`）
+- `agreement/page.html`、`agreement/1033.html`、`agreement/2052.html`（见 [agreement-page.md](agreement-page.md)）
+- 文案：
+
+| id | zh-CN | en-US |
+|----|-------|-------|
+| `license.title`（保留） | 用户协议 | License Agreement |
+| `agreement.disagree` | 我不同意上方协议 | I do not agree |
+| `agreement.agree` | 我已经阅读，并同意上方协议全部内容 | I have read and agree to all of the above |
+| `agreement.toast` | 您还有{n}条没有读完，读完就打勾标记一下吧 | {n} item(s) not read yet. Check each one once you have read it. |
+| `agreement.clause` | 条款 {n} | Clause {n} |
+| `agreement.err` | 无法显示用户协议 | Unable to display the License Agreement |
+
+## 首页布局
+
+`chk_shortcut` 移到原复选框行的最左侧（图3）。
