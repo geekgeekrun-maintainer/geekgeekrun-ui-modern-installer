@@ -47,13 +47,13 @@ AfterAll {
 }
 
 Describe 'Keyboard' {
-    It 'Tab walks path -> browse -> agreement -> licence link -> install' {
-        $expected = @('安装路径', '浏览(B)', '我已阅读并接受用户协议', '用户协议', '开始安装(I)')
-        $seen = @(foreach ($i in 1..5) { Post-Key 0x09; Get-FocusedName })
+    It 'Tab walks path -> browse -> agreement -> licence link -> desktop shortcut -> install' {
+        $expected = @('安装路径', '浏览(B)', '我已阅读并接受用户协议', '用户协议', '创建桌面快捷方式(D)', '开始安装(I)')
+        $seen = @(foreach ($i in 1..6) { Post-Key 0x09; Get-FocusedName })
         # The cycle may start anywhere: rotate it so it begins at the path box.
         $start = [array]::IndexOf($seen, '安装路径')
         $start | Should -BeGreaterOrEqual 0
-        $rotated = @($seen[$start..4]) + @(if ($start -gt 0) { $seen[0..($start - 1)] })
+        $rotated = @($seen[$start..5]) + @(if ($start -gt 0) { $seen[0..($start - 1)] })
         ($rotated -join '>') | Should -Be ($expected -join '>')
         Post-Key 0x09
         Get-FocusedName | Should -Be $seen[0]  # wraps around
@@ -66,6 +66,13 @@ Describe 'Keyboard' {
         Get-UiaToggle $chk | Should -Be (-not $before)
         if (-not (Get-UiaToggle $chk)) { Post-Alt 'A' }
         Get-UiaToggle $chk | Should -BeTrue
+    }
+
+    It 'Alt+D toggles the desktop shortcut (checked by default)' {
+        $chk = Find-UiaElement $script:w '创建桌面快捷方式(D)'
+        Get-UiaToggle $chk | Should -BeTrue
+        Post-Alt 'D'
+        Get-UiaToggle $chk | Should -BeFalse     # left unchecked: the install below creates no desktop shortcut
     }
 
     It 'Alt+L (a hidden page''s mnemonic) does nothing on the welcome page' {
@@ -109,7 +116,6 @@ Describe 'Keyboard' {
         Get-FocusedName | Should -Be '安装路径'
         Post-Key 0x0D
         Find-UiaElement $script:w '完成安装(F)' -TimeoutSec 60 | Should -Not -BeNullOrEmpty
-        Set-UiaToggle (Find-UiaElement $script:w '创建桌面快捷方式(D)') $false
         Post-Alt 'F'
         $script:p.WaitForExit(10000) | Should -BeTrue
         Join-Path $script:target 'abcd.exe' | Should -Exist

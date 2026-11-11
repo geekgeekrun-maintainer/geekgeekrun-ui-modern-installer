@@ -129,12 +129,14 @@ ValidationResult App::Validate(const std::wstring& path) {
     return r;
 }
 
-std::wstring App::ShowWelcome() {
+std::wstring App::ShowWelcome(bool& shortcut) {
+    shortcut = true;
     if (!initialized_ || !window_) return L"next";
     window_->Reveal();
     welcome_->Enter(nsis::GetVar(INST_INSTDIR));
     window_->BringToFront();
     const auto result = welcome_->Run();
+    shortcut = welcome_->CreateShortcut();
     return result == WelcomePage::Result::Next ? L"next" : L"cancel";
 }
 
@@ -190,9 +192,10 @@ void App::ShowError(const std::wstring& message) {
     });
 }
 
-void App::ShowFinish(std::wstring& action, bool& shortcut) {
+void App::ShowFinish(std::wstring& action, bool& readme, bool& website) {
     action = L"finish";
-    shortcut = true;
+    readme = true;
+    website = true;
     if (!initialized_ || !window_) return;
     progress_->FinishGracefully();
     progress_->Detach();
@@ -205,7 +208,8 @@ void App::ShowFinish(std::wstring& action, bool& shortcut) {
     }
     const auto result = finish_->Run();
     action = result == FinishPage::Result::Launch ? L"launch" : L"finish";
-    shortcut = finish_->CreateShortcut();
+    readme = finish_->OpenReadme();
+    website = finish_->OpenWebsite();
 }
 
 void App::ShowUninstallConfirm(bool& start, bool& keepConfig) {
@@ -278,7 +282,7 @@ std::wstring App::HookDialog(const std::wstring& mode, const std::wstring& messa
         if (!window_) return;
         DialogSpec spec;
         spec.title = LangText(ask ? L"hook.dlg.title_ask" : L"hook.dlg.title");
-        spec.body = ReplaceAll(message, L"\\", L"\​");  // let long paths wrap at separators
+        spec.body = ReplaceAll(message, L"\\", L"\\​");  // let long paths wrap at separators
         if (ask) {
             spec.buttons = {LangText(L"hook.btn.exit"), LangText(L"hook.btn.skip"), LangText(L"hook.btn.retry")};
             spec.defaultIndex = 2;

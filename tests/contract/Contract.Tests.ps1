@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (contracts/plugin-contract.md v1.2.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (contracts/plugin-contract.md v2.0.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,20 +8,22 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 1.2.0' {
+    It 'returns the contract version 2.0.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '1.2.0'
+        $r.version | Should -Be '2.0.0'
     }
 }
 
 Describe 'Silent mode defaults' {
-    It 'returns ok / next / abort / finish,1 without any UI' {
+    It 'returns ok / next,1 / abort / finish,0,0 without any UI' {
         $r = Invoke-ContractNsi (Build-ContractNsi silent) -Arguments '/S'
         $r.init | Should -Be 'ok'
         $r.welcome | Should -Be 'next'
+        $r.welcome_shortcut | Should -Be '1'      # desktop shortcut: checked by default
         $r.retry | Should -Be 'abort'
         $r.action | Should -Be 'finish'
-        $r.shortcut | Should -Be '1'
+        $r.readme | Should -Be '0'                # silent: nothing is opened
+        $r.website | Should -Be '0'
         $r.done | Should -Be '1'
     }
 }
@@ -29,26 +31,36 @@ Describe 'Silent mode defaults' {
 Describe 'ShowFinish' {
     BeforeAll { $script:built = Build-ContractNsi finish }
 
-    It 'pops the action first, then the shortcut flag (finish, unchecked)' {
+    It 'pops the action, then the readme flag, then the website flag (finish, each unchecked alone)' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
-            Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
+            Set-UiaToggle (Find-UiaElement $w '查看Readme (R)') $false
             Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
         }
         $r.init | Should -Be 'ok'
         $r.action | Should -Be 'finish'
-        $r.shortcut | Should -Be '0'
+        $r.readme | Should -Be '0'
+        $r.website | Should -Be '1'
+        $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
+            param($p)
+            $w = Get-InstallerWindowElement -Process $p
+            Set-UiaToggle (Find-UiaElement $w '访问 example.com (W)') $false
+            Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
+        }
+        $r.readme | Should -Be '1'
+        $r.website | Should -Be '0'
     }
 
-    It 'returns launch with the default (checked) shortcut' {
+    It 'returns launch with both options checked by default' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Invoke-UiaElement (Find-UiaElement $w '立刻启动(L)')
         }
         $r.action | Should -Be 'launch'
-        $r.shortcut | Should -Be '1'
+        $r.readme | Should -Be '1'
+        $r.website | Should -Be '1'
     }
 
     It 'treats the caption close button like "finish"' {

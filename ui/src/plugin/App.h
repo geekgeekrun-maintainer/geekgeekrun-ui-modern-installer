@@ -32,7 +32,7 @@ void Defer(std::function<void()> fn);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"1.2.0";
+    static constexpr const wchar_t* kVersion = L"2.0.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -40,11 +40,11 @@ public:
     std::wstring Init(int langId, const std::wstring& productName, const std::wstring& productDir);
     std::wstring InitUninstaller(int langId, const std::wstring& productName, const std::wstring& productDir);
     void RegisterCallback(const std::wstring& name, int address);
-    std::wstring ShowWelcome();
+    std::wstring ShowWelcome(bool& shortcut);
     void AttachProgress();
     void SetStage(const std::wstring& text);        // any thread
     std::wstring AskRetry(const std::wstring& reason);  // any thread
-    void ShowFinish(std::wstring& action, bool& shortcut);
+    void ShowFinish(std::wstring& action, bool& readme, bool& website);
     void ShowError(const std::wstring& message);    // any thread
     void Close();
     void Unload();

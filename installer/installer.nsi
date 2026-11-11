@@ -29,6 +29,9 @@ Target x86-unicode
 !ifndef UNINSTALL_DONE_URL
   !define UNINSTALL_DONE_URL "https://examples.com/"  ; opened after the uninstall finished (spec FR-041)
 !endif
+!ifndef FINISH_WEBSITE_URL
+  !define FINISH_WEBSITE_URL "https://example.com/"   ; finish page option "访问 example.com" (demo)
+!endif
 !define PRODUCT_PUBLISHER "ABCD Demo"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 
@@ -114,6 +117,8 @@ Var CreatedInstDir
 Var DuiRootLogged     ; set by DuiRemoveLogged
 Var DuiWroteKey       ; declared before .onInstFailed uses them (they were ignored as unknown before)
 Var DuiWroteShortcut
+Var DuiWroteDesktop   ; 1 once the desktop shortcut was created (rollback)
+Var DesktopShortcut   ; 1 | 0  welcome page checkbox (always 1 when silent, FR-042)
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
 !insertmacro DuiHookFunctions ""
 !insertmacro DuiHookFunctions "un."
@@ -136,7 +141,9 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $LANGUAGE $1
   ${EndIf}
+  StrCpy $DesktopShortcut "1"
   ${DuiHookInit}
+  ${DuiHookSetShortcut} $DesktopShortcut
 FunctionEnd
 
 !ifndef BASELINE
@@ -158,7 +165,9 @@ FunctionEnd
 Function WelcomeCreate
   ${Do}
     DuiInstaller::ShowWelcome
-    Pop $0
+    Pop $0                ; next | cancel
+    Pop $DesktopShortcut  ; 1 | 0
+    ${DuiHookSetShortcut} $DesktopShortcut
     ${If} $0 == "cancel"
       DuiInstaller::Close
       Quit
@@ -183,14 +192,26 @@ FunctionEnd
 Function FinishCreate
   DuiInstaller::ShowFinish
   Pop $0 ; launch | finish
-  Pop $1 ; 1 | 0  desktop shortcut
-  ; Hook point 6: before the shortcut / launch, so a hook can prepare the product's first run (research R1).
-  ${DuiHookSetFinish} $0 $1
+  Pop $1 ; 1 | 0  open the readme
+  Pop $2 ; 1 | 0  open the website
+  ; Hook point 6: before the launch / readme / website, so a hook can prepare the product's first run (research R1).
+  ${DuiHookSetFinish} $0 $1 $2
   ${DuiHook} finish_closed
   ${DuiHookSaveState}
-  ${If} $1 == "1"
-    CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
-  ${EndIf}
+  ; Through Explorer: the readme, the browser and the product run with the user's normal (non-elevated) token.
+  !ifdef TEST_HOOKS
+    ; Test builds record what would be opened instead of starting an editor / browser (tests/smoke/UiFlow.Tests.ps1).
+    FileOpen $9 "$TEMP\abcd-finish-open.txt" w
+    FileWrite $9 "readme=$1$\r$\nwebsite=$2$\r$\n"
+    FileClose $9
+  !else
+    ${If} $1 == "1"
+      Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
+    ${EndIf}
+    ${If} $2 == "1"
+      Exec '"$WINDIR\explorer.exe" "${FINISH_WEBSITE_URL}"'
+    ${EndIf}
+  !endif
   ${If} $0 == "launch"
     ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
       ; Through Explorer: the product runs with the user's normal (non-elevated) token (research R10).
@@ -205,12 +226,11 @@ FunctionEnd
 
 Function .onInstSuccess
   ${If} ${Silent}
-    ; Silent: hook points 5 and 6 after the install succeeded, with the silent defaults (FR-023).
-    ${DuiHookSetFinish} finish 1
+    ; Silent: hook points 5 and 6 after the install succeeded, with the silent defaults (FR-023): nothing is opened.
+    ${DuiHookSetFinish} finish 0 0
     ${DuiHook} finish_shown
     ${DuiHook} finish_closed
     ${DuiHookSaveState}
-    CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}" ; checked by default (FR-042)
   ${EndIf}
   !ifdef TEST_HOOKS
     Call WritePluginsDirListing
@@ -230,6 +250,9 @@ Function .onInstFailed
   ${EndIf}
   ${If} $DuiWroteShortcut == "1"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
+  ${EndIf}
+  ${If} $DuiWroteDesktop == "1"
+    Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   ${EndIf}
   Delete "$INSTDIR\dui-install.log"
   ${If} $CreatedInstDir == "1"
@@ -368,6 +391,7 @@ Section "Install" SEC_INSTALL
   StrCpy $CreatedInstDir "0"
   StrCpy $DuiWroteKey "0"
   StrCpy $DuiWroteShortcut "0"
+  StrCpy $DuiWroteDesktop "0"
   ${IfNot} ${FileExists} "$INSTDIR\*.*"
     StrCpy $CreatedInstDir "1"
   ${EndIf}
@@ -412,6 +436,10 @@ Section "Install" SEC_INSTALL
   ${DuiStage} stage.shortcut
   StrCpy $DuiWroteShortcut "1"
   CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
+  ${If} $DesktopShortcut == "1"   ; welcome page choice (FR-042: checked by default, always when silent)
+    StrCpy $DuiWroteDesktop "1"
+    CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
+  ${EndIf}
   FileClose $DuiLog
 SectionEnd
 

@@ -153,6 +153,7 @@ Describe 'DuiInstaller 1.2.0 hook support' {
         $r.busy_done | Should -Be '1'
         # The deferred close was applied after SetBusy 0, and ShowFinish still returned its own values.
         $r.action | Should -Be 'finish'
-        $r.shortcut | Should -Be '1'
+        $r.readme | Should -Be '1'
+        $r.website | Should -Be '1'
     }
 }

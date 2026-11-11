@@ -24,8 +24,11 @@
     </HorizontalLayout>
     <Control />
     <HorizontalLayout height="44" padding="43,0,0,12">
-      <VectorCheckBox name="chk_shortcut" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
-                      selected="true" resourcetext="true" text="finish.shortcut" accname="@text" />
+      <VectorCheckBox name="chk_readme" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
+                      selected="true" resourcetext="true" text="finish.readme" accname="@text" />
+      <Control width="32" />
+      <VectorCheckBox name="chk_website" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
+                      selected="true" resourcetext="true" text="finish.website" accname="@text" />
       <Control />
     </HorizontalLayout>
   </VerticalLayout>

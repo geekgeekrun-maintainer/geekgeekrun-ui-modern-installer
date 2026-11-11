@@ -1,4 +1,4 @@
-// NSIS plug-in exports (contracts/plugin-contract.md v1.0.0).
+// NSIS plug-in exports (docs/plugin-contract.md v2.0.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include "app/Log.h"
 #include "plugin/App.h"
@@ -26,7 +26,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "1.0.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "2.0.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -57,19 +57,19 @@ DUI_NSIS_EXPORT(RegisterCallback) {
     App::Get().RegisterCallback(name, address);
 }
 
-// ShowWelcome -> next | cancel
+// ShowWelcome -> pushes desktop-shortcut flag (1|0), then next|cancel: Pop gives the result first (contract 2.0.0).
 DUI_NSIS_EXPORT(ShowWelcome) {
     DUI_ENTER();
-    if (nsis::IsSilent()) {
-        nsis::Push(L"next");
-        return;
-    }
     std::wstring result = L"next";
-    try {
-        result = App::Get().ShowWelcome();
-    } catch (...) {
-        dui::Log(L"ShowWelcome: exception");
+    bool shortcut = true;
+    if (!nsis::IsSilent()) {
+        try {
+            result = App::Get().ShowWelcome(shortcut);
+        } catch (...) {
+            dui::Log(L"ShowWelcome: exception");
+        }
     }
+    nsis::Push(shortcut ? L"1" : L"0");
     nsis::Push(result);
 }
 
@@ -111,18 +111,21 @@ DUI_NSIS_EXPORT(AskRetry) {
     nsis::Push(result);
 }
 
-// ShowFinish -> pushes shortcut flag (1|0), then action (launch|finish): Pop gives the action first.
+// ShowFinish -> pushes website flag (1|0), readme flag (1|0), then action (launch|finish):
+// Pop gives the action, then readme, then website (contract 2.0.0). Silent: finish / 0 / 0 (nothing is opened).
 DUI_NSIS_EXPORT(ShowFinish) {
     DUI_ENTER();
     std::wstring action = L"finish";
-    bool shortcut = true;
+    bool readme = false;
+    bool website = false;
     if (!nsis::IsSilent()) {
         try {
-            App::Get().ShowFinish(action, shortcut);
+            App::Get().ShowFinish(action, readme, website);
         } catch (...) {
         }
     }
-    nsis::Push(shortcut ? L"1" : L"0");
+    nsis::Push(website ? L"1" : L"0");
+    nsis::Push(readme ? L"1" : L"0");
     nsis::Push(action);
 }
 

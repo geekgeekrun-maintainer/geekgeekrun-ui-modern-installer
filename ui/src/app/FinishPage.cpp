@@ -6,7 +6,8 @@ namespace dui {
 
 void FinishPage::Enter() {
     result_ = Result::None;
-    if (auto* chk = w_.Find<COptionUI>(L"chk_shortcut")) chk->Selected(true, false);  // FR-042: default on
+    for (const wchar_t* name : {L"chk_readme", L"chk_website"})
+        if (auto* chk = w_.Find<COptionUI>(name)) chk->Selected(true, false);  // demo: default on
     w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });
     w_.SetKeyHandler([this](WPARAM key) {
         if (key != VK_RETURN) return false;
@@ -26,10 +27,15 @@ FinishPage::Result FinishPage::Run() {
     return result_;
 }
 
-bool FinishPage::CreateShortcut() const {
-    auto* chk = const_cast<InstallerWindow&>(w_).Find<COptionUI>(L"chk_shortcut");
+namespace {
+bool Checked(const InstallerWindow& w, const wchar_t* name) {
+    auto* chk = const_cast<InstallerWindow&>(w).Find<COptionUI>(name);
     return chk ? chk->IsSelected() : true;
 }
+}  // namespace
+
+bool FinishPage::OpenReadme() const { return Checked(w_, L"chk_readme"); }
+bool FinishPage::OpenWebsite() const { return Checked(w_, L"chk_website"); }
 
 void FinishPage::OnNotify(TNotifyUI& msg) {
     if (msg.sType != DUI_MSGTYPE_CLICK || !msg.pSender) return;

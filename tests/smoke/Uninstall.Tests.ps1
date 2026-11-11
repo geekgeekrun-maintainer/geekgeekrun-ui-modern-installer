@@ -144,7 +144,7 @@ Describe 'Uninstall flow' {
         Find-UiaElement $w '正在删除文件(*%)' -Like -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
         Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        $close = Find-UiaElement $w '关闭(L)' -TimeoutSec 5
+        $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 5
         Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
@@ -161,7 +161,7 @@ Describe 'Uninstall flow' {
         Walk-ToProgress $w | Out-Null
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
         Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        Invoke-UiaElement (Find-UiaElement $w '关闭(L)' -TimeoutSec 5)
+        Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
         $p.WaitForExit(10000) | Should -BeTrue
         $script:cfgDir | Should -Not -Exist
     }
@@ -184,7 +184,7 @@ Describe 'Uninstall flow' {
             Wait-Until { -not (Find-UiaElement $w 'E-mail' -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'list closed'
             Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
             Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-            Find-UiaElement $w '关闭(L)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+            Find-UiaElement $w '关闭(C)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
             Wait-Until { Test-Path $out } -TimeoutSec 10 -Message 'survey received'
             $raw = Get-Content $out -Raw
             $raw | Should -Match 'POST /uninstall_survey HTTP/1\.1'
@@ -192,7 +192,7 @@ Describe 'Uninstall flow' {
             $raw | Should -Match 'reasons=unmet_needs%2Cads'
             $raw | Should -Match 'contact_type=email'
             $raw | Should -Match 'contact=%E5%BE%AE%E4%BF%A1%E5%8F%B7%20abc%26x%3D1'
-            Invoke-UiaElement (Find-UiaElement $w '关闭(L)')
+            Invoke-UiaElement (Find-UiaElement $w '关闭(C)')
             $p.WaitForExit(10000) | Should -BeTrue
         } finally {
             if (-not $srv.HasExited) { $srv.Kill() }
@@ -207,9 +207,9 @@ Describe 'Uninstall flow' {
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
         $sw = [Diagnostics.Stopwatch]::StartNew()
         Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        Find-UiaElement $w '关闭(L)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '关闭(C)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         $sw.Elapsed.TotalSeconds | Should -BeLessThan 2
-        Invoke-UiaElement (Find-UiaElement $w '关闭(L)')
+        Invoke-UiaElement (Find-UiaElement $w '关闭(C)')
         $p.WaitForExit(10000) | Should -BeTrue
     }
 }

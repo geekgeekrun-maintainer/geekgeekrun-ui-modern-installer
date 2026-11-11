@@ -8,7 +8,9 @@ Section
   ${WriteResult} init $0
   DuiInstaller::ShowWelcome
   Pop $0
+  Pop $1
   ${WriteResult} welcome $0
+  ${WriteResult} welcome_shortcut $1
   DuiInstaller::SetStage "x"
   DuiInstaller::AskRetry "reason"
   Pop $0
@@ -16,8 +18,10 @@ Section
   DuiInstaller::ShowFinish
   Pop $0
   Pop $1
+  Pop $2
   ${WriteResult} action $0
-  ${WriteResult} shortcut $1
+  ${WriteResult} readme $1
+  ${WriteResult} website $2
   DuiInstaller::ShowError "x"
   DuiInstaller::Close
   ${WriteResult} done 1

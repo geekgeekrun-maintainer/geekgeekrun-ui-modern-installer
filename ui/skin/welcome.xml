@@ -4,14 +4,15 @@
 <VerticalLayout name="page_welcome">
   <ScaledImage name="hero" image="images/hero.jpg" height="360" />
   <HorizontalLayout height="130" bkcolor="#FFF5F5F5">
-    <VerticalLayout width="438" padding="45,0,0,0">
+    <!-- Wider than the path box (393) so a longer translation of the checkbox row can use the free space. -->
+    <VerticalLayout width="520" padding="45,0,0,0">
       <HorizontalLayout height="34">
         <GText name="lbl_path" resourcetext="true" text="welcome.path_label" font="0" textcolor="#FF333333"
                valign="bottom" textpadding="1,0,0,6" autocalcwidth="true" />
         <GText name="lbl_path_error" visible="false" font="4" textcolor="#FFD83030" valign="bottom" endellipsis="true"
                textpadding="14,0,0,7" accname="@text" />
       </HorizontalLayout>
-      <RoundBox name="path_box" height="36" boxcolor="#FFFFFFFF" boxborder="#FF222222" boxfocusborder="#FF1F6FD6"
+      <RoundBox name="path_box" width="393" height="36" boxcolor="#FFFFFFFF" boxborder="#FF222222" boxfocusborder="#FF1F6FD6"
            boxradius="6" boxborderwidth="1">
         <Edit name="edit_path" font="0" textcolor="#FF222222" bkcolor="#FFFFFFFF" textpadding="10,0,8,0"
               padding="2,2,0,2" maxchar="260" accname="a11y.edit_path" />
@@ -26,6 +27,9 @@
                   accname="@text" />
         <GText name="lbl_agree_suffix" font="0" textcolor="#FF333333" valign="vcenter" autocalcwidth="true"
                resourcetext="true" text="welcome.agree_suffix" />
+        <Control width="32" />
+        <VectorCheckBox name="chk_shortcut" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
+                        selected="true" resourcetext="true" text="welcome.shortcut" accname="@text" />
       </HorizontalLayout>
     </VerticalLayout>
     <Control />

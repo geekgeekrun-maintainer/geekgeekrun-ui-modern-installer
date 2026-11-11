@@ -46,7 +46,8 @@
 | `language` | LANGID（2052 / 1033） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `product_name` / `product_version` | | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `agreed` | `1` / `0`（静默为 `1`） | ✓ | ✓ | ✓ | ✓ | 安装记录 | 安装记录 |
-| `desktop_shortcut` | `1` / `0` / `unknown` | unknown | unknown | unknown | ✓ | 安装记录 | 安装记录 |
+| `desktop_shortcut` | `1` / `0`（首页的选择，静默为 `1`；插件 2.0.0 起） | ✓ | ✓ | ✓ | ✓ | 安装记录 | 安装记录 |
+| `open_readme` / `open_website` | `1` / `0` / `unknown`（完成页的选择，静默为 `0`；只在安装流程） | unknown | unknown | unknown | ✓ | — | — |
 | `finish_action` | `launch` / `finish` / `unknown` | unknown | unknown | unknown | ✓ | 安装记录 | 安装记录 |
 | `keep_config` | `1` / `0` / `unknown` | — | — | — | — | ✓（7 起） | ✓ |
 | `work_dir` | 命令的工作目录 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

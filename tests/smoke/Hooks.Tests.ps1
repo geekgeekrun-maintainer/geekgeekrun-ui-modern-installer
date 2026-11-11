@@ -54,18 +54,19 @@ BeforeAll {
         Start-Sleep -Milliseconds 500
         $un.ExitCode
     }
-    function script:Start-UiInstall([string] $Target) {
+    function script:Start-UiInstall([string] $Target, [switch] $NoShortcut) {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $Target
         Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
+        if ($NoShortcut) { Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false }
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
         [pscustomobject]@{ P = $p; W = $w }
     }
-    function script:Finish-UiInstall($s, [switch] $NoShortcut) {
+    function script:Finish-UiInstall($s, [switch] $NoOpen) {
         $finish = Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 90
         Wait-Until { Test-UiaEnabled (Find-UiaElement $s.W '完成安装(F)') } -TimeoutSec 30 -Message 'finish page usable'
-        if ($NoShortcut) { Set-UiaToggle (Find-UiaElement $s.W '创建桌面快捷方式(D)') $false }
+        if ($NoOpen) { Set-UiaToggle (Find-UiaElement $s.W '查看Readme (R)') $false }
         Invoke-UiaElement $finish
         $s.P.WaitForExit(60000) | Should -BeTrue
     }
@@ -75,8 +76,8 @@ BeforeAll {
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 90 -Message '下一步 enabled'
         Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        $close = Find-UiaElement $w '关闭(L)' -TimeoutSec 10
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '关闭(L)') } -TimeoutSec 30 -Message 'done page usable'
+        $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 10
+        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '关闭(C)') } -TimeoutSec 30 -Message 'done page usable'
         Invoke-UiaElement $close
         $un.WaitForExit(60000) | Should -BeTrue
         $un.ExitCode
@@ -216,14 +217,18 @@ Describe 'Page hooks (US3)' {
     AfterEach { Stop-TestProcesses; Clear-HookEnv; Remove-TestInstall $script:target }
 
     It 'runs all 12 hook points once, in order, through the UI' {
-        $s = Start-UiInstall $script:target
-        Finish-UiInstall $s -NoShortcut
+        $s = Start-UiInstall $script:target -NoShortcut
+        Finish-UiInstall $s -NoOpen
         Uninstall-Ui $script:target | Should -Be 0
         (Hooks) -join ',' | Should -Be ($script:all -join ',')
         $c = (Rec finish_closed).context
         $c.'context.finish_action' | Should -Be 'finish'
         $c.'context.desktop_shortcut' | Should -Be '0'
+        $c.'context.open_readme' | Should -Be '0'
+        $c.'context.open_website' | Should -Be '1'
+        (Rec before_progress).context.'context.desktop_shortcut' | Should -Be '0'   # known from the welcome page on
         (Rec finish_shown).context.'context.finish_action' | Should -Be 'unknown'
+        (Rec finish_shown).context.'context.open_readme' | Should -Be 'unknown'
         (Rec un_before_progress).context.'context.keep_config' | Should -Be '1'
         (Rec un_before_progress).context.'context.desktop_shortcut' | Should -Be '0'
     }
@@ -294,12 +299,12 @@ Describe 'Page hooks (US3)' {
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 90 -Message '下一步 enabled'
         Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
         Wait-Until { (Hooks) -contains 'un_done_shown' } -TimeoutSec 20 -Message 'un_done_shown started'
-        try { Invoke-UiaElement (Find-UiaElement $w '关闭(L)') } catch { }   # busy: no effect yet
+        try { Invoke-UiaElement (Find-UiaElement $w '关闭(C)') } catch { }   # busy: no effect yet
         Start-Sleep -Seconds 1
         $un.HasExited | Should -BeFalse
         # A click on the disabled button is simply ignored; once hook point 11 is done the user clicks again.
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '关闭(L)') } -TimeoutSec 30 -Message 'done page usable'
-        if (-not (Find-UiaElement $w '清理未完成' -TimeoutSec 1 -Optional)) { Invoke-UiaElement (Find-UiaElement $w '关闭(L)') }
+        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '关闭(C)') } -TimeoutSec 30 -Message 'done page usable'
+        if (-not (Find-UiaElement $w '清理未完成' -TimeoutSec 1 -Optional)) { Invoke-UiaElement (Find-UiaElement $w '关闭(C)') }
         Find-UiaElement $w '清理未完成' -TimeoutSec 30 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement (Find-UiaElement $w '确定(O)')
         $un.WaitForExit(30000) | Should -BeTrue
@@ -326,6 +331,8 @@ Describe 'Silent hooks (US3, FR-023)' {
         }
         (Rec finish_closed).context.'context.finish_action' | Should -Be 'finish'
         (Rec finish_closed).context.'context.desktop_shortcut' | Should -Be '1'
+        (Rec finish_closed).context.'context.open_readme' | Should -Be '0'     # silent: nothing is opened
+        (Rec finish_closed).context.'context.open_website' | Should -Be '0'
         # Constitution V: no residue after the silent uninstall.
         $script:target | Should -Not -Exist
         Test-UninstallKey | Should -BeFalse

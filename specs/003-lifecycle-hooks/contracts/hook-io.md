@@ -20,8 +20,10 @@
    product_name=ABCD
    product_version=1.0.0
    agreed=1
-   desktop_shortcut=unknown
+   desktop_shortcut=1
    finish_action=unknown
+   open_readme=unknown
+   open_website=unknown
    work_dir=D:\测试 目录\A&B %PATH%\abcd
    hook_dir=
    result_file=C:\Users\me\AppData\Local\Temp\nsXXXX.tmp\hooks\result.ini

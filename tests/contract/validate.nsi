@@ -31,7 +31,9 @@ Page custom WelcomeCreate
 Function WelcomeCreate
   DuiInstaller::ShowWelcome
   Pop $0
+  Pop $1
   ${WriteResult} welcome $0
+  ${WriteResult} shortcut $1
   ${WriteResult} instdir "$INSTDIR"
   DuiInstaller::Close
 FunctionEnd

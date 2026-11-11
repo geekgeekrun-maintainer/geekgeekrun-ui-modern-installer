@@ -62,7 +62,8 @@ skin/
 | progress | `carousel` | Carousel | `slides="images/slide1.jpg;…"`（分号分隔，顺序即随进度出现的顺序） |
 | progress | `progress` | ShimmerProgress | 与轮播叠放在同一 415 高容器底部 |
 | progress | `lbl_status` | GText | “正在…(n%)” |
-| finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_shortcut` | GText / GradientButton / GradientButton(`style="outline"`) / VectorCheckBox | 文字中的 `&L` / `&F` / `&D` |
+| welcome | `chk_shortcut` | VectorCheckBox | 文字 `创建桌面快捷方式(&D)`，默认勾选（插件 2.0.0 起在首页） |
+| finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_readme` / `chk_website` | GText / GradientButton / GradientButton(`style="outline"`) / VectorCheckBox ×2 | 文字中的 `&L` / `&F` / `&R` / `&W`；两个复选框默认勾选（插件 2.0.0） |
 | dialogs | `dlg_title` / `dlg_close` / `dlg_scroll` / `dlg_text` / `dlg_btn_0` / `dlg_btn_1` | GText / CaptionButton / ScrollArea / GText / GradientButton | 默认按钮（Enter）显示为主按钮样式；`dlg_close` 等同 Esc，无取消项时隐藏；遮罩层叠在标题栏之上 |
 
 快捷键：按钮 / 复选框文字中的 `&X` 自动成为 Alt+X（`GradientButton`、`VectorCheckBox` 读取文字设置

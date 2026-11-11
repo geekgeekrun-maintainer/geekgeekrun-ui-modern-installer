@@ -3,7 +3,7 @@
 ; Include AFTER the hook configuration (HOOKS_FILE). Usage in installer.nsi:
 ;   ${DuiHook} <name>                  run hook point <name> (no code at all when HOOK_<name>_CMD is undefined)
 ;   !insertmacro DuiHookPoint <name> $1  same, and $1 = "abort" | "continue" (page loops of hook points 1 and 7)
-;   ${DuiHookSetFinish} <action> <shortcut>, ${DuiHookSaveState}, ${DuiHookInit}
+;   ${DuiHookSetShortcut} <1|0>, ${DuiHookSetFinish} <action> <readme> <website>, ${DuiHookSaveState}, ${DuiHookInit}
 ;   !insertmacro DuiHookFunctions "" / "un."   (after the script's own Var declarations)
 ;
 ; NSIS owns every decision (Constitution I); HookRunner.dll only starts the command and reports what it left.
@@ -114,6 +114,8 @@ Var DuiHookChoice     ; dialog answer
 Var DuiHookAgreed
 Var DuiHookShortcut
 Var DuiHookAction
+Var DuiHookReadme     ; finish page "查看Readme" (1|0|unknown)
+Var DuiHookWebsite    ; finish page "访问 example.com" (1|0|unknown)
 Var DuiHookInstDir    ; uninstaller: install_dir from the install record
 !endif
 
@@ -236,11 +238,20 @@ Var DuiHookInstDir    ; uninstaller: install_dir from the install record
   !endif
 !macroend
 
-; ${DuiHookSetFinish} <launch|finish> <1|0>: the user's finish page choice, for the context (hook point 6 on).
-!macro _DuiHookSetFinish ACTION SHORTCUT
+; ${DuiHookSetShortcut} <1|0>: the welcome page's desktop shortcut choice, for the context (hook point 1 on).
+!macro _DuiHookSetShortcut SHORTCUT
+  !ifdef DUIHOOKS_ANY
+    StrCpy $DuiHookShortcut "${SHORTCUT}"
+  !endif
+!macroend
+!define DuiHookSetShortcut "!insertmacro _DuiHookSetShortcut"
+
+; ${DuiHookSetFinish} <launch|finish> <readme 1|0> <website 1|0>: the finish page choices (hook point 6 on).
+!macro _DuiHookSetFinish ACTION README WEBSITE
   !ifdef DUIHOOKS_ANY
     StrCpy $DuiHookAction "${ACTION}"
-    StrCpy $DuiHookShortcut "${SHORTCUT}"
+    StrCpy $DuiHookReadme "${README}"
+    StrCpy $DuiHookWebsite "${WEBSITE}"
   !endif
 !macroend
 !define DuiHookSetFinish "!insertmacro _DuiHookSetFinish"
@@ -322,6 +333,8 @@ Function ${UN}DuiHookInit
   StrCpy $DuiHookAgreed "unknown"
   StrCpy $DuiHookShortcut "unknown"
   StrCpy $DuiHookAction "unknown"
+  StrCpy $DuiHookReadme "unknown"
+  StrCpy $DuiHookWebsite "unknown"
   StrCpy $DuiHookInstDir ""
   !if "${UN}" == "un."
     StrCpy $DuiHookLog "$TEMP\${PRODUCT_NAME}-uninstall-hooks.log"
@@ -415,6 +428,10 @@ Function ${UN}DuiHookBegin
   ${EndIf}
   WriteINIStr $R0 "context" "desktop_shortcut" "$DuiHookShortcut"
   WriteINIStr $R0 "context" "finish_action" "$DuiHookAction"
+  !if "${UN}" != "un."
+    WriteINIStr $R0 "context" "open_readme" "$DuiHookReadme"
+    WriteINIStr $R0 "context" "open_website" "$DuiHookWebsite"
+  !endif
   WriteINIStr $R0 "context" "work_dir" "$DuiHookWork"
   WriteINIStr $R0 "context" "hook_dir" "$DuiHookDir"
   WriteINIStr $R0 "context" "result_file" "$DuiHookResult"

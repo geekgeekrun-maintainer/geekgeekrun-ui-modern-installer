@@ -32,7 +32,7 @@
 | 3 | `after_extract` | 文件释放完毕 | 文件已在，注册表未写 | 进度页 | 同左 |
 | 4 | `after_registry` | 卸载注册表项写完 | 文件、注册表都在 | 进度页 | 同左 |
 | 5 | `finish_shown` | 完成页已显示 | 安装成功 | 完成页 | 安装成功后 |
-| 6 | `finish_closed` | 点击“立刻启动 / 完成安装”后，创建桌面快捷方式与启动产品之前 | 安装成功，用户选择已知 | 完成页 | 5 之后 |
+| 6 | `finish_closed` | 点击“立刻启动 / 完成安装”后，打开 Readme / 网页与启动产品之前 | 安装成功，用户选择已知 | 完成页 | 5 之后 |
 | 7 | `un_before_progress` | 点击“开始卸载”后，进入卸载进度页前 | 未删除任何内容 | 确认页 | 卸载区段开头 |
 | 8 | `un_before_delete` | 卸载进度页上，开始删除前 | 产品完整 | 进度页 | 同左 |
 | 9 | `un_after_delete` | 产品文件删除完毕 | **主程序已不存在**，注册表在 | 进度页 | 同左 |
@@ -89,7 +89,9 @@
 | `install_dir`、`install_mode` | 安装路径、`user` / `machine` |
 | `language`、`product_name`、`product_version` | LANGID（2052 / 1033）、产品名、版本 |
 | `agreed` | 是否已接受协议（安装钩子点均为 `1`） |
-| `desktop_shortcut`、`finish_action` | 完成页的选择；钩子点 6 之前为 `unknown`；卸载时来自安装记录 |
+| `desktop_shortcut` | 首页“创建桌面快捷方式”的选择（钩子点 1 起已知；静默为 `1`）；卸载时来自安装记录 |
+| `finish_action` | 完成页的选择 `launch` / `finish`；钩子点 6 之前为 `unknown`；卸载时来自安装记录 |
+| `open_readme`、`open_website` | 安装：完成页“查看Readme”“访问 example.com”的选择（`1` / `0`）；钩子点 6 之前为 `unknown`；静默为 `0` |
 | `keep_config` | 卸载：是否保留配置（钩子点 7 起） |
 | `uninstaller_original` | 卸载：`uninstall.exe` 原位置（卸载程序运行在临时副本中） |
 | `work_dir`、`hook_dir`、`result_file`、`log` | 工作目录、辅助文件目录、结果文件、钩子日志 |

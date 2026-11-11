@@ -20,6 +20,7 @@ public:
     explicit WelcomePage(InstallerWindow& w) : w_(w) {}
     void Enter(const std::wstring& initialPath);
     Result Run();  // modal until Next / Cancel
+    bool CreateShortcut() const;  // "创建桌面快捷方式" (checked by default, FR-042)
 
 private:
     void OnNotify(TNotifyUI& msg);
@@ -63,7 +64,8 @@ public:
     explicit FinishPage(InstallerWindow& w) : w_(w) {}
     void Enter();
     Result Run();
-    bool CreateShortcut() const;
+    bool OpenReadme() const;   // demo options, checked by default
+    bool OpenWebsite() const;
 
 private:
     void OnNotify(TNotifyUI& msg);

@@ -10,6 +10,7 @@
   <Text id="welcome.agree_prefix" value="我已阅读并接受" />
   <Text id="welcome.license_link" value="用户协议" />
   <Text id="welcome.agree_suffix" value=" (&amp;A)" />
+  <Text id="welcome.shortcut" value="创建桌面快捷方式(&amp;D)" />
   <Text id="welcome.install" value="开始安装(&amp;I)" />
   <Text id="welcome.need_agree" value="请先阅读并接受用户协议" />
 
@@ -35,7 +36,8 @@
   <Text id="finish.done" value="{product} 已安装成功" />
   <Text id="finish.launch" value="立刻启动(&amp;L)" />
   <Text id="finish.finish" value="完成安装(&amp;F)" />
-  <Text id="finish.shortcut" value="创建桌面快捷方式(&amp;D)" />
+  <Text id="finish.readme" value="查看Readme (&amp;R)" />
+  <Text id="finish.website" value="访问 example.com (&amp;W)" />
 
   <Text id="retry.title" value="安装遇到问题" />
   <Text id="retry.retry" value="重试(&amp;R)" />
@@ -78,7 +80,7 @@
   <Text id="un.next" value="下一步(&amp;N)" />
   <Text id="un.progress.initial" value="准备卸载" />
   <Text id="un.done" value="{product} 已卸载成功" />
-  <Text id="un.close" value="关闭(&amp;L)" />
+  <Text id="un.close" value="关闭(&amp;C)" />
   <Text id="a11y.memo" value="建议" />
   <Text id="a11y.combo_contact" value="联系方式类型" />
   <Text id="a11y.edit_contact" value="联系方式" />

@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md. Implemented by DuiInstaller.dll 1.2.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v1.2.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, and the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page). Implemented by DuiInstaller.dll 2.0.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v2.0.0）
 
-**Status**: Implemented (DuiInstaller.dll 1.2.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 2.0.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `1.2.0`。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `2.0.0`（变更见文末“v2.0.0”）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -40,7 +40,10 @@
 - 显示窗口（首次显示时居中淡入），切换到首页，**运行模态消息循环**直至：
   - 用户点击“开始安装”且校验通过（含 `nonempty` 覆盖确认）→ 写 `$INSTDIR`，返回 `next`；
   - 用户点击关闭 / Esc 并在确认框选择“是” → 返回 `cancel`。
-- 返回：`next` | `cancel`。静默模式返回 `next`。
+- 返回（两次压栈，先 `Pop` 得到结果，2.0.0 起）：
+  1. `next` | `cancel`
+  2. `1` | `0`（首页“创建桌面快捷方式”，默认勾选；取消时也压栈）
+- 静默模式返回 `next`、`1`。
 
 ### `AttachProgress` — UI 线程，`Page instfiles` 的 show 函数
 
@@ -67,10 +70,12 @@
 ### `ShowFinish` — UI 线程，`Page custom` 的 create 函数
 
 - 停止轮播与扫光，切换到完成页（关闭按钮恢复可用），模态运行直至用户点击 “立刻启动” / “完成安装” / 关闭。
-- 返回（两次压栈，先 `Pop` 得到动作）：
+- 返回（三次压栈，先 `Pop` 得到动作，2.0.0 起）：
   1. `launch` | `finish`
-  2. `1` | `0`（是否创建桌面快捷方式）
-- 静默模式不应调用；若调用返回 `finish`、`1`。
+  2. `1` | `0`（“查看Readme”，默认勾选）
+  3. `1` | `0`（“访问 example.com”，默认勾选）
+- 关闭按钮等同“完成安装”，两个选项按当前勾选状态返回。
+- 静默模式不应调用；若调用返回 `finish`、`0`、`0`（静默时不打开任何东西）。
 
 ### `ShowError <message>` — UI 线程
 
@@ -114,7 +119,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 ## 契约测试（tests/contract）
 
 每个函数至少一个最小 `.nsi` 驱动脚本 + Pester 断言：
-- 返回值与压栈顺序（`ShowFinish` 两个值的顺序）；
+- 返回值与压栈顺序（`ShowWelcome` 两个值、`ShowFinish` 三个值的顺序）；
 - 静默模式默认值；
 - `SetStage` / `AskRetry` 从工作线程调用不死锁（Section 中调用，5 s 超时）；
 - `validate` 回调的 `$R9` / `$R8` 被正确解析（用固定结果码的假回调）。
@@ -153,7 +158,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 1. 进度条填满到 100%，“下一步”解禁，关闭按钮解禁并等同于“下一步”。
 2. 模态等待“下一步” / 关闭 / Alt+N。
 3. 发送问卷（后台线程，不等待响应）。
-4. 切换到完成页，等待“关闭(L)” / 关闭 / Esc / Enter。
+4. 切换到完成页，等待“关闭(C)” / 关闭 / Esc / Enter。
 5. 返回，窗口保持，由脚本随后调用 `Close`。
 
 不压栈。
@@ -200,3 +205,16 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 ### 对话框层
 
 窗口内对话框的按钮槽位从 2 个扩展为 3 个（`dlg_btn_0..2`）；默认按钮为主按钮样式。
+
+## v2.0.0：首页快捷方式、完成页选项（改变返回值 → MAJOR）
+
+| 函数 | 1.x | 2.0.0 |
+|------|-----|-------|
+| `ShowWelcome` | `next` \| `cancel` | 先 `next` \| `cancel`，再 `1` \| `0`（创建桌面快捷方式） |
+| `ShowFinish` | 先动作，再 `1` \| `0`（创建桌面快捷方式） | 先动作，再 `1` \| `0`（查看Readme），再 `1` \| `0`（访问 example.com） |
+
+- “创建桌面快捷方式”从完成页移到首页（`welcome.xml` 的 `chk_shortcut`），快捷方式改在安装区段内创建，回滚时一并删除。
+- 完成页的 `chk_shortcut` 换成 `chk_readme`、`chk_website`；由脚本在钩子点 6 之后打开 `$INSTDIR\readme.txt` 与网址
+  （经 Explorer，以用户的普通权限打开；测试构建只记录到 `%TEMP%\abcd-finish-open.txt`）。
+- 卸载完成页按钮的快捷键从 L 改为 C（“关闭(C)”）。
+- 其它函数的语义不变。

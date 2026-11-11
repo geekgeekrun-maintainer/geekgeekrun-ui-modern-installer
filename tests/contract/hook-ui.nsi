@@ -1,4 +1,4 @@
-; Contract: DuiInstaller 1.2.0 hook support (specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md).
+; Contract: DuiInstaller 1.2.0+ hook support (specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md).
 ;   HOOKUI_CASE=dialogs : HookDialog ask x3 (driver answers retry / skip / Esc) and info
 ;   HOOKUI_CASE=finish  : ShowFinish with a finish_shown callback that re-enters the plug-in (SetBusy,
 ;                         HookDialog) and waits in HookRunner::Run while the driver tries to close.
@@ -43,8 +43,10 @@ Function FinishCase
   DuiInstaller::ShowFinish
   Pop $0
   Pop $1
+  Pop $2
   ${WriteResult} action $0
-  ${WriteResult} shortcut $1
+  ${WriteResult} readme $1
+  ${WriteResult} website $2
   DuiInstaller::Close
 FunctionEnd
 

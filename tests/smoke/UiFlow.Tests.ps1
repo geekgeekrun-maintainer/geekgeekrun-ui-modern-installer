@@ -38,22 +38,31 @@ Describe 'Install through the UI' {
     BeforeAll { $script:target = New-TestTarget 'ui' }
     AfterAll { Remove-TestInstall $script:target }
 
-    It 'installs, finishes without a desktop shortcut' {
+    BeforeEach { Remove-Item (Join-Path $env:TEMP 'abcd-finish-open.txt') -ErrorAction SilentlyContinue }
+
+    It 'installs without a desktop shortcut (welcome page), finishes without opening the readme / website' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
         Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
+        Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
         $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
-        Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
+        Get-DesktopShortcut | Should -Not -Exist                   # decided on the welcome page
+        Get-UiaToggle (Find-UiaElement $w '查看Readme (R)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '访问 example.com (W)') | Should -BeTrue
+        Set-UiaToggle (Find-UiaElement $w '查看Readme (R)') $false
+        Set-UiaToggle (Find-UiaElement $w '访问 example.com (W)') $false
         Invoke-UiaElement $finish
         $p.WaitForExit(15000) | Should -BeTrue
         Join-Path $script:target 'abcd.exe' | Should -Exist
         Get-DesktopShortcut | Should -Not -Exist
         Get-StartMenuShortcut | Should -Exist
+        # Test builds record what would be opened instead of starting an editor / browser.
+        (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=0,website=0'
     }
 
-    It '"立刻启动" starts the product within 5 s (overwrite install, shortcut kept)' {
+    It '"立刻启动" starts the product within 5 s and opens the readme / website (overwrite install, default shortcut)' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
@@ -65,6 +74,7 @@ Describe 'Install through the UI' {
         $p.WaitForExit(15000) | Should -BeTrue
         Wait-Until { Get-Process abcd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $script:target 'abcd.exe') } } -TimeoutSec 5 -Message 'abcd.exe running'
         Get-DesktopShortcut | Should -Exist
+        (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=1,website=1'
         Get-Process abcd -ErrorAction SilentlyContinue | Stop-Process -Force
     }
 }

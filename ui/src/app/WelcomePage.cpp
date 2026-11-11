@@ -83,6 +83,12 @@ void WelcomePage::OnNotify(TNotifyUI& msg) {
     }
 }
 
+bool WelcomePage::CreateShortcut() const {
+    // Not reset in Enter(): coming back after hook point 1 aborted keeps the user's choice.
+    auto* chk = const_cast<InstallerWindow&>(w_).Find<COptionUI>(L"chk_shortcut");
+    return chk ? chk->IsSelected() : true;
+}
+
 bool WelcomePage::OnKey(WPARAM key) {
     if (key != VK_RETURN) return false;
     CControlUI* focus = w_.PM().GetFocus();

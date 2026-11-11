@@ -36,6 +36,7 @@ Describe 'While installing' {
         $script:w = Get-InstallerWindowElement -Process $script:p
         Set-UiaValue (Find-UiaElement $script:w '安装路径') $script:target
         Set-UiaToggle (Find-UiaElement $script:w '我已阅读并接受用户协议') $true
+        Set-UiaToggle (Find-UiaElement $script:w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $script:w '开始安装(I)')
         Find-UiaElement $script:w '产品介绍' -TimeoutSec 10 | Out-Null
     }
@@ -64,7 +65,6 @@ Describe 'While installing' {
         [DuiTest.Win32]::IsIconic($h) | Should -BeTrue      # the finish page did not steal focus
         [void][DuiTest.Win32]::ShowWindow($h, 9)            # SW_RESTORE
         Test-UiaEnabled (Find-UiaElement $script:w '关闭') | Should -BeTrue
-        Set-UiaToggle (Find-UiaElement $script:w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $script:w '完成安装(F)')
         $script:p.WaitForExit(10000) | Should -BeTrue
         Join-Path $script:target 'abcd.exe' | Should -Exist
