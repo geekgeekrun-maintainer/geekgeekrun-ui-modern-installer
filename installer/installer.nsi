@@ -206,7 +206,13 @@ Function FinishCreate
     FileClose $9
   !else
     ${If} $1 == "1"
-      Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
+      !if "${INSTALL_MODE}" == "user"
+        Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
+      !else
+        ; Elevated: Explorer cannot pass arguments to Notepad, so the readme opens in the default .txt editor
+        ; (Notepad unless the user changed it), with the user's normal token.
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
+      !endif
     ${EndIf}
     ${If} $2 == "1"
       Exec '"$WINDIR\explorer.exe" "${FINISH_WEBSITE_URL}"'
