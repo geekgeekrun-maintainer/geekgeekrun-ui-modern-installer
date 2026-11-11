@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md. Implemented by DuiInstaller.dll 1.1.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v1.1.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md. Implemented by DuiInstaller.dll 1.2.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v1.2.0）
 
-**Status**: Implemented (DuiInstaller.dll 1.1.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 1.2.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `1.1.0`。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `1.2.0`。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -162,3 +162,41 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 
 `POST http://127.0.0.1/uninstall_survey`，`Content-Type: application/x-www-form-urlencoded; charset=UTF-8`，字段见
 [data-model.md](../data-model.md) §2。响应被忽略；任何网络错误静默。
+
+## v1.2.0 新增：生命周期钩子支持（只新增，1.1.0 的函数语义不变）
+
+供 `installer/include/DuiHooks.nsh` 使用（[specs/003-lifecycle-hooks](../specs/003-lifecycle-hooks/spec.md)，打包说明见
+[hooks.md](hooks.md)）。插件只负责界面：执行命令的是无界面插件 `HookRunner.dll`（[hookrunner-contract.md](hookrunner-contract.md)）。
+`GetVersion` 返回 `1.2.0`。
+
+### `SetBusy <1|0>` — 任意线程
+
+- `1`：当前页面的按钮、复选框、链接、输入框、下拉框暂不可用；页面上的键盘输入被忽略；关闭按钮 / Alt+F4 / Esc 的关闭请求
+  被记下，`SetBusy 0` 后按当前页面的规则处理一次；窗口内光标为“后台工作中”（`IDC_APPSTARTING`）；拖动、最小化、窗口内对话框不受影响。
+- `0`：恢复进入忙碌前可用的控件。静默模式下为空操作。
+
+### `HookDialog <mode> <message>` → `ok | retry | skip | exit` — 任意线程，阻塞
+
+| mode | 标题 | 按钮（左 → 右，最右为默认） | 返回 | Esc / 对话框关闭按钮 |
+|------|------|------------------------------|------|----------------------|
+| `info` | 提示 / Notice | 确定(O) | `ok` | `ok` |
+| `fatal` | 同 `info` | 确定(O) | `ok`，随后像 `AskRetry → exit` 一样按下 NSIS 隐藏的“取消”，使 `.onInstFailed` / `un.onUninstFailed` 运行 | `ok` |
+| `ask` | 步骤未完成 / Step did not complete | 退出(X)、跳过(S)、重试(R) | `exit` / `skip` / `retry` | `exit` |
+
+静默模式下不显示，`ask` 返回 `exit`，其它返回 `ok`。
+
+### 新回调名（`RegisterCallback`）
+
+| name | 何时调用 |
+|------|----------|
+| `finish_shown` | `ShowFinish` 显示完成页并完成首次绘制后，调用一次（UI 线程，在 `ShowFinish` 的模态循环中） |
+| `un_done_shown` | `ShowUninstallDone` 显示卸载完成页并完成首次绘制后，调用一次 |
+
+- 回调运行期间 `ShowFinish` / `ShowUninstallDone` 不返回；脚本在回调里调用 `SetBusy 1`，保证钩子点 5 → 6、11 → 12 的顺序。
+- **重入**：回调内可以再调用 `SetBusy`、`HookDialog`、`GetVersion` 以及其它插件（`HookRunner::Run`）。插件在回调前保存
+  插件接口的全局状态（栈、变量区、`extra`、父窗口），回调后恢复，外层函数的返回值不受影响。回调内不得调用
+  `ShowWelcome`、`ShowFinish`、`ShowUninstallConfirm`、`ShowUninstallDone`、`Close`。
+
+### 对话框层
+
+窗口内对话框的按钮槽位从 2 个扩展为 3 个（`dlg_btn_0..2`）；默认按钮为主按钮样式。

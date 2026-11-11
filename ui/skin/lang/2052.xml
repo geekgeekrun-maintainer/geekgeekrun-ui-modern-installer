@@ -82,4 +82,10 @@
   <Text id="a11y.memo" value="建议" />
   <Text id="a11y.combo_contact" value="联系方式类型" />
   <Text id="a11y.edit_contact" value="联系方式" />
+  <Text id="hook.dlg.title" value="提示" />
+  <Text id="hook.dlg.title_ask" value="步骤未完成" />
+  <Text id="hook.btn.ok" value="确定(&amp;O)" />
+  <Text id="hook.btn.retry" value="重试(&amp;R)" />
+  <Text id="hook.btn.skip" value="跳过(&amp;S)" />
+  <Text id="hook.btn.exit" value="退出(&amp;X)" />
 </Language>

@@ -44,6 +44,12 @@ public:
     void SetNotifyHandler(std::function<void(TNotifyUI&)> handler) { onNotify_ = std::move(handler); }
     void SetCloseEnabled(bool enabled);
 
+    // Lifecycle hook running (specs/003-lifecycle-hooks FR-022): the current page's controls are disabled,
+    // keyboard input is ignored, the cursor shows "working in background", close requests wait until
+    // SetBusy(false). Dragging / minimising and in-window dialogs keep working.
+    void SetBusy(bool busy);
+    bool IsBusy() const { return busy_; }
+
     CPaintManagerUI& PM() { return m_pm; }
     template <class T>
     T* Find(LPCTSTR name) {
@@ -78,6 +84,9 @@ private:
     Page page_ = Page::Welcome;
     bool revealed_ = false;
     bool dialogOpen_ = false;
+    bool busy_ = false;
+    bool closePending_ = false;
+    std::vector<CControlUI*> busyDisabled_;
     bool menuOpen_ = false;
     int menuResult_ = -2;
     int menuActive_ = 0;

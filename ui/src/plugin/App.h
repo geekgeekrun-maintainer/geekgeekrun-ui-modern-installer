@@ -32,7 +32,7 @@ void Defer(std::function<void()> fn);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"1.1.0";
+    static constexpr const wchar_t* kVersion = L"1.2.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -55,6 +55,10 @@ public:
     void SetProgress(int percent);  // any thread
     void ShowUninstallDone();
 
+    // Lifecycle hooks (contract 1.2.0, specs/003-lifecycle-hooks).
+    void SetBusy(bool busy);                                                     // any thread
+    std::wstring HookDialog(const std::wstring& mode, const std::wstring& message);  // any thread; blocks
+
     ValidationResult Validate(const std::wstring& path);
     // After the user chose to exit a failed install: NSIS only runs .onInstFailed (rollback) once its
     // own - hidden - Cancel button is pressed, so press it as soon as NSIS enables it.
@@ -70,6 +74,7 @@ private:
     ~App();
     std::wstring InitImpl(int langId, const std::wstring& productName, const std::wstring& productDir, bool uninstall);
     bool EnsureWindow();
+    void RunPageShownCallback(int address);
 
     HINSTANCE module_ = nullptr;
     bool initialized_ = false;
@@ -78,6 +83,8 @@ private:
     std::wstring productName_ = L"ABCD";
     std::wstring productDir_ = L"abcd";
     int validateAddress_ = 0;
+    int finishShownAddress_ = 0;
+    int unDoneShownAddress_ = 0;
     UiThreadDispatcher dispatcher_;
     NsisWindowHider hider_;
     std::unique_ptr<InstallerWindow> window_;

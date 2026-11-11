@@ -47,6 +47,18 @@ git submodule update --init --recursive
 HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完成页（关闭后用默认浏览器打开 `https://examples.com/`，
 可用 `/DUNINSTALL_DONE_URL=` 覆盖）。本机收问卷：`./scripts/survey-listener.ps1`。静默卸载（`/S`）不显示界面、保留用户配置。
 
+## 生命周期钩子
+
+在安装 / 卸载流程的 12 个时刻执行打包者配置的命令（主程序命令、系统程序、批处理），把安装信息（路径、用户选择等）交给命令，
+并按命令留下的返回值、标准输出和结构化结果决定继续、提示、中止或回滚。配置在构建时确定：
+
+```powershell
+./scripts/build.ps1 -Hooks installer/hooks.nsh        # 输出文件名追加 -withhooks
+```
+
+未配置任何钩子时安装包与以前完全相同（不含 `HookRunner.dll`）。打包说明与示例见 [docs/hooks.md](docs/hooks.md)，
+设计与验收见 [specs/003-lifecycle-hooks](specs/003-lifecycle-hooks/spec.md)。
+
 ## 测试
 
 ```powershell

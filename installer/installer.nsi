@@ -1,7 +1,7 @@
 ; NSIS Modern UI Demo installer (contracts/nsis-integration.md).
 ; Build through scripts/build.ps1, which passes:
 ;   PRODUCT_NAME PRODUCT_DIR PRODUCT_EXE PRODUCT_VERSION MT_EXE PLUGIN_DIR PAYLOAD_NSH INSTALL_MODE OUTFILE
-;   [TEST_HOOKS] [SLOW_PAYLOAD] [BASELINE]
+;   [TEST_HOOKS] [SLOW_PAYLOAD] [BASELINE] [HOOKS_FILE HOOKRUNNER_DIR]  (lifecycle hooks, specs/003-lifecycle-hooks)
 ; NSIS owns every install action (files, registry, shortcuts, launch, rollback); DuiInstaller.dll only
 ; presents the UI and returns the user's choices (Constitution principle I).
 
@@ -71,9 +71,17 @@ ManifestSupportedOS all
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
 !include "include\DuiUninstaller.nsh"
+; Lifecycle hooks: the packager's configuration first, then the macros that read it (docs/hooks.md).
+!ifdef HOOKS_FILE
+  !include "${HOOKS_FILE}"
+!endif
+!include "include\DuiHooks.nsh"
 
 !ifdef PLUGIN_DIR
   !addplugindir /x86-unicode "${PLUGIN_DIR}"
+!endif
+!ifdef HOOKRUNNER_DIR
+  !addplugindir /x86-unicode "${HOOKRUNNER_DIR}"
 !endif
 
 ; --- Pages & languages -------------------------------------------------------------------------------
@@ -103,7 +111,15 @@ ManifestSupportedOS all
 !include "lang\SimpChinese.nsh"
 
 Var CreatedInstDir
+Var DuiRootLogged     ; set by DuiRemoveLogged
+Var DuiWroteKey       ; declared before .onInstFailed uses them (they were ignored as unknown before)
+Var DuiWroteShortcut
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
+!insertmacro DuiHookFunctions ""
+!insertmacro DuiHookFunctions "un."
+!ifmacrodef DuiHookHandlers
+  !insertmacro DuiHookHandlers   ; the packager's handler functions (HOOK_<name>_HANDLER)
+!endif
 
 ; --- Callbacks ---------------------------------------------------------------------------------------
 Function .onInit
@@ -120,6 +136,7 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $LANGUAGE $1
   ${EndIf}
+  ${DuiHookInit}
 FunctionEnd
 
 !ifndef BASELINE
@@ -132,16 +149,32 @@ Function .onGUIInit
   ${EndIf}
   GetFunctionAddress $0 DuiValidate
   DuiInstaller::RegisterCallback "validate" $0
+  !ifdef HOOK_finish_shown_CMD
+    GetFunctionAddress $0 DuiHookOnFinishShown
+    DuiInstaller::RegisterCallback "finish_shown" $0
+  !endif
 FunctionEnd
 
 Function WelcomeCreate
-  DuiInstaller::ShowWelcome
-  Pop $0
-  ${If} $0 == "cancel"
-    DuiInstaller::Close
-    Quit
-  ${EndIf}
+  ${Do}
+    DuiInstaller::ShowWelcome
+    Pop $0
+    ${If} $0 == "cancel"
+      DuiInstaller::Close
+      Quit
+    ${EndIf}
+    ; Hook point 1: aborting keeps the user on the welcome page (FR-017).
+    !insertmacro DuiHookPoint before_progress $1
+  ${LoopWhile} $1 == "abort"
 FunctionEnd
+
+!ifdef HOOK_finish_shown_CMD
+; Hook point 5: called by DuiInstaller once the finish page is on screen (contract 1.2.0 "finish_shown").
+Function DuiHookOnFinishShown
+  ${DuiHook} finish_shown
+  ${DuiHookSaveState}
+FunctionEnd
+!endif
 
 Function InstShow
   DuiInstaller::AttachProgress
@@ -151,6 +184,10 @@ Function FinishCreate
   DuiInstaller::ShowFinish
   Pop $0 ; launch | finish
   Pop $1 ; 1 | 0  desktop shortcut
+  ; Hook point 6: before the shortcut / launch, so a hook can prepare the product's first run (research R1).
+  ${DuiHookSetFinish} $0 $1
+  ${DuiHook} finish_closed
+  ${DuiHookSaveState}
   ${If} $1 == "1"
     CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
   ${EndIf}
@@ -168,6 +205,11 @@ FunctionEnd
 
 Function .onInstSuccess
   ${If} ${Silent}
+    ; Silent: hook points 5 and 6 after the install succeeded, with the silent defaults (FR-023).
+    ${DuiHookSetFinish} finish 1
+    ${DuiHook} finish_shown
+    ${DuiHook} finish_closed
+    ${DuiHookSaveState}
     CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}" ; checked by default (FR-042)
   ${EndIf}
   !ifdef TEST_HOOKS
@@ -221,9 +263,6 @@ FunctionEnd
 ; Deletes every "F|" file of $INSTDIR\dui-install.log, then every "D|" folder deepest-first (folders are
 ; logged parent-first, so they go through the stack) without recursion: folders still holding user files
 ; stay. Sets $DuiRootLogged = 1 when the log says the install folder itself was created by the installer.
-Var DuiRootLogged
-Var DuiWroteKey
-Var DuiWroteShortcut
 !macro DuiRemoveLoggedFunc UN
 Function ${UN}DuiRemoveLogged
   Push $0
@@ -321,6 +360,10 @@ FunctionEnd
 
 ; --- Install -----------------------------------------------------------------------------------------
 Section "Install" SEC_INSTALL
+  ${If} ${Silent}
+    ${DuiHook} before_progress   ; hook point 1 in silent mode (FR-023): nothing written yet
+  ${EndIf}
+  ${DuiHook} before_extract      ; hook point 2
   ${DuiStage} stage.prepare
   StrCpy $CreatedInstDir "0"
   StrCpy $DuiWroteKey "0"
@@ -340,6 +383,8 @@ Section "Install" SEC_INSTALL
     !include "${PAYLOAD_NSH}"
   !endif
 
+  ${DuiHook} after_extract       ; hook point 3: files are in place, registry not written yet
+
   ${DuiStage} stage.config
   ; Written after the payload on purpose: with /SOLID LZMA the uninstaller data sits at the end of the
   ; compressed stream, so writing it first would decompress the whole payload during "准备安装" with the
@@ -358,6 +403,11 @@ Section "Install" SEC_INSTALL
   WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "NoRepair" 1
   SectionGetSize ${SEC_INSTALL} $0
   WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "EstimatedSize" $0
+  ${DuiHook} after_registry      ; hook point 4
+  !ifdef DUIHOOKS_ANY
+    ${DuiHookSaveState}
+    FileWrite $DuiLog "F|dui-hooks-state.ini$\r$\n"   ; rollback / uninstall remove it with the payload
+  !endif
 
   ${DuiStage} stage.shortcut
   StrCpy $DuiWroteShortcut "1"
@@ -374,6 +424,7 @@ Function un.onInit
   !endif
   SetRegView 64
   StrCpy $KeepConfig "1"
+  ${DuiHookInit}
 FunctionEnd
 
 !ifndef BASELINE
@@ -384,18 +435,33 @@ Function un.onGUIInit
     MessageBox MB_ICONSTOP "$(un.err.uifail) $0"
     Abort
   ${EndIf}
+  !ifdef HOOK_un_done_shown_CMD
+    GetFunctionAddress $0 un.DuiHookOnDoneShown
+    DuiInstaller::RegisterCallback "un_done_shown" $0
+  !endif
 FunctionEnd
 
 Function un.ConfirmCreate
-  DuiInstaller::ShowUninstallConfirm
-  Pop $0            ; start | cancel
-  Pop $KeepConfig   ; 1 | 0
-  ${If} $0 != "start"
-    ; "Not now": leave at once, nothing is touched and no URL is opened (FR-014, FR-042).
-    DuiInstaller::Close
-    Quit
-  ${EndIf}
+  ${Do}
+    DuiInstaller::ShowUninstallConfirm
+    Pop $0            ; start | cancel
+    Pop $KeepConfig   ; 1 | 0
+    ${If} $0 != "start"
+      ; "Not now": leave at once, nothing is touched and no URL is opened (FR-014, FR-042).
+      DuiInstaller::Close
+      Quit
+    ${EndIf}
+    ; Hook point 7: aborting keeps the user on the confirm page (FR-017).
+    !insertmacro DuiHookPoint un_before_progress $1
+  ${LoopWhile} $1 == "abort"
 FunctionEnd
+
+!ifdef HOOK_un_done_shown_CMD
+; Hook point 11: called by DuiInstaller once the uninstall done page is on screen.
+Function un.DuiHookOnDoneShown
+  ${DuiHook} un_done_shown
+FunctionEnd
+!endif
 
 Function un.InstShow
   DuiInstaller::AttachUninstallProgress
@@ -404,6 +470,7 @@ FunctionEnd
 Function un.DoneCreate
   ; Blocks: unlocks "Next", posts the survey, shows the done page until it is closed.
   DuiInstaller::ShowUninstallDone
+  ${DuiHook} un_done_closed      ; hook point 12, before the window closes and the web page opens
   DuiInstaller::Close
   !ifdef TEST_HOOKS
     ; Test builds record the URL instead of launching a browser (tests/smoke/Uninstall.Tests.ps1).
@@ -423,10 +490,22 @@ Function un.onUninstFailed
 FunctionEnd
 !endif
 
+Function un.onUninstSuccess
+  ${If} ${Silent}
+    ${DuiHook} un_done_shown     ; hook points 11 and 12 in silent mode (FR-023)
+    ${DuiHook} un_done_closed
+  ${EndIf}
+FunctionEnd
+
 Section "Uninstall"
+  ${If} ${Silent}
+    ${DuiHook} un_before_progress   ; hook point 7 in silent mode (FR-023): nothing deleted yet
+  ${EndIf}
+  ${DuiHook} un_before_delete       ; hook point 8: the product is still complete
   ${DuiUnStage} un.stage.delete
   ${DuiUnProgress} 0
   Call un.DuiRemoveLogged  ; payload files (progress 0-80), then the folders the installer created (deepest-first)
+  ${DuiHook} un_after_delete        ; hook point 9: product files are gone
 
   ${DuiUnStage} un.stage.shortcut
   ${DuiUnProgress} 85
@@ -437,6 +516,7 @@ Section "Uninstall"
   ${DuiUnProgress} 90
   SetRegView 64
   DeleteRegKey ${UNINST_ROOT} "${UNINST_KEY}"
+  ${DuiHook} un_after_registry      ; hook point 10
 
   ${DuiUnStage} un.stage.config
   ${DuiUnProgress} 95
@@ -444,6 +524,7 @@ Section "Uninstall"
     RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}" ; user configuration (research R10)
   ${EndIf}
   Delete "$INSTDIR\dui-install.log"
+  Delete "$INSTDIR\dui-hooks-state.ini" ; lifecycle hooks install record (normally already removed with the payload)
   Delete "$INSTDIR\uninstall.exe" ; the uninstaller normally runs from a %TEMP% copy, so this succeeds
   ${If} $DuiRootLogged == "1"
     RMDir "$INSTDIR" ; non-recursive: a folder that still holds user files is kept

@@ -82,4 +82,10 @@
   <Text id="a11y.memo" value="Suggestions" />
   <Text id="a11y.combo_contact" value="Contact type" />
   <Text id="a11y.edit_contact" value="Contact" />
+  <Text id="hook.dlg.title" value="Notice" />
+  <Text id="hook.dlg.title_ask" value="Step did not complete" />
+  <Text id="hook.btn.ok" value="&amp;OK" />
+  <Text id="hook.btn.retry" value="&amp;Retry" />
+  <Text id="hook.btn.skip" value="&amp;Skip" />
+  <Text id="hook.btn.exit" value="E&amp;xit" />
 </Language>

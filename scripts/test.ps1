@@ -35,8 +35,9 @@ if ('unit' -notin $Skip) {
 $pesterPaths = @()
 if ('contract' -notin $Skip) { $pesterPaths += Join-Path $root 'tests\contract' }
 if ('smoke' -notin $Skip) {
-    foreach ($flags in @(@('-TestHooks'), @('-TestHooks', '-Slow'))) {
-        $name = if ($flags -contains '-Slow') { 'setup-user-hooks-slow.exe' } else { 'setup-user-hooks.exe' }
+    $hooksCfg = Join-Path $root 'installer\hooks\test-hooks.nsh'
+    foreach ($flags in @(@('-TestHooks'), @('-TestHooks', '-Slow'), @('-TestHooks', '-Hooks', $hooksCfg))) {
+        $name = if ($flags -contains '-Slow') { 'setup-user-hooks-slow.exe' } elseif ($flags -contains '-Hooks') { 'setup-user-hooks-withhooks.exe' } else { 'setup-user-hooks.exe' }
         if ($Rebuild -or -not (Test-Path (Join-Path $root "dist\$name"))) {
             Step "Building $name"
             & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallMode user -InstallerOnly -NoBaseline -SkipTests @flags

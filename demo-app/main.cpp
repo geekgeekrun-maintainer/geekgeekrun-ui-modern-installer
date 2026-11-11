@@ -1,5 +1,6 @@
 // ABCD demo payload: a minimal Per-Monitor-v2 aware Win32 window used to verify the installer.
 #include <windows.h>
+#include <shellapi.h>
 
 namespace {
 
@@ -58,9 +59,40 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
 }
 
+
+
+// `abcd.exe --hook <context.ini> <result.ini>`: example of a lifecycle hook implemented by the product itself
+// (specs/003-lifecycle-hooks, docs/hooks.md). Reads the context the installer wrote, does its work (here: just
+// reports what it saw) and leaves a result for the installer. No window.
+int RunHook(const wchar_t* contextFile, const wchar_t* resultFile) {
+    wchar_t hook[128] = {}, installDir[MAX_PATH * 2] = {};
+    GetPrivateProfileStringW(L"context", L"hook", L"", hook, ARRAYSIZE(hook), contextFile);
+    GetPrivateProfileStringW(L"context", L"install_dir", L"", installDir, ARRAYSIZE(installDir), contextFile);
+    if (!hook[0]) return 2;  // not a hook context
+    // UTF-16LE with BOM so the INI API keeps every character.
+    HANDLE f = CreateFileW(resultFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return 3;
+    const wchar_t bom = 0xFEFF;
+    DWORD written = 0;
+    WriteFile(f, &bom, sizeof(bom), &written, nullptr);
+    CloseHandle(f);
+    WritePrivateProfileStringW(L"result", L"seen_hook", hook, resultFile);
+    WritePrivateProfileStringW(L"result", L"seen_install_dir", installDir, resultFile);
+    WritePrivateProfileStringW(L"result", L"keep.first_run", L"1", resultFile);
+    return 0;
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv && argc >= 4 && lstrcmpiW(argv[1], L"--hook") == 0) {
+        const int code = RunHook(argv[2], argv[3]);
+        LocalFree(argv);
+        return code;
+    }
+    if (argv) LocalFree(argv);
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = instance;

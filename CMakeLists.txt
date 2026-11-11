@@ -20,6 +20,7 @@ include(cmake/duilib.cmake)
 
 add_subdirectory(ui/src/core)
 add_subdirectory(ui)
+add_subdirectory(hookrunner)
 add_subdirectory(demo-app)
 add_subdirectory(tests/perf)
 

@@ -206,6 +206,34 @@ DUI_NSIS_EXPORT(ShowUninstallDone) {
     }
 }
 
+// ---- Lifecycle hooks (contract 1.2.0, specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md) --------
+
+// SetBusy <1|0>   (any thread)
+DUI_NSIS_EXPORT(SetBusy) {
+    DUI_ENTER();
+    const int busy = nsis::PopInt(0);
+    if (nsis::IsSilent()) return;
+    try {
+        App::Get().SetBusy(busy != 0);
+    } catch (...) {
+    }
+}
+
+// HookDialog <info|ask|fatal> <message> -> ok | retry | skip | exit   (any thread; blocks)
+DUI_NSIS_EXPORT(HookDialog) {
+    DUI_ENTER();
+    const std::wstring mode = nsis::Pop();
+    const std::wstring message = nsis::Pop();
+    std::wstring result = mode == L"ask" ? L"exit" : L"ok";
+    if (!nsis::IsSilent()) {
+        try {
+            result = App::Get().HookDialog(mode, message);
+        } catch (...) {
+        }
+    }
+    nsis::Push(result);
+}
+
 // Close
 DUI_NSIS_EXPORT(Close) {
     DUI_ENTER();

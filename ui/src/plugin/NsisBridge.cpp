@@ -77,4 +77,15 @@ bool CallFunction(int address) {
 
 void SetUnloadHandler(UnloadHandler handler) { g_unload = handler; }
 
+StateGuard::StateGuard()
+    : stringSize_(g_stringsize), stack_(g_stacktop), variables_(g_variables), parent_(g_parent), extra_(g_extra) {}
+
+StateGuard::~StateGuard() {
+    g_stringsize = stringSize_;
+    g_stacktop = stack_;
+    g_variables = variables_;
+    g_parent = parent_;
+    g_extra = extra_;
+}
+
 }  // namespace dui::nsis

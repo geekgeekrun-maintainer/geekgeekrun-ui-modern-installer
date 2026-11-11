@@ -112,6 +112,8 @@ bool App::EnsureWindow() {
 
 void App::RegisterCallback(const std::wstring& name, int address) {
     if (_wcsicmp(name.c_str(), L"validate") == 0) validateAddress_ = address;
+    else if (_wcsicmp(name.c_str(), L"finish_shown") == 0) finishShownAddress_ = address;
+    else if (_wcsicmp(name.c_str(), L"un_done_shown") == 0) unDoneShownAddress_ = address;
     Log(L"callback %s = %d", name.c_str(), address);
 }
 
@@ -197,6 +199,10 @@ void App::ShowFinish(std::wstring& action, bool& shortcut) {
     window_->Reveal();
     finish_->Enter();
     window_->BringToFront();
+    if (finishShownAddress_) {
+        const int address = finishShownAddress_;
+        dispatcher_.Defer([this, address] { RunPageShownCallback(address); });  // runs inside finish_->Run()
+    }
     const auto result = finish_->Run();
     action = result == FinishPage::Result::Launch ? L"launch" : L"finish";
     shortcut = finish_->CreateShortcut();
@@ -242,7 +248,55 @@ void App::ShowUninstallDone() {
     uprogress_->Detach();
     done_->Enter();
     window_->BringToFront();
+    if (unDoneShownAddress_) {
+        const int address = unDoneShownAddress_;
+        dispatcher_.Defer([this, address] { RunPageShownCallback(address); });  // runs inside done_->Run()
+    }
     done_->Run();
+}
+
+void App::RunPageShownCallback(int address) {
+    if (!window_ || !window_->GetHWND()) return;
+    UpdateWindow(window_->GetHWND());  // the page is on screen before the script's hook starts
+    Log(L"page-shown callback %d", address);
+    nsis::StateGuard guard;  // the callback may call SetBusy / HookDialog (re-entrancy, contract 1.2.0)
+    nsis::CallFunction(address);
+}
+
+void App::SetBusy(bool busy) {
+    if (!initialized_ || !window_) return;
+    dispatcher_.Send([&] {
+        if (window_) window_->SetBusy(busy);
+    });
+}
+
+std::wstring App::HookDialog(const std::wstring& mode, const std::wstring& message) {
+    const bool ask = mode == L"ask";
+    if (!initialized_ || !window_) return ask ? L"exit" : L"ok";
+    std::wstring result = ask ? L"exit" : L"ok";
+    dispatcher_.Send([&] {
+        if (!window_) return;
+        DialogSpec spec;
+        spec.title = LangText(ask ? L"hook.dlg.title_ask" : L"hook.dlg.title");
+        spec.body = ReplaceAll(message, L"\\", L"\​");  // let long paths wrap at separators
+        if (ask) {
+            spec.buttons = {LangText(L"hook.btn.exit"), LangText(L"hook.btn.skip"), LangText(L"hook.btn.retry")};
+            spec.defaultIndex = 2;
+            spec.cancelIndex = 0;
+            const int index = window_->ShowDialog(spec);
+            result = index == 2 ? L"retry" : index == 1 ? L"skip" : L"exit";
+        } else {
+            spec.buttons = {LangText(L"hook.btn.ok")};
+            spec.defaultIndex = 0;
+            spec.cancelIndex = 0;
+            window_->ShowDialog(spec);
+        }
+    });
+    Log(L"HookDialog %s -> %s", mode.c_str(), result.c_str());
+    // A section hook that aborts: NSIS only runs .onInstFailed / un.onUninstFailed once its (hidden) Cancel
+    // button is pressed, exactly as after AskRetry -> exit.
+    if (mode == L"fatal") ScheduleFailureClose();
+    return result;
 }
 
 void App::Close() {

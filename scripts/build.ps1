@@ -7,6 +7,7 @@
   ./scripts/build.ps1 -InstallMode user       # dist/setup-user.exe (no admin needed)
   ./scripts/build.ps1 -TestHooks -Slow        # dist/setup-test.exe (for smoke / UI tests)
   ./scripts/build.ps1 -Payload firefox        # package C:\Program Files\Mozilla Firefox as payload
+  ./scripts/build.ps1 -Hooks installer/hooks.nsh   # with lifecycle hooks (specs/003-lifecycle-hooks, docs/hooks.md)
 #>
 [CmdletBinding()]
 param(
@@ -19,6 +20,8 @@ param(
     [switch] $SkipTests,
     [switch] $NoBaseline,
     [switch] $InstallerOnly,
+    # Lifecycle hook configuration (.nsh with HOOK_<name>_* defines); output name gets "-withhooks".
+    [string] $Hooks,
     [string] $OutName
 )
 
@@ -67,6 +70,11 @@ if ($LASTEXITCODE) { throw 'Asset check failed' }
 
 $pluginDir = Join-Path $buildDir "ui\$Config"
 if (-not (Test-Path (Join-Path $pluginDir 'DuiInstaller.dll'))) { throw "DuiInstaller.dll not found in $pluginDir" }
+$hookRunnerDir = Join-Path $buildDir "hookrunner\$Config"
+if ($Hooks) {
+    if (-not (Test-Path (Join-Path $hookRunnerDir 'HookRunner.dll'))) { throw "HookRunner.dll not found in $hookRunnerDir" }
+    $hooksFile = (Resolve-Path $Hooks).Path
+}
 
 Step 'Generating payload script'
 switch ($Payload) {
@@ -104,6 +112,7 @@ if (-not $OutName) {
     $OutName = 'setup'
     if ($InstallMode -eq 'user') { $OutName += '-user' }
     if ($TestHooks) { $OutName += '-hooks' }
+    if ($Hooks) { $OutName += '-withhooks' }
     if ($Slow) { $OutName += '-slow' }
     if ($Payload -ne 'demo') { $OutName += "-$((Split-Path $payloadDir -Leaf) -replace '\s','')".ToLower() }
     $OutName += '.exe'
@@ -116,6 +125,7 @@ $defines = @(
     "/DINSTALL_MODE=$InstallMode", "/DOUTFILE=$outFile"
 )
 if ($TestHooks) { $defines += '/DTEST_HOOKS' }
+if ($Hooks) { $defines += "/DHOOKRUNNER_DIR=$hookRunnerDir", "/DHOOKS_FILE=$hooksFile" }
 if ($Slow) { $defines += '/DSLOW_PAYLOAD' }
 
 Step "makensis -> $OutName"

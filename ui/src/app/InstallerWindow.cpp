@@ -12,7 +12,7 @@
 
 namespace dui {
 namespace {
-constexpr int kDialogButtons = 2;
+constexpr int kDialogButtons = 3;
 
 void CollectFocusable(CControlUI* c, std::vector<CControlUI*>& out) {
     if (!c || !c->IsVisible()) return;
@@ -180,7 +180,46 @@ void InstallerWindow::SetCloseEnabled(bool enabled) {
     }
 }
 
+namespace {
+void CollectInteractive(CControlUI* c, std::vector<CControlUI*>& out) {
+    if (!c || !c->IsVisible() || !c->IsEnabled()) return;
+    if (c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(DUI_CTR_EDIT) || c->GetInterface(DUI_CTR_COMBO) ||
+        c->GetInterface(DUI_CTR_RICHEDIT) || c->GetInterface(L"LinkText")) {
+        out.push_back(c);
+        return;
+    }
+    if (auto* container = static_cast<IContainerUI*>(c->GetInterface(L"IContainer")))
+        for (int i = 0; i < container->GetCount(); ++i) CollectInteractive(container->GetItemAt(i), out);
+}
+}  // namespace
+
+void InstallerWindow::SetBusy(bool busy) {
+    if (busy == busy_) return;
+    busy_ = busy;
+    if (busy) {
+        busyDisabled_.clear();
+        if (auto* pages = Find<CTabLayoutUI>(L"pages")) CollectInteractive(pages->GetItemAt(pages->GetCurSel()), busyDisabled_);
+        for (CControlUI* c : busyDisabled_) c->SetEnabled(false);
+    } else {
+        for (CControlUI* c : busyDisabled_) c->SetEnabled(true);
+        busyDisabled_.clear();
+    }
+    // Refresh the cursor now rather than on the next mouse move.
+    POINT pt;
+    GetCursorPos(&pt);
+    if (WindowFromPoint(pt) == m_hWnd) ::SendMessageW(m_hWnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(m_hWnd), MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
+    Log(L"busy: %d", busy ? 1 : 0);
+    if (!busy && closePending_) {
+        closePending_ = false;
+        RequestClose();
+    }
+}
+
 void InstallerWindow::RequestClose() {
+    if (busy_ && !dialogOpen_ && !menuOpen_) {
+        closePending_ = true;  // handled once the hook has finished (SetBusy(false))
+        return;
+    }
     if (menuOpen_) {
         menuResult_ = -1;
         return;
@@ -290,6 +329,10 @@ LRESULT InstallerWindow::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam,
             break;
         }
     }
+    if (busy_ && !dialogOpen_ && (uMsg == WM_KEYDOWN || uMsg == WM_CHAR || uMsg == WM_SYSCHAR)) {
+        bHandled = true;  // a hook is running: no Enter / Esc / Alt+letter on the page
+        return 0;
+    }
     switch (uMsg) {
     case WM_LBUTTONDOWN:
     case WM_RBUTTONDOWN:
@@ -384,6 +427,11 @@ LRESULT InstallerWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
         UiState::RefreshMotion();  // FR-054: follow "Animation effects" changes while running
         break;
     case WM_SETCURSOR: {
+        if (busy_ && !dialogOpen_ && (LOWORD(lParam) == HTCLIENT || LOWORD(lParam) == HTCAPTION)) {
+            ::SetCursor(::LoadCursorW(nullptr, IDC_APPSTARTING));
+            bHandled = TRUE;
+            return TRUE;
+        }
         if (LOWORD(lParam) != HTCLIENT || GetCapture() == m_hWnd) break;
         POINT pt;
         GetCursorPos(&pt);

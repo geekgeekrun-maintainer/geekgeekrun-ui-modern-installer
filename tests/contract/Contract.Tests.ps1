@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (contracts/plugin-contract.md v1.1.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (contracts/plugin-contract.md v1.2.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,9 +8,9 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 1.1.0' {
+    It 'returns the contract version 1.2.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '1.1.0'
+        $r.version | Should -Be '1.2.0'
     }
 }
 

@@ -1,6 +1,6 @@
 file(GLOB CORE_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 add_executable(core_tests ${CORE_TEST_SOURCES})
 target_include_directories(core_tests PRIVATE "${CMAKE_SOURCE_DIR}/third_party/doctest")
-target_link_libraries(core_tests PRIVATE duicore)
+target_link_libraries(core_tests PRIVATE duicore hookcore)
 target_compile_options(core_tests PRIVATE /utf-8 /W4)
 add_test(NAME core_tests COMMAND core_tests)
