@@ -38,6 +38,7 @@
 
 - [X] T015 [P] 文档：`README.md`、`docs/plugin-contract.md`（`ShowWelcome` 的 `next` 隐含已同意）、`specs/001-modern-installer-ui/contracts/skin-resources.md` 指向 delta
 - [ ] T016 一键构建 + `scripts/test.ps1` 全部通过；`size-report.ps1` 体积增量 ≤ 300 KB
+  （2026-11-12：92 / 94 通过，余下 2 项为卸载程序的环境相关测试，见 review/README.md；体积 +56 KB）
 - [X] T017 DPI 截图 100% / 150% / 200% / 250%（WebView2 与 IE）→ `specs/004-agreement-dialog/review/`
 - [X] T018 检查安装结束后 `%TEMP%` 中无 `agreement.html` / `wv2` 残留（SC-005）
 
