@@ -20,7 +20,10 @@ struct DialogSpec {
 // The single layered DuiLib window hosting all pages (research R3, R5).
 class InstallerWindow : public WindowImplBase {
 public:
-    enum class Page { Welcome = 0, Progress = 1, Finish = 2 };
+    enum class Page { Welcome = 0, Progress = 1, Finish = 2 };  // uninstaller: confirm / survey+progress / done
+    enum class Mode { Install, Uninstall };
+    void SetMode(Mode mode) { mode_ = mode; }  // before CreateHidden()
+    Mode GetMode() const { return mode_; }
 
     bool CreateHidden();
     void ShowPage(Page page);
@@ -32,6 +35,9 @@ public:
     // Modal in-window dialog (overlay layer). Returns the button index, or cancelIndex on Esc / close.
     int ShowDialog(const DialogSpec& spec);
     bool IsDialogOpen() const { return dialogOpen_; }
+
+    // Modal in-window list under `anchor` (drop-down boxes). Returns the chosen index, or -1 when dismissed.
+    int ShowMenu(CControlUI* anchor, const std::vector<std::wstring>& items, int selected);
 
     void SetCloseHandler(std::function<void()> handler) { onClose_ = std::move(handler); }
     void SetKeyHandler(std::function<bool(WPARAM)> handler) { onKey_ = std::move(handler); }
@@ -46,7 +52,7 @@ public:
 
     // WindowImplBase
     LPCTSTR GetWindowClassName() const override { return L"DuiInstallerWindow"; }
-    CDuiString GetSkinFile() override { return L"window.xml"; }
+    CDuiString GetSkinFile() override { return mode_ == Mode::Uninstall ? L"window_un.xml" : L"window.xml"; }
     CControlUI* CreateControl(LPCTSTR pstrClass) override;
     void InitWindow() override;
     void Notify(TNotifyUI& msg) override;
@@ -65,10 +71,17 @@ private:
     void Fade(BYTE from, BYTE to, DWORD ms);
     void RequestClose();
     void LayoutDialog(const DialogSpec& spec);
+    void OpenDropDown(CComboUI* combo);
+    void MoveMenuActive(int delta);
 
+    Mode mode_ = Mode::Install;
     Page page_ = Page::Welcome;
     bool revealed_ = false;
     bool dialogOpen_ = false;
+    bool menuOpen_ = false;
+    int menuResult_ = -2;
+    int menuActive_ = 0;
+    int menuCount_ = 0;
     int dialogResult_ = -2;
     const DialogSpec* dialogSpec_ = nullptr;
     a11y::AccessibleWindow* acc_ = nullptr;

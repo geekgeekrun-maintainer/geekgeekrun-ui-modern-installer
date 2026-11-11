@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uninstaller window (specs/002-modern-uninstaller-ui): same 760x490 frame, fonts, caption bar and dialog layer as
+     window.xml, with the three uninstall pages (0 confirm, 1 survey + progress, 2 done).
+     Layers: pages, caption bar, dialog overlay (masks the caption buttons too). -->
+<Window size="760,490" caption="0,0,0,-1" sizebox="0,0,0,0" layered="true" gdiplustext="true" textrenderinghint="3"
+        showshadow="true" shadowsize="14" shadowsharpness="16" shadowdarkness="70" shadowposition="0,4" shadowcolor="#000000">
+  <Font id="0" name="Microsoft YaHei UI" size="13" default="true" />
+  <Font id="1" name="Microsoft YaHei UI" size="15" />
+  <Font id="2" name="Microsoft YaHei UI" size="19" />
+  <Font id="3" name="Microsoft YaHei UI" size="30" bold="true" />
+  <Font id="4" name="Microsoft YaHei UI" size="12" />
+  <Font id="5" name="Microsoft YaHei UI" size="13" />
+  <Font id="6" name="Microsoft YaHei UI" size="16" bold="true" />
+  <Font id="7" name="Microsoft YaHei UI" size="14" />
+  <Font id="8" name="Microsoft YaHei UI" size="17" />
+
+  <Root radius="8">
+    <TabLayout name="pages">
+      <Include source="un_confirm.xml" />
+      <Include source="un_progress.xml" />
+      <Include source="un_done.xml" />
+    </TabLayout>
+
+    <VerticalLayout name="captionbar" mouse="false">
+      <HorizontalLayout height="38" mouse="false">
+        <GText name="title" resourcetext="true" text="un.window.title" font="1" textcolor="#FFFFFFFF" valign="vcenter"
+               textpadding="25,2,0,0" mouse="false" accname="@text" />
+        <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" width="36" keyboard="false"
+                       accname="a11y.btn_min" />
+        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" corner="tr" cornerradius="8" width="40"
+                       keyboard="false" accname="a11y.btn_close" />
+      </HorizontalLayout>
+      <Control mouse="false" />
+    </VerticalLayout>
+
+    <!-- Drop-down list layer (InstallerWindow::ShowMenu): transparent, covers the window; the card is floated under
+         the anchor box at run time. Above the pages and caption, below the dialog layer. -->
+    <Container name="menu_layer" visible="false">
+      <Control mouse="false" />
+      <VerticalLayout name="menu_card" float="true" pos="0,0,102,80" bkcolor="#FFFFFFFF" bordercolor="#FF222222"
+                      bordersize="1" inset="1,1,1,1">
+        <MenuItem name="menu_item_0" height="26" font="7" textcolor="#FF222222" textpadding="9,0,4,0" accname="@text" />
+        <MenuItem name="menu_item_1" height="26" font="7" textcolor="#FF222222" textpadding="9,0,4,0" accname="@text" />
+        <MenuItem name="menu_item_2" height="26" font="7" textcolor="#FF222222" textpadding="9,0,4,0" accname="@text" />
+        <MenuItem name="menu_item_3" height="26" font="7" textcolor="#FF222222" textpadding="9,0,4,0" visible="false" accname="@text" />
+        <MenuItem name="menu_item_4" height="26" font="7" textcolor="#FF222222" textpadding="9,0,4,0" visible="false" accname="@text" />
+        <MenuItem name="menu_item_5" height="26" font="7" textcolor="#FF222222" textpadding="9,0,4,0" visible="false" accname="@text" />
+      </VerticalLayout>
+    </Container>
+
+    <Include source="dialogs.xml" />
+  </Root>
+</Window>

@@ -4,6 +4,7 @@
 #include "controls/ButtonControls.h"
 #include "controls/CarouselUI.h"
 #include "controls/ShimmerProgressUI.h"
+#include "controls/UninstallControls.h"
 
 namespace dui {
 
@@ -19,6 +20,10 @@ CControlUI* CreateCustomControl(LPCTSTR className) {
     if (_tcsicmp(className, L"LinkText") == 0) return new LinkTextUI;
     if (_tcsicmp(className, L"ShimmerProgress") == 0) return new ShimmerProgressUI;
     if (_tcsicmp(className, L"Carousel") == 0) return new CarouselUI;
+    if (_tcsicmp(className, L"GradientBar") == 0) return new GradientBarUI;
+    if (_tcsicmp(className, L"RecycleIcon") == 0) return new RecycleIconUI;
+    if (_tcsicmp(className, L"DropDown") == 0) return new DropDownUI;
+    if (_tcsicmp(className, L"MenuItem") == 0) return new MenuItemUI;
     return nullptr;
 }
 

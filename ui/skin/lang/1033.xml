@@ -60,4 +60,29 @@
   <Text id="a11y.action_check" value="Check" />
   <Text id="a11y.action_uncheck" value="Uncheck" />
   <Text id="a11y.action_open" value="Open" />
+  <!-- Uninstaller (specs/002-modern-uninstaller-ui) -->
+  <Text id="un.window.title" value="{product} Uninstall" />
+  <Text id="un.confirm.title" value="Uninstall {product}?" />
+  <Text id="un.keep" value="Keep all settings (&amp;K)" />
+  <Text id="un.start" value="Uninstall(&amp;U)" />
+  <Text id="un.cancel" value="Not now(&amp;C)" />
+  <Text id="un.survey.title" value="Why are you uninstalling?" />
+  <Text id="un.reason.0" value="It does not meet my needs" />
+  <Text id="un.reason.1" value="Conflicts with other programs" />
+  <Text id="un.reason.2" value="Uses too much disk space" />
+  <Text id="un.reason.3" value="Too hard to set up or use" />
+  <Text id="un.reason.4" value="My PC got slower" />
+  <Text id="un.reason.5" value="Too many ads" />
+  <Text id="un.reason.6" value="I did not install it myself" />
+  <Text id="un.reason.7" value="Reinstalling or updating" />
+  <Text id="un.survey.suggest" value="Any suggestions?" />
+  <Text id="un.survey.contact" value="How can we reach you?" />
+  <Text id="un.contact.wechat" value="WeChat" />
+  <Text id="un.next" value="Next(&amp;N)" />
+  <Text id="un.progress.initial" value="Preparing" />
+  <Text id="un.done" value="{product} was uninstalled" />
+  <Text id="un.close" value="Close(&amp;L)" />
+  <Text id="a11y.memo" value="Suggestions" />
+  <Text id="a11y.combo_contact" value="Contact type" />
+  <Text id="a11y.edit_contact" value="Contact" />
 </Language>

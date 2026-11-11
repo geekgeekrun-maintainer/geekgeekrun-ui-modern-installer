@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uninstall finished page (design figure 3, FR-040). -->
+<Window>
+<Container name="page_done">
+  <ScaledImage name="finish_bg" image="images/finish_bg.jpg" />
+  <VerticalLayout>
+    <Control height="150" />
+    <GText name="lbl_done" font="3" textcolor="#FFFFFFFF" align="center" valign="vcenter" height="70"
+           resourcetext="true" text="un.done" accname="@text" />
+    <Control height="45" />
+    <HorizontalLayout height="66">
+      <Control />
+      <GradientButton name="btn_close_done" width="172" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6"
+                      font="2" textcolor="#FFFFFFFF" focusondark="true" resourcetext="true" text="un.close"
+                      accname="@text" />
+      <Control />
+    </HorizontalLayout>
+    <Control />
+  </VerticalLayout>
+</Container>
+</Window>

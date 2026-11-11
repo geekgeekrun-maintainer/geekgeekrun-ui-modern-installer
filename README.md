@@ -40,6 +40,13 @@ git submodule update --init --recursive
 → 校验位图倍率（`check-assets.ps1`）→ 生成 payload 脚本 → makensis → 校验 Per-Monitor v2 manifest
 → 与经典 MUI2 基线包对比体积（`dist/*-size-report.txt`，UI 增量预算 3 MB）。
 
+## 卸载界面
+
+`uninstall.exe` 同样使用现代化界面（设计与验收见 [specs/002-modern-uninstaller-ui](specs/002-modern-uninstaller-ui/spec.md)）：
+确认页（“暂不卸载”直接退出，不再二次确认）→ 带卸载调查问卷的进度页（卸载完成前“下一步”不可点；点击时把问卷以
+HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完成页（关闭后用默认浏览器打开 `https://examples.com/`，
+可用 `/DUNINSTALL_DONE_URL=` 覆盖）。本机收问卷：`./scripts/survey-listener.ps1`。静默卸载（`/S`）不显示界面、保留用户配置。
+
 ## 测试
 
 ```powershell
@@ -58,12 +65,12 @@ git submodule update --init --recursive
 ## 目录结构
 
 ```text
-installer/        NSIS 脚本：installer.nsi、include/（DuiInstaller.nsh 宏、Validate.nsh）、lang/、manifest/、tools/
+installer/        NSIS 脚本：installer.nsi、include/（DuiInstaller.nsh / DuiUninstaller.nsh 宏、Validate.nsh）、lang/、manifest/、tools/
 ui/               DuiInstaller.dll：src/plugin（NSIS 边界）、src/app（窗口与页面）、src/controls（自绘控件）、
                   src/core（纯逻辑，可单测）、src/dpi、src/a11y；skin/（XML、语言包、协议、图片）
 demo-app/         演示 payload abcd.exe
 third_party/      duilib（submodule）、doctest（submodule）、nsis-pluginapi（NSIS 3.13 插件 API 源码）
-patches/duilib/   对 Duilib 的补丁（阴影随 DPI 缩放）
+patches/duilib/   对 Duilib 的补丁（阴影随 DPI 缩放 / 圆角、CEditUI 多行）
 scripts/          build / test / check-assets / gen-placeholders / dpi-screens / perf-check / size-report …
 tests/            unit（doctest）、contract（插件契约）、smoke（端到端）、perf（分层窗口性能探针）
 docs/             plugin-contract.md

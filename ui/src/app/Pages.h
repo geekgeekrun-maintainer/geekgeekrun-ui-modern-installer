@@ -5,6 +5,7 @@
 #include <string>
 
 #include "app/Dui.h"
+#include "core/Survey.h"
 
 namespace dui {
 
@@ -69,6 +70,60 @@ private:
     void OnNotify(TNotifyUI& msg);
     InstallerWindow& w_;
     Result result_ = Result::None;
+};
+
+
+// ---- Uninstaller pages (specs/002-modern-uninstaller-ui) ----------------------------------------------
+
+// Confirmation page (FR-010..014, design figure 1). Quitting never asks again (FR-014).
+class ConfirmPage {
+public:
+    enum class Result { None, Start, Cancel };
+    explicit ConfirmPage(InstallerWindow& w) : w_(w) {}
+    void Enter();
+    Result Run();  // modal until Start / Cancel
+    bool KeepConfig() const;
+
+private:
+    void OnNotify(TNotifyUI& msg);
+    InstallerWindow& w_;
+    Result result_ = Result::None;
+};
+
+// Survey + progress page (FR-020..031, design figure 2). The bar and status text are driven by SetProgress /
+// SetStage from the uninstall section; "Next" and the close button unlock once Complete() ran.
+class UninstallProgressPage {
+public:
+    explicit UninstallProgressPage(InstallerWindow& w) : w_(w) {}
+    ~UninstallProgressPage();
+    void Attach();
+    void SetStage(const std::wstring& stage);  // UI thread
+    void SetProgress(int percent);             // UI thread, monotonic
+    void Complete();                           // bar to 100%, unlock Next / close
+    bool WaitForNext();                        // modal until Next / close; false on WM_QUIT
+    core::SurveyForm CollectSurvey() const;
+    void Detach();
+    int Percent() const;
+
+private:
+    void UpdateStatus();
+    InstallerWindow& w_;
+    std::wstring stage_;
+    std::wstring lastStatus_;
+    bool completed_ = false;
+    bool next_ = false;
+};
+
+// Done page (FR-040..042, design figure 3).
+class DonePage {
+public:
+    explicit DonePage(InstallerWindow& w) : w_(w) {}
+    void Enter();
+    void Run();  // modal until the user closes
+
+private:
+    InstallerWindow& w_;
+    bool closed_ = false;
 };
 
 }  // namespace dui

@@ -1,0 +1,112 @@
+diff --git a/DuiLib/Control/UIEdit.cpp b/DuiLib/Control/UIEdit.cpp
+index 3fe4c05..7be6c14 100644
+--- a/DuiLib/Control/UIEdit.cpp
++++ b/DuiLib/Control/UIEdit.cpp
+@@ -41,7 +41,7 @@ namespace DuiLib
+ 		RECT rcPos = CalPos();
+ 		UINT uStyle = 0;
+ 		if(m_pOwner->GetManager()->IsLayered()) {
+-			uStyle = WS_POPUP | ES_AUTOHSCROLL | WS_VISIBLE;
++			uStyle = WS_POPUP | WS_VISIBLE | (pOwner->IsMultiLine() ? (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL) : ES_AUTOHSCROLL);
+ 			RECT rcWnd={0};
+ 			::GetWindowRect(m_pOwner->GetManager()->GetPaintWindow(), &rcWnd);
+ 			rcPos.left += rcWnd.left;
+@@ -50,7 +50,7 @@ namespace DuiLib
+ 			rcPos.bottom += rcWnd.top - 1;
+ 		}
+ 		else {
+-			uStyle = WS_CHILD | ES_AUTOHSCROLL;
++			uStyle = WS_CHILD | (pOwner->IsMultiLine() ? (ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL) : ES_AUTOHSCROLL);
+ 		}
+ 		UINT uTextStyle = m_pOwner->GetTextStyle();
+ 		if(uTextStyle & DT_LEFT) uStyle |= ES_LEFT;
+@@ -103,7 +103,7 @@ namespace DuiLib
+ 		rcPos.right -= rcInset.right;
+ 		rcPos.bottom -= rcInset.bottom;
+ 		LONG lEditHeight = m_pOwner->GetManager()->GetFontInfo(m_pOwner->GetFont())->tm.tmHeight;
+-		if( lEditHeight < rcPos.GetHeight() ) {
++		if( !m_pOwner->IsMultiLine() && lEditHeight < rcPos.GetHeight() ) {
+ 			rcPos.top += (rcPos.GetHeight() - lEditHeight) / 2;
+ 			rcPos.bottom = rcPos.top + lEditHeight;
+ 		}
+@@ -163,7 +163,7 @@ namespace DuiLib
+ 				::InvalidateRect(m_hWnd, &rcClient, FALSE);
+ 			}
+ 		}
+-		else if( uMsg == WM_KEYDOWN && TCHAR(wParam) == VK_RETURN ){
++		else if( uMsg == WM_KEYDOWN && TCHAR(wParam) == VK_RETURN && !m_pOwner->IsMultiLine() ){
+ 			m_pOwner->GetManager()->SendNotify(m_pOwner, DUI_MSGTYPE_RETURN);
+ 		}
+ 		else if( uMsg == WM_KEYDOWN && TCHAR(wParam) == VK_TAB ){
+@@ -243,7 +243,7 @@ namespace DuiLib
+ 
+ 		CEditUI::CEditUI() : m_pWindow(NULL), m_uMaxChar(255), m_bReadOnly(false), 
+ 		m_bPasswordMode(false), m_cPasswordChar(_T('*')), m_bAutoSelAll(false), m_uButtonState(0), 
+-		m_dwEditbkColor(0xFFFFFFFF), m_dwEditTextColor(0x00000000), m_iWindowStyls(0),m_dwTipValueColor(0xFFBAC0C5)
++		m_dwEditbkColor(0xFFFFFFFF), m_dwEditTextColor(0x00000000), m_iWindowStyls(0),m_dwTipValueColor(0xFFBAC0C5), m_bMultiLine(false)
+ 	{
+ 		SetTextPadding(CDuiRect(4, 3, 4, 3));
+ 		SetBkColor(0xFFFFFFFF);
+@@ -422,6 +422,17 @@ namespace DuiLib
+ 		return (m_iWindowStyls & ES_NUMBER) ? true:false;
+ 	}
+ 
++	bool CEditUI::IsMultiLine() const
++	{
++		return m_bMultiLine;
++	}
++
++	void CEditUI::SetMultiLine(bool bMultiLine)
++	{
++		m_bMultiLine = bMultiLine;
++		Invalidate();
++	}
++
+ 	int CEditUI::GetWindowStyls() const 
+ 	{
+ 		return m_iWindowStyls;
+@@ -623,6 +634,7 @@ namespace DuiLib
+ 	void CEditUI::SetAttribute(LPCTSTR pstrName, LPCTSTR pstrValue)
+ 	{
+ 		if( _tcsicmp(pstrName, _T("readonly")) == 0 ) SetReadOnly(_tcsicmp(pstrValue, _T("true")) == 0);
++		else if( _tcsicmp(pstrName, _T("multiline")) == 0 ) SetMultiLine(_tcsicmp(pstrValue, _T("true")) == 0);
+ 		else if( _tcsicmp(pstrName, _T("numberonly")) == 0 ) SetNumberOnly(_tcsicmp(pstrValue, _T("true")) == 0);
+ 		else if( _tcscmp(pstrName, _T("autoselall")) == 0 ) SetAutoSelAll(_tcscmp(pstrValue, _T("true")) == 0);	
+ 		else if( _tcsicmp(pstrName, _T("password")) == 0 ) SetPasswordMode(_tcsicmp(pstrValue, _T("true")) == 0);
+@@ -709,11 +721,11 @@ namespace DuiLib
+ 		rc.bottom -= rcTextPadding.bottom;
+ 		if( IsEnabled() ) {
+ 			CRenderEngine::DrawText(hDC, m_pManager, rc, sDrawText, mCurTextColor, \
+-				m_iFont, DT_SINGLELINE | m_uTextStyle);
++				m_iFont, (m_bMultiLine ? DT_WORDBREAK : DT_SINGLELINE) | m_uTextStyle);
+ 		}
+ 		else {
+ 			CRenderEngine::DrawText(hDC, m_pManager, rc, sDrawText, m_dwDisabledTextColor, \
+-				m_iFont, DT_SINGLELINE | m_uTextStyle);
++				m_iFont, (m_bMultiLine ? DT_WORDBREAK : DT_SINGLELINE) | m_uTextStyle);
+ 		}
+ 	}
+ }
+diff --git a/DuiLib/Control/UIEdit.h b/DuiLib/Control/UIEdit.h
+index 85c0cb8..2927f73 100644
+--- a/DuiLib/Control/UIEdit.h
++++ b/DuiLib/Control/UIEdit.h
+@@ -31,6 +31,9 @@ namespace DuiLib
+ 		void SetNumberOnly(bool bNumberOnly);
+ 		bool IsNumberOnly() const;
+ 		int GetWindowStyls() const;
++		// multiline="true": the native EDIT is created with ES_MULTILINE | WS_VSCROLL (word wrap, system scroll bar)
++		bool IsMultiLine() const;
++		void SetMultiLine(bool bMultiLine);
+ 
+ 		LPCTSTR GetNormalImage();
+ 		void SetNormalImage(LPCTSTR pStrImage);
+@@ -87,6 +90,7 @@ namespace DuiLib
+ 		DWORD m_dwEditbkColor;
+ 		DWORD m_dwEditTextColor;
+ 		int m_iWindowStyls;
++		bool m_bMultiLine;
+ 	};
+ }
+ #endif // __UIEDIT_H__
+\ No newline at end of file

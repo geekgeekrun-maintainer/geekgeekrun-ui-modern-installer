@@ -13,6 +13,9 @@ class InstallerWindow;
 class WelcomePage;
 class ProgressPage;
 class FinishPage;
+class ConfirmPage;
+class UninstallProgressPage;
+class DonePage;
 
 // Result of the NSIS `validate` callback (data-model §2).
 struct ValidationResult {
@@ -29,12 +32,13 @@ void Defer(std::function<void()> fn);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"1.0.0";
+    static constexpr const wchar_t* kVersion = L"1.1.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
 
     std::wstring Init(int langId, const std::wstring& productName, const std::wstring& productDir);
+    std::wstring InitUninstaller(int langId, const std::wstring& productName, const std::wstring& productDir);
     void RegisterCallback(const std::wstring& name, int address);
     std::wstring ShowWelcome();
     void AttachProgress();
@@ -44,6 +48,12 @@ public:
     void ShowError(const std::wstring& message);    // any thread
     void Close();
     void Unload();
+
+    // Uninstaller (contract 1.1.0).
+    void ShowUninstallConfirm(bool& start, bool& keepConfig);
+    void AttachUninstallProgress();
+    void SetProgress(int percent);  // any thread
+    void ShowUninstallDone();
 
     ValidationResult Validate(const std::wstring& path);
     // After the user chose to exit a failed install: NSIS only runs .onInstFailed (rollback) once its
@@ -58,10 +68,12 @@ public:
 private:
     App();
     ~App();
+    std::wstring InitImpl(int langId, const std::wstring& productName, const std::wstring& productDir, bool uninstall);
     bool EnsureWindow();
 
     HINSTANCE module_ = nullptr;
     bool initialized_ = false;
+    bool uninstall_ = false;
     bool comInitialized_ = false;
     std::wstring productName_ = L"ABCD";
     std::wstring productDir_ = L"abcd";
@@ -72,6 +84,9 @@ private:
     std::unique_ptr<WelcomePage> welcome_;
     std::unique_ptr<ProgressPage> progress_;
     std::unique_ptr<FinishPage> finish_;
+    std::unique_ptr<ConfirmPage> confirm_;
+    std::unique_ptr<UninstallProgressPage> uprogress_;
+    std::unique_ptr<DonePage> done_;
 };
 
 }  // namespace dui

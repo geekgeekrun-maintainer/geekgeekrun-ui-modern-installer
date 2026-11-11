@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083). Contract version 1.0.0, implemented by DuiInstaller.dll 1.0.0 (ui/src/plugin/exports.cpp). Keep both files in sync. -->
-# Contract: DuiInstaller 插件（v1.0.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md. Implemented by DuiInstaller.dll 1.1.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v1.1.0）
 
-**Status**: Implemented (DuiInstaller.dll 1.0.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 1.1.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `1.0.0`。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `1.1.0`。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -118,3 +118,47 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 - 静默模式默认值；
 - `SetStage` / `AskRetry` 从工作线程调用不死锁（Section 中调用，5 s 超时）；
 - `validate` 回调的 `$R9` / `$R8` 被正确解析（用固定结果码的假回调）。
+
+---
+
+## v1.1.0 新增：卸载界面（只新增，1.0.0 的函数语义不变）
+已有函数（`Init`、`RegisterCallback`、`ShowWelcome`、`AttachProgress`、`SetStage`、`AskRetry`、`ShowFinish`、`ShowError`、`Close`、`GetVersion`）
+语义不变；安装脚本不需要修改。`GetVersion` 返回 `1.1.0`。通用约定（栈、静默、线程）同 v1.0.0。
+
+### `InitUninstaller <langId> <productName> <productDirName>` — UI 线程，`un.onGUIInit`
+
+同 `Init`，但创建卸载皮肤（`window_un.xml`）。返回 `ok` 或 `error:<原因>`。静默时压 `ok` 立即返回。
+
+### `ShowUninstallConfirm` — UI 线程，`UninstPage custom` 的 create 函数
+
+显示确认页并运行模态循环。返回（先 `Pop` 得到动作，再 `Pop` 得到保留配置标志）：
+
+| 栈顶 | 含义 |
+|------|------|
+| `start` / `cancel` | 开始卸载 / 退出 |
+| `1` / `0` | 保留所有配置 |
+
+“暂不卸载”、关闭按钮、Esc、Alt+C 均返回 `cancel`，**不弹任何对话框**。
+
+### `AttachUninstallProgress` — UI 线程，instfiles 页的 show 函数
+
+切换到过程页，禁用关闭按钮，“下一步”置灰，启动进度条，状态文字为“准备卸载”。
+
+### `SetProgress <percent>` — 任意线程
+
+0–100；插件投递到 UI 线程更新进度条与状态文字，值只增不减。
+
+### `ShowUninstallDone` — UI 线程，`UninstPage custom` 的 create 函数
+
+1. 进度条填满到 100%，“下一步”解禁，关闭按钮解禁并等同于“下一步”。
+2. 模态等待“下一步” / 关闭 / Alt+N。
+3. 发送问卷（后台线程，不等待响应）。
+4. 切换到完成页，等待“关闭(L)” / 关闭 / Esc / Enter。
+5. 返回，窗口保持，由脚本随后调用 `Close`。
+
+不压栈。
+
+### 问卷 HTTP 约定
+
+`POST http://127.0.0.1/uninstall_survey`，`Content-Type: application/x-www-form-urlencoded; charset=UTF-8`，字段见
+[data-model.md](../data-model.md) §2。响应被忽略；任何网络错误静默。

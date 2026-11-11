@@ -137,6 +137,75 @@ DUI_NSIS_EXPORT(ShowError) {
     }
 }
 
+// ---- Uninstaller (contract 1.1.0, specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md) -------
+
+// InitUninstaller <langId> <productName> <productDir> -> ok | error:<reason>
+DUI_NSIS_EXPORT(InitUninstaller) {
+    DUI_ENTER();
+    const int lang = nsis::PopInt(1033);
+    const std::wstring name = nsis::Pop();
+    const std::wstring dir = nsis::Pop();
+    if (nsis::IsSilent()) {
+        nsis::Push(L"ok");
+        return;
+    }
+    try {
+        nsis::Push(App::Get().InitUninstaller(lang, name, dir));
+    } catch (...) {
+        nsis::Push(L"error:exception");
+    }
+}
+
+// ShowUninstallConfirm -> pushes keep-config flag (1|0), then action (start|cancel): Pop gives the action first.
+DUI_NSIS_EXPORT(ShowUninstallConfirm) {
+    DUI_ENTER();
+    bool start = true;
+    bool keep = true;
+    if (!nsis::IsSilent()) {
+        start = false;
+        try {
+            App::Get().ShowUninstallConfirm(start, keep);
+        } catch (...) {
+            dui::Log(L"ShowUninstallConfirm: exception");
+        }
+    }
+    nsis::Push(keep ? L"1" : L"0");
+    nsis::Push(start ? L"start" : L"cancel");
+}
+
+// AttachUninstallProgress
+DUI_NSIS_EXPORT(AttachUninstallProgress) {
+    DUI_ENTER();
+    if (nsis::IsSilent()) return;
+    try {
+        App::Get().AttachUninstallProgress();
+    } catch (...) {
+        dui::Log(L"AttachUninstallProgress: exception");
+    }
+}
+
+// SetProgress <percent>   (any thread)
+DUI_NSIS_EXPORT(SetProgress) {
+    DUI_ENTER();
+    const int percent = nsis::PopInt(0);
+    if (nsis::IsSilent()) return;
+    try {
+        App::Get().SetProgress(percent);
+    } catch (...) {
+    }
+}
+
+// ShowUninstallDone   (blocks: waits for Next, posts the survey, shows the done page until it is closed)
+DUI_NSIS_EXPORT(ShowUninstallDone) {
+    DUI_ENTER();
+    if (nsis::IsSilent()) return;
+    try {
+        App::Get().ShowUninstallDone();
+    } catch (...) {
+        dui::Log(L"ShowUninstallDone: exception");
+    }
+}
+
 // Close
 DUI_NSIS_EXPORT(Close) {
     DUI_ENTER();

@@ -8,6 +8,7 @@
 #include "controls/ButtonControls.h"
 #include "controls/CarouselUI.h"
 #include "controls/ControlFactory.h"
+#include "controls/UninstallControls.h"
 #include "dpi/DpiController.h"
 
 namespace dui {
@@ -34,7 +35,7 @@ void DumpTree(CControlUI* c, int depth) {
 // Returns nullptr when DuiLib's default cursor handling should apply.
 LPCWSTR CursorFor(CControlUI* c, POINT pt) {
     if (!c) return nullptr;
-    bool clickable = c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(L"LinkText");  // COption is a button too
+    bool clickable = c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(L"LinkText") || c->GetInterface(L"DropDown");  // COption is a button too
     if (auto* carousel = static_cast<CarouselUI*>(c->GetInterface(L"Carousel")))
         clickable = carousel->IsInteractiveAt(pt);
     if (!clickable) return nullptr;
@@ -55,7 +56,7 @@ CControlUI* FindShortcut(CControlUI* c, wchar_t ch) {
 }  // namespace
 
 bool InstallerWindow::CreateHidden() {
-    const std::wstring title = LangText(L"window.title");
+    const std::wstring title = LangText(mode_ == Mode::Uninstall ? L"un.window.title" : L"window.title");
     // WS_POPUP + minimize box: taskbar minimise works, no system frame (FR-001).
     HWND hwnd = Create(nullptr, title.c_str(), WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
                        WS_EX_APPWINDOW);
@@ -169,6 +170,10 @@ void InstallerWindow::SetCloseEnabled(bool enabled) {
 }
 
 void InstallerWindow::RequestClose() {
+    if (menuOpen_) {
+        menuResult_ = -1;
+        return;
+    }
     if (dialogOpen_) {
         if (dialogSpec_ && dialogSpec_->cancelIndex >= 0) dialogResult_ = dialogSpec_->cancelIndex;
         return;
@@ -192,6 +197,15 @@ void InstallerWindow::Notify(TNotifyUI& msg) {
     else if (type == DUI_MSGTYPE_SELECTCHANGED) a11y::NotifyStateChange(msg.pSender);
     else if (type == DUI_MSGTYPE_TEXTCHANGED) a11y::NotifyValueChange(msg.pSender);
 
+    if (type == L"dropdown") {
+        if (!menuOpen_ && !dialogOpen_) OpenDropDown(static_cast<CComboUI*>(msg.pSender));
+        return;
+    }
+    if (menuOpen_) {
+        if (type == DUI_MSGTYPE_CLICK && name.Left(10) == L"menu_item_")
+            menuResult_ = static_cast<int>(msg.pSender->GetTag());
+        return;
+    }
     if (type == DUI_MSGTYPE_CLICK) {
         if (name == L"btn_min") {
             ::ShowWindow(m_hWnd, SW_MINIMIZE);
@@ -237,6 +251,34 @@ void InstallerWindow::CycleDialogFocus(bool backwards) {
 }
 
 LRESULT InstallerWindow::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& bHandled) {
+    if (menuOpen_) {
+        switch (uMsg) {
+        case WM_LBUTTONDOWN:
+        case WM_RBUTTONDOWN: {
+            const POINT pt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+            CControlUI* hit = m_pm.FindControl(pt);
+            if (!hit || hit->GetName().Left(10) != L"menu_item_") {  // click outside the list: close it
+                menuResult_ = -1;
+                bHandled = true;
+                return 0;
+            }
+            break;
+        }
+        case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE) menuResult_ = -1;
+            else if (wParam == VK_UP) MoveMenuActive(-1);
+            else if (wParam == VK_DOWN) MoveMenuActive(+1);
+            else if (wParam == VK_RETURN || wParam == VK_SPACE) menuResult_ = menuActive_;
+            bHandled = true;
+            return 0;
+        case WM_CHAR:
+        case WM_SYSCHAR:
+            bHandled = true;
+            return 0;
+        default:
+            break;
+        }
+    }
     switch (uMsg) {
     case WM_LBUTTONDOWN:
     case WM_RBUTTONDOWN:
@@ -358,10 +400,10 @@ bool InstallerWindow::IsDraggableAt(POINT pt) {
     if (!c) return true;
     if (auto* carousel = static_cast<CarouselUI*>(c->GetInterface(L"Carousel"))) return !carousel->IsInteractiveAt(pt);
     if (c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(DUI_CTR_EDIT) || c->GetInterface(L"LinkText") ||
-        c->GetInterface(DUI_CTR_SCROLLBAR))
+        c->GetInterface(DUI_CTR_SCROLLBAR) || c->GetInterface(L"DropDown"))
         return false;
     for (CControlUI* p = c; p; p = p->GetParent()) {
-        if (p->GetName() == L"overlay") return false;  // dialogs are modal: no dragging through them
+        if (p->GetName() == L"overlay" || p->GetName() == L"menu_layer") return false;  // modal layers: no dragging
         if (p->GetInterface(L"RoundBox")) return false;     // the path box (edit + browse)
     }
     return true;
@@ -433,6 +475,67 @@ int InstallerWindow::ShowDialog(const DialogSpec& spec) {
     m_pm.NeedUpdate();
     if (previousFocus && previousFocus->IsVisible()) previousFocus->SetFocus();
     Log(L"dialog result: %d", result);
+    return result;
+}
+
+// ---- in-window drop-down list --------------------------------------------------------------------------------
+
+void InstallerWindow::MoveMenuActive(int delta) {
+    if (menuCount_ <= 0) return;
+    menuActive_ = (menuActive_ + delta + menuCount_) % menuCount_;
+    for (int i = 0; i < menuCount_; ++i)
+        if (auto* item = Find<MenuItemUI>((L"menu_item_" + std::to_wstring(i)).c_str())) item->SetActive(i == menuActive_);
+}
+
+void InstallerWindow::OpenDropDown(CComboUI* combo) {
+    if (!combo) return;
+    std::vector<std::wstring> items;
+    for (int i = 0; i < combo->GetCount(); ++i) items.push_back(combo->GetItemAt(i)->GetText().GetData());
+    const int chosen = ShowMenu(combo, items, combo->GetCurSel());
+    if (chosen >= 0) combo->SelectItem(chosen, true);
+    combo->SetFocus();
+}
+
+int InstallerWindow::ShowMenu(CControlUI* anchor, const std::vector<std::wstring>& items, int selected) {
+    auto* layer = Find<CControlUI>(L"menu_layer");
+    auto* card = Find<CControlUI>(L"menu_card");
+    constexpr int kMaxItems = 6;
+    constexpr int kItemHeight = 26;  // 96-DPI px
+    if (!layer || !card || !anchor || items.empty() || static_cast<int>(items.size()) > kMaxItems) return -1;
+    if (menuOpen_ || dialogOpen_) return -1;
+
+    // Window pixels -> 96-DPI units (DuiLib scales fixed sizes / positions back when laying out).
+    const int scale = (std::max)(1, static_cast<int>(m_pm.GetDPIObj()->GetScale()));
+    auto unscale = [&](int px) { return (px * 100 + scale / 2) / scale; };
+    const RECT rc = anchor->GetPos();
+    card->SetFixedXY(CDuiSize(unscale(rc.left), unscale(rc.bottom)));
+    card->SetFixedWidth(unscale(rc.right - rc.left));
+    card->SetFixedHeight(static_cast<int>(items.size()) * kItemHeight + 2);
+
+    menuCount_ = static_cast<int>(items.size());
+    menuActive_ = (selected >= 0 && selected < menuCount_) ? selected : 0;
+    for (int i = 0; i < kMaxItems; ++i) {
+        auto* item = Find<MenuItemUI>((L"menu_item_" + std::to_wstring(i)).c_str());
+        if (!item) continue;
+        item->SetVisible(i < menuCount_);
+        if (i < menuCount_) {
+            item->SetText(items[static_cast<size_t>(i)].c_str());
+            item->SetTag(static_cast<UINT_PTR>(i));
+            item->SetActive(i == menuActive_);
+        }
+    }
+    menuResult_ = -2;
+    menuOpen_ = true;
+    layer->SetVisible(true);
+    m_pm.NeedUpdate();
+    Log(L"menu open: %d items", menuCount_);
+
+    modal::Run([&] { return menuResult_ != -2 || !IsWindow(m_hWnd); });
+    const int result = menuResult_ == -2 ? -1 : menuResult_;
+    menuOpen_ = false;
+    layer->SetVisible(false);
+    m_pm.NeedUpdate();
+    Log(L"menu result: %d", result);
     return result;
 }
 

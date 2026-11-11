@@ -26,6 +26,9 @@ Target x86-unicode
 !ifndef OUTFILE
   !define OUTFILE "setup.exe"
 !endif
+!ifndef UNINSTALL_DONE_URL
+  !define UNINSTALL_DONE_URL "https://examples.com/"  ; opened after the uninstall finished (spec FR-041)
+!endif
 !define PRODUCT_PUBLISHER "ABCD Demo"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 
@@ -67,6 +70,7 @@ ManifestSupportedOS all
 !include WinMessages.nsh
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
+!include "include\DuiUninstaller.nsh"
 
 !ifdef PLUGIN_DIR
   !addplugindir /x86-unicode "${PLUGIN_DIR}"
@@ -90,12 +94,16 @@ ManifestSupportedOS all
   Page custom WelcomeCreate
   Page instfiles "" InstShow
   Page custom FinishCreate
-  UninstPage instfiles
+  ; Uninstaller (specs/002-modern-uninstaller-ui): confirm -> survey + progress -> done.
+  UninstPage custom un.ConfirmCreate
+  UninstPage instfiles "" un.InstShow
+  UninstPage custom un.DoneCreate
 !endif
 !include "lang\English.nsh"
 !include "lang\SimpChinese.nsh"
 
 Var CreatedInstDir
+Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
 
 ; --- Callbacks ---------------------------------------------------------------------------------------
 Function .onInit
@@ -223,8 +231,37 @@ Function ${UN}DuiRemoveLogged
   Push $2
   Push $3
   Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
   StrCpy $R0 0
+  StrCpy $R1 0 ; files handled so far (uninstaller progress)
+  StrCpy $R2 1 ; files in the log (uninstaller progress)
+  StrCpy $R3 -1 ; last percentage reported
   StrCpy $DuiRootLogged "0"
+  !if "${UN}" == "un."
+    ; Pass 1: count the file entries so the progress bar can advance proportionally.
+    StrCpy $R2 0
+    ClearErrors
+    FileOpen $0 "$INSTDIR\dui-install.log" r
+    ${IfNot} ${Errors}
+      ${Do}
+        ClearErrors
+        FileRead $0 $1
+        ${If} ${Errors}
+          ${Break}
+        ${EndIf}
+        StrCpy $2 $1 2
+        ${If} $2 == "F|"
+          IntOp $R2 $R2 + 1
+        ${EndIf}
+      ${Loop}
+      FileClose $0
+    ${EndIf}
+    ${If} $R2 < 1
+      StrCpy $R2 1
+    ${EndIf}
+  !endif
   ClearErrors
   FileOpen $0 "$INSTDIR\dui-install.log" r
   ${IfNot} ${Errors}
@@ -238,7 +275,21 @@ Function ${UN}DuiRemoveLogged
       StrCpy $2 $1 2
       StrCpy $3 $1 "" 2
       ${If} $2 == "F|"
-        Delete "$INSTDIR\$3"
+        !if "${UN}" == "un."
+          Delete /REBOOTOK "$INSTDIR\$3" ; a locked file is removed at the next reboot instead of stopping (FR-030)
+          !ifdef SLOW_PAYLOAD
+            Sleep 250 ; test builds: visible progress
+          !endif
+          IntOp $R1 $R1 + 1
+          IntOp $R4 $R1 * 80
+          IntOp $R4 $R4 / $R2
+          ${If} $R4 != $R3
+            StrCpy $R3 $R4
+            ${DuiUnProgress} $R4
+          ${EndIf}
+        !else
+          Delete "$INSTDIR\$3"
+        !endif
       ${ElseIf} $2 == "D|"
         ${If} $3 == "."
           StrCpy $DuiRootLogged "1"
@@ -255,6 +306,9 @@ Function ${UN}DuiRemoveLogged
     IntOp $R0 $R0 - 1
     RMDir "$INSTDIR\$3"
   ${Loop}
+  Pop $R3
+  Pop $R2
+  Pop $R1
   Pop $R0
   Pop $3
   Pop $2
@@ -319,17 +373,80 @@ Function un.onInit
     SetShellVarContext all
   !endif
   SetRegView 64
+  StrCpy $KeepConfig "1"
 FunctionEnd
 
+!ifndef BASELINE
+Function un.onGUIInit
+  DuiInstaller::InitUninstaller $LANGUAGE "${PRODUCT_NAME}" "${PRODUCT_DIR}"
+  Pop $0
+  ${If} $0 != "ok"
+    MessageBox MB_ICONSTOP "$(un.err.uifail) $0"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function un.ConfirmCreate
+  DuiInstaller::ShowUninstallConfirm
+  Pop $0            ; start | cancel
+  Pop $KeepConfig   ; 1 | 0
+  ${If} $0 != "start"
+    ; "Not now": leave at once, nothing is touched and no URL is opened (FR-014, FR-042).
+    DuiInstaller::Close
+    Quit
+  ${EndIf}
+FunctionEnd
+
+Function un.InstShow
+  DuiInstaller::AttachUninstallProgress
+FunctionEnd
+
+Function un.DoneCreate
+  ; Blocks: unlocks "Next", posts the survey, shows the done page until it is closed.
+  DuiInstaller::ShowUninstallDone
+  DuiInstaller::Close
+  !ifdef TEST_HOOKS
+    ; Test builds record the URL instead of launching a browser (tests/smoke/Uninstall.Tests.ps1).
+    FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
+    FileWrite $9 "${UNINSTALL_DONE_URL}"
+    FileClose $9
+  !else
+    ; Through Explorer: the browser runs with the user's normal (non-elevated) token (research R8).
+    Exec '"$WINDIR\explorer.exe" "${UNINSTALL_DONE_URL}"'
+  !endif
+FunctionEnd
+
+Function un.onUninstFailed
+  ${IfNot} ${Silent}
+    DuiInstaller::Close
+  ${EndIf}
+FunctionEnd
+!endif
+
 Section "Uninstall"
-  Call un.DuiRemoveLogged  ; payload files, then the folders the installer created (deepest-first)
+  ${DuiUnStage} un.stage.delete
+  ${DuiUnProgress} 0
+  Call un.DuiRemoveLogged  ; payload files (progress 0-80), then the folders the installer created (deepest-first)
+
+  ${DuiUnStage} un.stage.shortcut
+  ${DuiUnProgress} 85
   Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
+
+  ${DuiUnStage} un.stage.registry
+  ${DuiUnProgress} 90
   SetRegView 64
   DeleteRegKey ${UNINST_ROOT} "${UNINST_KEY}"
+
+  ${DuiUnStage} un.stage.config
+  ${DuiUnProgress} 95
+  ${If} $KeepConfig == "0"
+    RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}" ; user configuration (research R10)
+  ${EndIf}
   Delete "$INSTDIR\dui-install.log"
   Delete "$INSTDIR\uninstall.exe" ; the uninstaller normally runs from a %TEMP% copy, so this succeeds
   ${If} $DuiRootLogged == "1"
     RMDir "$INSTDIR" ; non-recursive: a folder that still holds user files is kept
   ${EndIf}
+  ${DuiUnProgress} 100
 SectionEnd

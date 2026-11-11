@@ -7,6 +7,7 @@
 #include "app/ModalLoop.h"
 #include "app/NativeErrorBox.h"
 #include "app/Pages.h"
+#include "app/SurveyClient.h"
 #include "app/SkinResources.h"
 #include "controls/ImageCache.h"
 #include "plugin/NsisBridge.h"
@@ -17,6 +18,7 @@ void Defer(std::function<void()> fn) { App::Get().Dispatcher().Defer(std::move(f
 
 namespace {
 constexpr UINT_PTR kFailureCloseTimer = 0xD0F;
+constexpr UINT_PTR kAdvanceTimer = 0xD10;
 
 void CALLBACK FailureCloseTimer(HWND hwnd, UINT, UINT_PTR id, DWORD) {
     HWND parent = nsis::Parent();
@@ -27,6 +29,17 @@ void CALLBACK FailureCloseTimer(HWND hwnd, UINT, UINT_PTR id, DWORD) {
     PostMessageW(parent, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), reinterpret_cast<LPARAM>(cancel));
 }
 }  // namespace
+
+// AutoCloseWindow does not advance the uninstaller: its (hidden) NSIS page waits for its own Next button once the
+// section finished. Press it as soon as NSIS enables it so un.DoneCreate runs.
+static void CALLBACK AdvanceTimer(HWND hwnd, UINT, UINT_PTR id, DWORD) {
+    HWND parent = nsis::Parent();
+    HWND next = parent ? GetDlgItem(parent, IDOK) : nullptr;
+    if (!next || !IsWindowEnabled(next)) return;  // uninstall section still running
+    KillTimer(hwnd, id);
+    Log(L"uninstall finished: pressing NSIS Next");
+    PostMessageW(parent, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(next));
+}
 
 void App::ScheduleFailureClose() {
     dispatcher_.Post([this] { SetTimer(dispatcher_.Hwnd(), kFailureCloseTimer, 100, FailureCloseTimer); });
@@ -41,7 +54,16 @@ App::App() = default;
 App::~App() = default;
 
 std::wstring App::Init(int langId, const std::wstring& productName, const std::wstring& productDir) {
+    return InitImpl(langId, productName, productDir, false);
+}
+
+std::wstring App::InitUninstaller(int langId, const std::wstring& productName, const std::wstring& productDir) {
+    return InitImpl(langId, productName, productDir, true);
+}
+
+std::wstring App::InitImpl(int langId, const std::wstring& productName, const std::wstring& productDir, bool uninstall) {
     if (initialized_) return L"ok";
+    uninstall_ = uninstall;
     LogInit();
     Log(L"Init lang=%d product=%s dir=%s", langId, productName.c_str(), productDir.c_str());
     if (!productName.empty()) productName_ = productName;
@@ -71,9 +93,16 @@ std::wstring App::Init(int langId, const std::wstring& productName, const std::w
 bool App::EnsureWindow() {
     if (window_) return true;
     window_ = std::make_unique<InstallerWindow>();
+    window_->SetMode(uninstall_ ? InstallerWindow::Mode::Uninstall : InstallerWindow::Mode::Install);
     if (!window_->CreateHidden()) {
         window_.reset();
         return false;
+    }
+    if (uninstall_) {
+        confirm_ = std::make_unique<ConfirmPage>(*window_);
+        uprogress_ = std::make_unique<UninstallProgressPage>(*window_);
+        done_ = std::make_unique<DonePage>(*window_);
+        return true;
     }
     welcome_ = std::make_unique<WelcomePage>(*window_);
     progress_ = std::make_unique<ProgressPage>(*window_);
@@ -116,7 +145,7 @@ void App::AttachProgress() {
 
 void App::SetStage(const std::wstring& text) {
     if (!initialized_) return;
-    if (!dispatcher_.IsUiThread()) {
+    if (!uninstall_ && !dispatcher_.IsUiThread()) {
         // First call from the NSIS install thread: catch native write-error boxes there (R8).
         native_error::InstallForCurrentThread([this](const std::wstring& msg) {
             ShowError(msg);          // NSIS aborts the install after its (now hidden) error box
@@ -124,7 +153,8 @@ void App::SetStage(const std::wstring& text) {
         });
     }
     dispatcher_.Post([this, text] {
-        if (progress_) progress_->SetStage(text);
+        if (uprogress_) uprogress_->SetStage(text);
+        else if (progress_) progress_->SetStage(text);
     });
 }
 
@@ -176,14 +206,62 @@ void App::ShowFinish(std::wstring& action, bool& shortcut) {
     shortcut = finish_->CreateShortcut();
 }
 
+void App::ShowUninstallConfirm(bool& start, bool& keepConfig) {
+    start = false;
+    keepConfig = true;
+    if (!initialized_ || !window_ || !confirm_) return;
+    window_->Reveal();
+    confirm_->Enter();
+    window_->BringToFront();
+    start = confirm_->Run() == ConfirmPage::Result::Start;
+    keepConfig = confirm_->KeepConfig();
+}
+
+void App::AttachUninstallProgress() {
+    if (!initialized_ || !window_ || !uprogress_) return;
+    window_->Reveal();
+    uprogress_->Attach();
+    window_->BringToFront();
+    SetTimer(dispatcher_.Hwnd(), kAdvanceTimer, 100, AdvanceTimer);
+}
+
+void App::SetProgress(int percent) {
+    if (!initialized_) return;
+    dispatcher_.Post([this, percent] {
+        if (uprogress_) uprogress_->SetProgress(percent);
+    });
+}
+
+void App::ShowUninstallDone() {
+    if (!initialized_ || !window_ || !uprogress_ || !done_) return;
+    window_->Reveal();
+    uprogress_->Complete();  // FR-025: only now can Next be pressed
+    if (uprogress_->WaitForNext()) {
+        // FR-026: fire and forget; Close() gives the request a moment to leave before the process exits.
+        core::SurveyForm form = uprogress_->CollectSurvey();
+        form.product = productName_;
+        form.lang = skin::CurrentLanguage();
+        survey::Post(core::EncodeSurveyForm(form));
+    }
+    uprogress_->Detach();
+    done_->Enter();
+    window_->BringToFront();
+    done_->Run();
+}
+
 void App::Close() {
     if (progress_) progress_->Detach();
+    if (uprogress_) uprogress_->Detach();
     if (window_ && window_->GetHWND()) window_->FadeOutAndDestroy();
     welcome_.reset();
     progress_.reset();
     finish_.reset();
+    confirm_.reset();
+    uprogress_.reset();
+    done_.reset();
     window_.reset();
     modal::RemoveGetMessageHook();
+    survey::WaitForPending(1500);
 }
 
 void App::Unload() {

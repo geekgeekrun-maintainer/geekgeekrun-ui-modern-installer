@@ -10,3 +10,8 @@ EXPORTS
     ShowError
     Close
     GetVersion=DuiGetVersion
+    InitUninstaller
+    ShowUninstallConfirm
+    AttachUninstallProgress
+    SetProgress
+    ShowUninstallDone
