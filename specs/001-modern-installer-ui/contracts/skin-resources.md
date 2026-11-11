@@ -1,5 +1,8 @@
 # Contract: 皮肤资源（skin.zip）
 
+> **Updated by [004-agreement-dialog](../../004-agreement-dialog/contracts/skin-resources-delta.md)**: `license/*.txt`、`chk_agree`、`link_license`
+> 与相关文案已删除，协议改为 `agreement.xml` 窗口 + `agreement/*.html` 网页。
+
 **Scope**: `ui/skin/` 目录结构、命名规则、语言包键、位图倍率规则。构建时打包为 `skin.zip`，
 以 `RCDATA` 资源嵌入 `DuiInstaller.dll`，运行时用 `CPaintManagerUI::SetResourceZip` 从内存加载。
 

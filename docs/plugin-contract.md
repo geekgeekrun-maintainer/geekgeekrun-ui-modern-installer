@@ -38,7 +38,9 @@
 ### `ShowWelcome` — UI 线程，`Page custom` 的 create 函数
 
 - 显示窗口（首次显示时居中淡入），切换到首页，**运行模态消息循环**直至：
-  - 用户点击“开始安装”且校验通过（含 `nonempty` 覆盖确认）→ 写 `$INSTDIR`，返回 `next`；
+  - 用户点击“开始安装”且校验通过（含 `nonempty` 覆盖确认），并在随后弹出的用户协议窗口中勾选全部条款并同意
+    （specs/004-agreement-dialog；同一次运行只问一次）→ 写 `$INSTDIR`，返回 `next`。`next` 即表示已同意协议；
+    拒绝协议 / 关闭协议窗口时停留在首页，不返回；
   - 用户点击关闭 / Esc 并在确认框选择“是” → 返回 `cancel`。
 - 返回（两次压栈，先 `Pop` 得到结果，2.0.0 起）：
   1. `next` | `cancel`
@@ -218,3 +220,9 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
   （经 Explorer，以用户的普通权限打开；测试构建只记录到 `%TEMP%\abcd-finish-open.txt`）。
 - 卸载完成页按钮的快捷键从 L 改为 C（“关闭(C)”）。
 - 其它函数的语义不变。
+
+## 2.0.0 之后：用户协议窗口（specs/004-agreement-dialog，契约版本不变）
+
+导出函数与返回值不变。`ShowWelcome` 返回 `next` 之前多了一步用户协议窗口（见上文）；首页不再有 `chk_agree` / `link_license`。
+皮肤资源的删改见 specs/004-agreement-dialog/contracts/skin-resources-delta.md，网页与原生窗口的接口见
+specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGREEMENT_ENGINE=ie` 强制使用 IE 控件显示协议。
