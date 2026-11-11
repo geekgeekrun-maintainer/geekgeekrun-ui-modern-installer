@@ -17,6 +17,7 @@ add_compile_definitions(UNICODE _UNICODE _WIN32_WINNT=0x0A00 WINVER=0x0A00)
 option(BUILD_TESTING "Build unit tests" ON)
 
 include(cmake/duilib.cmake)
+include(cmake/webview2.cmake)
 
 add_subdirectory(ui/src/core)
 add_subdirectory(ui)

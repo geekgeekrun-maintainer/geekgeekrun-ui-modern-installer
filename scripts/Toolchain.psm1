@@ -9,6 +9,7 @@ $script:Pinned = @{
     MsvcPrefix  = '14.44.'
     Sdk         = '10.0.22621.0'
     CMakeMajorMinor = '3.31'
+    WebView2Sdk = '1.0.2903.40'   # cmake/webview2.cmake (NuGet cache or nuget.org, SHA-512 checked)
 }
 
 function Get-PinnedVersions { $script:Pinned.Clone() }
