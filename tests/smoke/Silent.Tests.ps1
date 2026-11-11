@@ -40,6 +40,11 @@ Describe 'Silent install' {
         $script:listing | Should -Exist
         (Get-Content $script:listing) -join ',' | Should -Not -Match 'DuiInstaller'
     }
+
+    It 'contains no lifecycle hook runner when no hook is configured (specs/003 FR-025)' {
+        (Get-Content $script:listing) -join ',' | Should -Not -Match 'HookRunner'
+        (Get-Content $script:listing) -join ',' | Should -Not -Match '^hooks$|,hooks,|,hooks$|^hooks,'
+    }
 }
 
 Describe 'Silent uninstall' {

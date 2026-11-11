@@ -94,6 +94,12 @@ BeforeAll {
         }
         [pscustomobject]@{ Samples = $n; Slow = $slow }
     }
+    # A failed test must not leave its installer / uninstaller window running into the next test.
+    function script:Stop-TestProcesses {
+        Get-Process 'setup-user-hooks-withhooks', 'Un' -ErrorAction SilentlyContinue |
+            Where-Object { $_.StartTime -ge $script:testStart } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 300
+    }
     function script:Get-HookPowerShell {
         @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*record-hook.ps1*' })
     }
@@ -102,8 +108,8 @@ BeforeAll {
 AfterAll { Clear-HookEnv }
 
 Describe 'Install section hooks (US1)' {
-    BeforeEach { Clear-HookEnv; Clear-HookRecord; $script:target = New-TestTarget 'hk1' }
-    AfterEach { Clear-HookEnv; Remove-TestInstall $script:target }
+    BeforeEach { $script:testStart = Get-Date; Clear-HookEnv; Clear-HookRecord; $script:target = New-TestTarget 'hk1' }
+    AfterEach { Stop-TestProcesses; Clear-HookEnv; Remove-TestInstall $script:target }
 
     It 'runs hook points 2-4 in the progress page, with files / registry in the expected state' {
         $s = Start-UiInstall $script:target
@@ -158,12 +164,13 @@ Describe 'Install section hooks (US1)' {
 
 Describe 'Uninstall section hooks (US2)' {
     BeforeEach {
+        $script:testStart = Get-Date
         Clear-HookEnv; Clear-HookRecord
         $script:target = New-TestTarget 'hk2'
         Install-Silent $script:target | Should -Be 0
         Clear-HookRecord
     }
-    AfterEach { Clear-HookEnv; Remove-TestInstall $script:target }
+    AfterEach { Stop-TestProcesses; Clear-HookEnv; Remove-TestInstall $script:target }
 
     It 'runs hook points 8-10 with the install record in the context' {
         Uninstall-Ui $script:target | Should -Be 0
@@ -205,8 +212,8 @@ Describe 'Uninstall section hooks (US2)' {
 }
 
 Describe 'Page hooks (US3)' {
-    BeforeEach { Clear-HookEnv; Clear-HookRecord; $script:target = New-TestTarget 'hk3' }
-    AfterEach { Clear-HookEnv; Remove-TestInstall $script:target }
+    BeforeEach { $script:testStart = Get-Date; Clear-HookEnv; Clear-HookRecord; $script:target = New-TestTarget 'hk3' }
+    AfterEach { Stop-TestProcesses; Clear-HookEnv; Remove-TestInstall $script:target }
 
     It 'runs all 12 hook points once, in order, through the UI' {
         $s = Start-UiInstall $script:target
@@ -262,7 +269,9 @@ Describe 'Page hooks (US3)' {
     It 'shows the message and exits with 3 when hook point 6 aborts after a successful install' {
         Set-HookEnv @{ ABCD_HOOK_ABORT = 'finish_closed:收尾失败' }
         $s = Start-UiInstall $script:target
-        Invoke-UiaElement (Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 90)
+        $finish = Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 90
+        Wait-Until { Test-UiaEnabled (Find-UiaElement $s.W '完成安装(F)') } -TimeoutSec 30 -Message 'finish page usable'
+        Invoke-UiaElement $finish
         Find-UiaElement $s.W '收尾失败' -TimeoutSec 20 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement (Find-UiaElement $s.W '确定(O)')
         $s.P.WaitForExit(30000) | Should -BeTrue
@@ -288,6 +297,9 @@ Describe 'Page hooks (US3)' {
         try { Invoke-UiaElement (Find-UiaElement $w '关闭(L)') } catch { }   # busy: no effect yet
         Start-Sleep -Seconds 1
         $un.HasExited | Should -BeFalse
+        # A click on the disabled button is simply ignored; once hook point 11 is done the user clicks again.
+        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '关闭(L)') } -TimeoutSec 30 -Message 'done page usable'
+        if (-not (Find-UiaElement $w '清理未完成' -TimeoutSec 1 -Optional)) { Invoke-UiaElement (Find-UiaElement $w '关闭(L)') }
         Find-UiaElement $w '清理未完成' -TimeoutSec 30 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement (Find-UiaElement $w '确定(O)')
         $un.WaitForExit(30000) | Should -BeTrue
@@ -299,8 +311,8 @@ Describe 'Page hooks (US3)' {
 }
 
 Describe 'Silent hooks (US3, FR-023)' {
-    BeforeEach { Clear-HookEnv; Clear-HookRecord; $script:target = New-TestTarget 'hk4' }
-    AfterEach { Clear-HookEnv; Remove-TestInstall $script:target }
+    BeforeEach { $script:testStart = Get-Date; Clear-HookEnv; Clear-HookRecord; $script:target = New-TestTarget 'hk4' }
+    AfterEach { Stop-TestProcesses; Clear-HookEnv; Remove-TestInstall $script:target }
 
     It 'runs all 12 hook points in order with the silent defaults, and leaves nothing behind' {
         $since = Get-Date
@@ -348,11 +360,12 @@ Describe 'Silent hooks (US3, FR-023)' {
 
 Describe 'Context and results (US4)' {
     BeforeEach {
+        $script:testStart = Get-Date
         Clear-HookEnv; Clear-HookRecord
         $base = Join-Path ([IO.Path]::GetTempPath()) ("abcd-hk5-" + [guid]::NewGuid().ToString('N').Substring(0, 6))
         $script:target = Join-Path $base '测试 目录\A&B %PATH%^x\abcd'
     }
-    AfterEach { Clear-HookEnv; Remove-TestInstall $script:target; $b = $script:target -replace '\\测试 目录.*$', ''; if ([IO.Directory]::Exists($b)) { [IO.Directory]::Delete($b, $true) } }
+    AfterEach { Stop-TestProcesses; Clear-HookEnv; Remove-TestInstall $script:target; $b = $script:target -replace '\\测试 目录.*$', ''; if ([IO.Directory]::Exists($b)) { [IO.Directory]::Delete($b, $true) } }
 
     It 'passes the install path verbatim and carries results / kept values to later hooks and the uninstaller' {
         Set-HookEnv @{ ABCD_HOOK_RESULT = "after_extract:keep.license_id=XYZ;note=$([char]0x4E2D)$([char]0x6587);token=t1" }

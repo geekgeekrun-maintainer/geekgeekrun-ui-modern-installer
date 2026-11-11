@@ -315,6 +315,9 @@ Function ${UN}DuiHookInit
     SetOutPath "$PLUGINSDIR\hooks\bin"
     File /r "${HOOK_FILES_DIR}\*.*"
     StrCpy $DuiHookDir "$PLUGINSDIR\hooks\bin"
+    ; SetOutPath also changes the process's current directory. Park it in $TEMP: inside $PLUGINSDIR NSIS cannot
+    ; remove that folder at exit, and the uninstaller's initial directory is $INSTDIR, which it must delete.
+    SetOutPath $TEMP
   !endif
   StrCpy $DuiHookAgreed "unknown"
   StrCpy $DuiHookShortcut "unknown"
