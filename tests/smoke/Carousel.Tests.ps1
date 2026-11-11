@@ -10,8 +10,8 @@ BeforeAll {
     $script:p = Start-Installer (Get-TestInstaller -Slow)
     $script:w = Get-InstallerWindowElement -Process $script:p
     Set-UiaValue (Find-UiaElement $script:w '安装路径') $script:target
-    Set-UiaToggle (Find-UiaElement $script:w '我已阅读并接受用户协议') $true
     Invoke-UiaElement (Find-UiaElement $script:w '开始安装(I)')
+    Complete-Agreement $script:w
     $script:slide = Find-UiaElement $script:w '产品介绍' -TimeoutSec 10
     $script:firstValue = Get-UiaValue $script:slide
 

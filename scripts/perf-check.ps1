@@ -16,8 +16,8 @@ $p = Start-Installer (Get-TestInstaller -Slow) -Environment @{ DUI_AUTOMATION = 
 try {
     $w = Get-InstallerWindowElement -Process $p
     Set-UiaValue (Find-UiaElement $w '安装路径') $target
-    Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
     Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+    Complete-Agreement $w
     Find-UiaElement $w '产品介绍' -TimeoutSec 10 | Out-Null
     Start-Sleep -Seconds 1
     $p.Refresh(); $cpu0 = $p.TotalProcessorTime; $t0 = Get-Date

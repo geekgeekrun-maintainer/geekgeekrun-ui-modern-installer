@@ -80,8 +80,8 @@ Describe 'validate callback' {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Set-UiaValue (Find-UiaElement $w '安装路径') $target
-            Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            Complete-Agreement $w
         }
         $r.welcome | Should -Be 'next'
         $r.instdir | Should -Be $target.TrimEnd('\')
@@ -93,7 +93,6 @@ Describe 'validate callback' {
         $r = Invoke-ContractNsi (Build-ContractNsi validate -Defines '/DCODE=space', '/DDATA=1048576:10240' -Tag space) -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
-            Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             $script:errorText = (Find-UiaElement $w '磁盘空间不足*' -Like).Current.Name
             Invoke-UiaElement (Find-UiaElement $w '关闭')
@@ -107,10 +106,10 @@ Describe 'validate callback' {
         $r = Invoke-ContractNsi (Build-ContractNsi validate -Defines '/DCODE=nonempty' -Tag nonempty) -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
-            Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Find-UiaElement $w '目录不为空' | Out-Null
             Invoke-UiaElement (Find-UiaElement $w '是(Y)')
+            Complete-Agreement $w   # the agreement comes after the path checks (004 FR-002)
         }
         $r.welcome | Should -Be 'next'
     }
@@ -120,7 +119,6 @@ Describe 'validate callback' {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Set-UiaValue (Find-UiaElement $w '安装路径') 'relative\path'
-            Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Find-UiaElement $w '请输入完整路径*' -Like | Out-Null
             Invoke-UiaElement (Find-UiaElement $w '关闭')

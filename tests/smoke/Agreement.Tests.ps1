@@ -1,0 +1,151 @@
+# specs/004-agreement-dialog: the license agreement window after "开始安装" — WebView2 page and the IE fallback
+# (DUI_AGREEMENT_ENGINE=ie, FR-019): all clauses must be checked, the toast counts the unchecked ones,
+# "I do not agree" / close / Esc keep the welcome page, the state is reset on the next opening.
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot 'helpers\Smoke.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot 'helpers\Uia.psm1') -Force
+    $script:installer = Get-TestInstaller
+    $script:agreeName = '我已经阅读，并同意上方协议全部内容'
+
+    # Starts the installer, enters the path, clicks "开始安装" and returns the agreement window.
+    function script:Open-Agreement([string] $Target, [hashtable] $Environment = @{}) {
+        $p = Start-Installer $script:installer -Environment $Environment
+        $w = Get-InstallerWindowElement -Process $p
+        $edit = Find-UiaElement $w '安装路径'
+        Wait-Until { Set-UiaValue $edit $Target; (Get-UiaValue $edit) -eq $Target } -TimeoutSec 10 -Message 'path set'
+        Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+        [pscustomobject]@{ P = $p; W = $w; A = (Get-AgreementWindow $w) }
+    }
+    function script:Reopen($s) {
+        Invoke-UiaElement (Find-UiaElement $s.W '开始安装(I)')
+        $s.A = Get-AgreementWindow $s.W
+    }
+    function script:Wait-Closed($s) {
+        Wait-Until { -not (Get-AgreementWindow $s.W -TimeoutSec 0 -Optional) } -TimeoutSec 10 -Message 'agreement closed'
+    }
+    function script:Toast($s) { (Find-UiaElement $s.A '您还有*' -Like -TimeoutSec 5).Current.Name }
+}
+
+Describe 'Agreement window (WebView2)' {
+    BeforeAll { $script:target = New-TestTarget 'agree-wv2' }
+    AfterAll { Remove-TestInstall $script:target }
+
+    It 'opens after "开始安装" with the agreement page, its 7 clauses and the two buttons' {
+        $s = Open-Agreement $script:target
+        try {
+            Wait-Until { Get-AgreementEngine $s.A } -TimeoutSec 20 -Message 'page window'
+            Get-AgreementEngine $s.A | Should -Be 'webview2'
+            $boxes = Get-AgreementCheckBoxes $s.A
+            ($boxes | ForEach-Object { $_.Current.Name }) -join ',' | Should -Be '条款 1,条款 2,条款 3,条款 4,条款 5,条款 6,条款 7'
+            Find-UiaElement $s.A '用户协议' | Should -Not -BeNullOrEmpty
+            Find-UiaElement $s.A '我不同意上方协议' | Should -Not -BeNullOrEmpty
+            Find-UiaElement $s.A $script:agreeName | Should -Not -BeNullOrEmpty
+            Find-UiaElement $s.A '欢迎使用 ABCD' | Should -Not -BeNullOrEmpty   # product name in the page
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+
+    It 'does not continue while clauses are unchecked; the toast counts them; all checked -> installs' {
+        $s = Open-Agreement $script:target
+        try {
+            $boxes = Get-AgreementCheckBoxes $s.A
+            $agree = Find-UiaElement $s.A $script:agreeName
+            Invoke-UiaElement $agree
+            Toast $s | Should -Be '您还有7条没有读完，读完就打勾标记一下吧'
+            Get-AgreementWindow $s.W -TimeoutSec 0 -Optional | Should -Not -BeNullOrEmpty
+            foreach ($i in 0..2) { Set-UiaToggle $boxes[$i] $true }
+            Set-UiaToggle $boxes[2] $false                       # unchecked again: counted, not highlighted
+            Invoke-UiaElement $agree
+            Wait-Until { (Toast $s) -eq '您还有5条没有读完，读完就打勾标记一下吧' } -TimeoutSec 5 -Message 'toast 5'
+            Join-Path $script:target 'abcd.exe' | Should -Not -Exist
+            foreach ($b in $boxes) { Set-UiaToggle $b $true }
+            Invoke-UiaElement $agree
+            Wait-Closed $s
+            $finish = Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 60
+            Invoke-UiaElement $finish
+            $s.P.WaitForExit(15000) | Should -BeTrue
+            Join-Path $script:target 'abcd.exe' | Should -Exist
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+
+    It '"我不同意上方协议", the close button and Esc keep the welcome page; reopening starts unchecked' {
+        Remove-TestInstall $script:target
+        $s = Open-Agreement $script:target
+        try {
+            $boxes = Get-AgreementCheckBoxes $s.A
+            Set-UiaToggle $boxes[0] $true
+            Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议')
+            Wait-Closed $s
+            Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
+            Test-Path $script:target | Should -BeFalse
+
+            Reopen $s
+            Get-UiaToggle (Get-AgreementCheckBoxes $s.A)[0] | Should -BeFalse   # FR-011: reset
+            Invoke-UiaElement (Find-UiaElement $s.A '关闭对话框')
+            Wait-Closed $s
+
+            Reopen $s
+            $h = [IntPtr]$s.A.Current.NativeWindowHandle
+            Import-Module (Join-Path $PSScriptRoot 'helpers\Win32.psm1') -Force
+            [void][DuiTest.Win32]::PostMessage($h, 0x0100, [IntPtr]0x1B, [IntPtr]1)
+            [void][DuiTest.Win32]::PostMessage($h, 0x0101, [IntPtr]0x1B, [IntPtr]0xC0000001)
+            Wait-Closed $s
+            $s.P.HasExited | Should -BeFalse
+            Test-Path $script:target | Should -BeFalse
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+}
+
+Describe 'Agreement window (IE fallback)' {
+    BeforeAll {
+        $script:target = New-TestTarget 'agree-ie'
+        $script:ieEnv = @{ DUI_AGREEMENT_ENGINE = 'ie' }
+    }
+    AfterAll { Remove-TestInstall $script:target }
+
+    It 'shows the page in the IE control; only "agree" highlights; installs once all clauses are checked' {
+        $s = Open-Agreement $script:target $script:ieEnv
+        try {
+            Wait-Until { Get-AgreementEngine $s.A } -TimeoutSec 20 -Message 'page window'
+            Get-AgreementEngine $s.A | Should -Be 'ie'
+            $inputs = Get-AgreementIeInputs $s.A
+            $inputs.Count | Should -Be 7
+            $hl = { @($inputs | Where-Object { $_.parentElement.className -match 'highlight' }).Count }
+            $inputs[0].click(); $inputs[0].click()                     # check + uncheck before "agree": no highlight
+            & $hl | Should -Be 0
+            $agree = Find-UiaElement $s.A $script:agreeName
+            Invoke-UiaElement $agree
+            Wait-Until { (& $hl) -eq 7 } -TimeoutSec 5 -Message '7 highlighted'
+            Get-AgreementWindow $s.W -TimeoutSec 0 -Optional | Should -Not -BeNullOrEmpty
+            $inputs[0].click()                                            # checked -> highlight cleared
+            $inputs[0].parentElement.className | Should -Not -Match 'highlight'
+            $inputs[0].click()                                            # unchecked again -> stays clear (FR-010)
+            $inputs[0].parentElement.className | Should -Not -Match 'highlight'
+            & $hl | Should -Be 6
+            Set-AgreementClauses $s.A -Count 6
+            Invoke-UiaElement $agree
+            Start-Sleep -Milliseconds 800
+            Get-AgreementWindow $s.W -TimeoutSec 0 -Optional | Should -Not -BeNullOrEmpty   # one left
+            $inputs[6].parentElement.className | Should -Match 'highlight'
+            Set-AgreementClauses $s.A
+            Invoke-UiaElement $agree
+            Wait-Closed $s
+            Invoke-UiaElement (Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 60)
+            $s.P.WaitForExit(15000) | Should -BeTrue
+            Join-Path $script:target 'abcd.exe' | Should -Exist
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+
+    It '"我不同意上方协议" closes the IE agreement and keeps the welcome page' {
+        Remove-TestInstall $script:target
+        $s = Open-Agreement $script:target $script:ieEnv
+        try {
+            Wait-Until { (Get-AgreementEngine $s.A) -eq 'ie' } -TimeoutSec 20 -Message 'IE page'
+            Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议')
+            Wait-Closed $s
+            Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
+            Test-Path $script:target | Should -BeFalse
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+}

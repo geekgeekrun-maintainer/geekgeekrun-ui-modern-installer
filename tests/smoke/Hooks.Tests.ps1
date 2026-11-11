@@ -58,9 +58,9 @@ BeforeAll {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $Target
-        Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
         if ($NoShortcut) { Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false }
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+        Complete-Agreement $w
         [pscustomobject]@{ P = $p; W = $w }
     }
     function script:Finish-UiInstall($s, [switch] $NoOpen) {
@@ -241,8 +241,8 @@ Describe 'Page hooks (US3)' {
         $start = Find-UiaElement $s.W '开始安装(I)' -TimeoutSec 10
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
         Wait-Until { Test-UiaEnabled (Find-UiaElement $s.W '开始安装(I)') } -TimeoutSec 10 -Message 'welcome usable'
-        Set-UiaToggle (Find-UiaElement $s.W '我已阅读并接受用户协议') $true
         Invoke-UiaElement $start
+        Get-AgreementWindow $s.W -TimeoutSec 2 -Optional | Should -BeNullOrEmpty   # accepted once per run (004 FR-003)
         Finish-UiInstall $s
         $s.P.ExitCode | Should -Be 0
         @(Hooks | Where-Object { $_ -eq 'before_progress' }).Count | Should -Be 2

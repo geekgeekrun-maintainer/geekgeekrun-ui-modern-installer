@@ -47,25 +47,16 @@ AfterAll {
 }
 
 Describe 'Keyboard' {
-    It 'Tab walks path -> browse -> agreement -> licence link -> desktop shortcut -> install' {
-        $expected = @('安装路径', '浏览(B)', '我已阅读并接受用户协议', '用户协议', '创建桌面快捷方式(D)', '开始安装(I)')
-        $seen = @(foreach ($i in 1..6) { Post-Key 0x09; Get-FocusedName })
+    It 'Tab walks path -> browse -> desktop shortcut -> install' {
+        $expected = @('安装路径', '浏览(B)', '创建桌面快捷方式(D)', '开始安装(I)')
+        $seen = @(foreach ($i in 1..4) { Post-Key 0x09; Get-FocusedName })
         # The cycle may start anywhere: rotate it so it begins at the path box.
         $start = [array]::IndexOf($seen, '安装路径')
         $start | Should -BeGreaterOrEqual 0
-        $rotated = @($seen[$start..5]) + @(if ($start -gt 0) { $seen[0..($start - 1)] })
+        $rotated = @($seen[$start..3]) + @(if ($start -gt 0) { $seen[0..($start - 1)] })
         ($rotated -join '>') | Should -Be ($expected -join '>')
         Post-Key 0x09
         Get-FocusedName | Should -Be $seen[0]  # wraps around
-    }
-
-    It 'Alt+A toggles the agreement' {
-        $chk = Find-UiaElement $script:w '我已阅读并接受用户协议'
-        $before = Get-UiaToggle $chk
-        Post-Alt 'A'
-        Get-UiaToggle $chk | Should -Be (-not $before)
-        if (-not (Get-UiaToggle $chk)) { Post-Alt 'A' }
-        Get-UiaToggle $chk | Should -BeTrue
     }
 
     It 'Alt+D toggles the desktop shortcut (checked by default)' {
@@ -102,12 +93,17 @@ Describe 'Keyboard' {
         $script:p.HasExited | Should -BeFalse
     }
 
-    It 'Alt+C closes the licence dialog' {
-        Invoke-UiaElement (Find-UiaElement $script:w '用户协议' -TimeoutSec 5)
-        Find-UiaElement $script:w '关闭(C)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-        Post-Alt 'C'
-        Wait-Until { -not (Find-UiaElement $script:w '关闭(C)' -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'licence closed'
-        $script:p.HasExited | Should -BeFalse
+    It 'Enter opens the agreement window; Esc in it declines and keeps the welcome page' {
+        for ($i = 0; $i -lt 10 -and (Get-FocusedName) -ne '安装路径'; $i++) { Post-Key 0x09 }
+        Post-Key 0x0D
+        $a = Get-AgreementWindow $script:w
+        $ah = [IntPtr]$a.Current.NativeWindowHandle
+        Start-Sleep -Milliseconds 500
+        [void][DuiTest.Win32]::PostMessage($ah, 0x0100, [IntPtr]0x1B, [IntPtr]1)            # Esc to the agreement window
+        [void][DuiTest.Win32]::PostMessage($ah, 0x0101, [IntPtr]0x1B, [IntPtr]0xC0000001)
+        Wait-Until { -not (Get-AgreementWindow $script:w -TimeoutSec 0 -Optional) } -TimeoutSec 5 -Message 'agreement declined'
+        Find-UiaElement $script:w '开始安装(I)' | Should -Not -BeNullOrEmpty
+        Join-Path $script:target 'abcd.exe' | Should -Not -Exist
     }
 
     It 'Enter in the path box starts the install; Alt+F finishes' {
@@ -115,6 +111,7 @@ Describe 'Keyboard' {
         for ($i = 0; $i -lt 10 -and (Get-FocusedName) -ne '安装路径'; $i++) { Post-Key 0x09 }
         Get-FocusedName | Should -Be '安装路径'
         Post-Key 0x0D
+        Complete-Agreement $script:w
         Find-UiaElement $script:w '完成安装(F)' -TimeoutSec 60 | Should -Not -BeNullOrEmpty
         Post-Alt 'F'
         $script:p.WaitForExit(10000) | Should -BeTrue

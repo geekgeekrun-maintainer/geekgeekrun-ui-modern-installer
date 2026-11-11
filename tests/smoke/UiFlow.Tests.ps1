@@ -8,28 +8,14 @@ BeforeAll {
 }
 
 Describe 'Welcome page' {
-    It 'refuses to start without the agreement and shows the hint' {
+    It 'has no agreement check box or licence link any more (004 FR-001)' {
         $p = Start-Installer $script:installer
         try {
             $w = Get-InstallerWindowElement -Process $p
-            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-            Find-UiaElement $w '请先阅读并接受用户协议' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-            Find-UiaElement $w '产品介绍' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty  # still on the welcome page
-            Invoke-UiaElement (Find-UiaElement $w '关闭')
-            Invoke-UiaElement (Find-UiaElement $w '是(Y)')
-            $p.WaitForExit(10000) | Should -BeTrue
-        } finally { if (-not $p.HasExited) { $p.Kill() } }
-    }
-
-    It 'opens the licence in an in-window dialog and returns' {
-        $p = Start-Installer $script:installer
-        try {
-            $w = Get-InstallerWindowElement -Process $p
-            Invoke-UiaElement (Find-UiaElement $w '用户协议' -TimeoutSec 5)
-            Find-UiaElement $w 'ABCD 软件用户协议*' -Like -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-            Invoke-UiaElement (Find-UiaElement $w '关闭(C)')
-            Wait-Until { -not (Find-UiaElement $w 'ABCD 软件用户协议*' -Like -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'licence closed'
             Find-UiaElement $w '开始安装(I)' | Should -Not -BeNullOrEmpty
+            Find-UiaElement $w '我已阅读并接受用户协议' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+            Find-UiaElement $w '用户协议' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+            Get-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') | Should -BeTrue
         } finally { if (-not $p.HasExited) { $p.Kill() } }
     }
 }
@@ -44,9 +30,9 @@ Describe 'Install through the UI' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
-        Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
         Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+        Complete-Agreement $w
         $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
         Get-DesktopShortcut | Should -Not -Exist                   # decided on the welcome page
         Get-UiaToggle (Find-UiaElement $w '查看Readme (R)') | Should -BeTrue
@@ -66,9 +52,9 @@ Describe 'Install through the UI' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
-        Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
         Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)  # folder not empty -> overwrite
+        Complete-Agreement $w
         $launch = Find-UiaElement $w '立刻启动(L)' -TimeoutSec 60
         Invoke-UiaElement $launch
         $p.WaitForExit(15000) | Should -BeTrue

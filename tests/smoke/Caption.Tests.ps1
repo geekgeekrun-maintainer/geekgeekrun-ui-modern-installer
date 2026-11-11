@@ -35,9 +35,9 @@ Describe 'While installing' {
         $script:p = Start-Installer (Get-TestInstaller -Slow)
         $script:w = Get-InstallerWindowElement -Process $script:p
         Set-UiaValue (Find-UiaElement $script:w '安装路径') $script:target
-        Set-UiaToggle (Find-UiaElement $script:w '我已阅读并接受用户协议') $true
         Set-UiaToggle (Find-UiaElement $script:w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $script:w '开始安装(I)')
+        Complete-Agreement $script:w
         Find-UiaElement $script:w '产品介绍' -TimeoutSec 10 | Out-Null
     }
     AfterAll {

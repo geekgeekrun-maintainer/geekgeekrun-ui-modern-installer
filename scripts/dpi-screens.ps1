@@ -29,8 +29,8 @@ foreach ($s in $Scales) {
         Start-Sleep -Milliseconds 300
         Save-WindowShot -Hwnd $h -Path (Join-Path $dir 'welcome.png')
         Set-UiaValue (Find-UiaElement $w '安装路径') $target
-        Set-UiaToggle (Find-UiaElement $w '我已阅读并接受用户协议') $true
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+        Complete-Agreement $w
         Find-UiaElement $w '产品介绍' -TimeoutSec 10 | Out-Null
         Start-Sleep -Milliseconds 6500   # second slide, shimmer running
         Save-WindowShot -Hwnd $h -Path (Join-Path $dir 'progress.png')
