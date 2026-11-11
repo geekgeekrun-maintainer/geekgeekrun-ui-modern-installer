@@ -53,9 +53,6 @@
   <Text id="a11y.chk_agree" value="I have read and accept the License Agreement" />
   <Text id="a11y.progress" value="Installation progress" />
   <Text id="a11y.carousel" value="Product tour" />
-  <Text id="a11y.carousel_prev" value="Previous slide" />
-  <Text id="a11y.carousel_next" value="Next slide" />
-  <Text id="a11y.carousel_dot" value="Slide {n}" />
   <Text id="a11y.action_press" value="Press" />
   <Text id="a11y.action_check" value="Check" />
   <Text id="a11y.action_uncheck" value="Uncheck" />

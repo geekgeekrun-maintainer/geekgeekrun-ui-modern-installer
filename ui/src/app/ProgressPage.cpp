@@ -110,10 +110,8 @@ void ProgressPage::UpdateStatus() {
         lastPercent_ = percent;
         a11y::NotifyValueChange(Bar(w_));
     }
-}
-
-void ProgressPage::PauseAnimations(bool pause) {
-    if (auto* carousel = Carousel(w_)) pause ? carousel->Pause() : carousel->Resume();
+    // The carousel follows the displayed progress: 4 slides switch at 25 / 50 / 75 % (FR-021).
+    if (auto* carousel = Carousel(w_)) carousel->SetProgress(percent);
 }
 
 void ProgressPage::FinishGracefully() {

@@ -13,8 +13,11 @@
         <HorizontalLayout height="50">
           <GText name="dlg_title" padding="0,18,0,0" font="6" textcolor="#FF1E1E1E" valign="vcenter" endellipsis="true"
                  accname="@text" />
-          <CaptionButton name="dlg_close" glyph="close" glyphsize="12" glyphcolor="#FF606060" hovercolor="#FFE9E9E9" hoverfade="false"
-                         corner="tr" cornerradius="7" width="40" height="40" padding="12,1,0,0" keyboard="false"
+          <!-- Like the window's close button (btn_close, design figure 2): no background, 18 px glyph. On the white
+               card the glyph is black; while hovered the button is solid red (the start colour of btn_close's fade)
+               with a white glyph. -->
+          <CaptionButton name="dlg_close" glyph="close" glyphcolor="#FF000000" hoverglyphcolor="#FFFFFFFF" hovercolor="#FFE83A3A" hoverfade="false"
+                         corner="tr" cornerradius="7" width="40" height="38" padding="12,1,0,0" keyboard="false"
                          accname="a11y.dlg_close" />
         </HorizontalLayout>
         <ScrollArea name="dlg_scroll" padding="0,6,23,10">

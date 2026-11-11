@@ -162,7 +162,6 @@ std::wstring App::AskRetry(const std::wstring& reason) {
     if (!initialized_ || !window_) return L"abort";
     std::wstring result = L"abort";
     dispatcher_.Send([&] {
-        progress_->PauseAnimations(true);
         DialogSpec spec;
         spec.title = LangText(L"retry.title");
         spec.body = ReplaceAll(reason, L"\\", L"\\​");  // let long paths wrap at separators
@@ -170,7 +169,6 @@ std::wstring App::AskRetry(const std::wstring& reason) {
         spec.defaultIndex = 1;
         spec.cancelIndex = -1;  // must choose explicitly
         result = window_->ShowDialog(spec) == 1 ? L"retry" : L"abort";
-        progress_->PauseAnimations(false);
     });
     Log(L"AskRetry -> %s", result.c_str());
     if (result == L"abort") ScheduleFailureClose();  // the script Aborts right after this returns
@@ -180,7 +178,6 @@ std::wstring App::AskRetry(const std::wstring& reason) {
 void App::ShowError(const std::wstring& message) {
     if (!initialized_ || !window_) return;
     dispatcher_.Send([&] {
-        if (progress_) progress_->PauseAnimations(true);
         DialogSpec spec;
         spec.title = LangText(L"error.title");
         spec.body = ReplaceAll(message, L"\\", L"\\​");
@@ -188,7 +185,6 @@ void App::ShowError(const std::wstring& message) {
         spec.defaultIndex = 0;
         spec.cancelIndex = 0;
         window_->ShowDialog(spec);
-        if (progress_) progress_->PauseAnimations(false);
     });
 }
 

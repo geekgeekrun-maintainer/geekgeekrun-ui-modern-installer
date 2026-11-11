@@ -59,7 +59,7 @@ skin/
 | welcome | `chk_agree` / `link_license` | VectorCheckBox / LinkText | `shortcut="A"` 在复选框 |
 | welcome | `btn_install` | GradientButton | 文字 `开始安装(&I)`，Enter 默认动作 |
 | welcome | `lbl_path_error` | GText | 校验错误提示（默认隐藏） |
-| progress | `carousel` | Carousel | `slides="images/slide1.jpg;…"`（分号分隔，顺序即播放顺序） |
+| progress | `carousel` | Carousel | `slides="images/slide1.jpg;…"`（分号分隔，顺序即随进度出现的顺序） |
 | progress | `progress` | ShimmerProgress | 与轮播叠放在同一 415 高容器底部 |
 | progress | `lbl_status` | GText | “正在…(n%)” |
 | finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_shortcut` | GText / GradientButton / GradientButton(`style="outline"`) / VectorCheckBox | 文字中的 `&L` / `&F` / `&D` |
@@ -69,7 +69,7 @@ skin/
 `shortcut`）；插件自行查找快捷键且只在可见控件中查找，隐藏页面的快捷键不会生效。对话框打开时，
 不按 Alt 直接按字母也有效（与 Windows 消息框一致）。
 
-鼠标指针：按钮、复选框、链接、轮播箭头 / 圆点可点击时为手形，禁用时为 not-allowed（`IDC_NO`）。
+鼠标指针：按钮、复选框、链接可点击时为手形，禁用时为 not-allowed（`IDC_NO`）。
 
 每个可交互控件 MUST 设置 `accname`（语言包键）供 MSAA 使用（FR-052）。
 
@@ -86,9 +86,9 @@ skin/
 | RoundBox | `boxcolor` `boxborder` `boxfocusborder` `boxradius` `boxborderwidth` | 圆角边框容器（子控件获得焦点时边框高亮） |
 | ScrollArea | — | 矢量滚动条（可拖动滑块、点击轨道翻页、滚轮）+ 键盘滚动（协议正文） |
 | GradientButton | `style="fill\|outline\|flat"` `gradient="#FF14E2F0,#FF4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` `focusondark="true"` | 开始安装 / 立刻启动 / 完成安装 / 浏览 |
-| CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `corner="tr"` `cornerradius="8"` `glyphcolor` `glyphsize="18"` `hoverfade="true"` | 右上角按钮（自上而下渐隐的悬停背景）；对话框关闭按钮用深色小图标、纯色悬停 |
+| CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `corner="tr"` `cornerradius="8"` `glyphcolor` `hoverglyphcolor` `glyphsize="18"` `hoverfade="true"` | 右上角按钮（自上而下渐隐的悬停背景）；对话框关闭按钮：平时无背景、黑色图标；悬停时纯红背景（`hoverfade="false"`）、白色图标 |
 | ShimmerProgress | `fill="#FF0070C0,#FF00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
-| Carousel | `slides="a.jpg;b.jpg"` `arrowsize="64"` `arrowmargin="27"` `dotsize="8,14"` `dotgap="33"` `dotbottom="49"` | 轮播（停留 5 s、滑动 400 ms 由 `core/CarouselModel` 固定） |
+| Carousel | `slides="a.jpg;b.jpg"` | 轮播（仅展示）：由进度驱动，N 张图每 100/N % 切换，300 ms 淡出淡入（`core/CarouselModel` 固定） |
 | VectorCheckBox | `theme="light\|dark"` `boxsize="22"` `gap="10"` `checkcolor="#FF14A8E0"` | 协议 / 快捷方式 |
 
 ## 语言包键（lang/<langid>.xml）

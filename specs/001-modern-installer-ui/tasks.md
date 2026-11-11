@@ -336,4 +336,6 @@ T041 PathRules | T042 ProgressMapper | T043 GradientButton | T044 VectorCheckBox
 - **T082**：阴影与圆角参数已调整并在 Windows 11 截图（`review/`）；Windows 10 截图因环境只有 Win11 未完成，任务保持未勾选。
 - **T085**：`tests/smoke/sandbox.wsb` / `run-in-sandbox.ps1` 已提供；开发会话未提权，无法确认 / 启用 Windows Sandbox，未实际运行。
 - **新增**：`DUI_MOTION=on|off` 调试开关（开发机关闭了系统“动画效果”，用于在不改系统设置的前提下验证扫光与滑动动画）；
-  `tests/smoke/helpers/Win32.psm1`（DPI 正确的截图）、`tests/smoke/helpers/Smoke.psm1`（测试安装包与清理）。
+  `tests/smoke/helpers/Win32.psm1`（DPI 正确的截图）、`tests/smoke/helpers/Smoke.psm1`（测试安装包与清理）。- **评审后变更（2026-11-11）**：轮播改为由进度驱动（25/50/75% 切换、0.3 s 淡出淡入、不循环），删除箭头与圆点
+  （FR-021 修改，FR-022~024 删除，T059~T062 的实现随之替换：`CarouselModel` / `CarouselUI` 重写，`Carousel.Tests.ps1`
+  改为跟随一次慢速安装检查切换点）；扫光自已完成部分 75% 起变淡；扫光与轮播淡出淡入不再受系统“动画效果”影响（FR-054 修改）。

@@ -26,7 +26,6 @@ void ShimmerProgressUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
 void ShimmerProgressUI::Start() {
     if (running_ || !m_pManager) return;
     running_ = true;
-    shimmer_.SetReducedMotion(!UiState::AnimationsEnabled());
     shimmer_.Start(core::ShimmerModel::Clock::now());
     m_pManager->SetTimer(this, kFrameTimer, kFrameMs);
 }
@@ -52,7 +51,6 @@ void ShimmerProgressUI::DoEvent(TEventUI& event) {
         if (lastFrame_.time_since_epoch().count() && frameMs_.size() < 100000)
             frameMs_.push_back(std::chrono::duration<float, std::milli>(now - lastFrame_).count());
         lastFrame_ = now;
-        shimmer_.SetReducedMotion(!UiState::AnimationsEnabled());
         if (onFrame_) onFrame_();
         Invalidate();
         return;
@@ -81,14 +79,16 @@ bool ShimmerProgressUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopC
     fill.SetInterpolationColors(blend, pos, 3);
     g.FillRectangle(&fill, fr);
 
-    if (const auto cx = shimmer_.HighlightCenterX(now, filled)) {
+    const auto hl = shimmer_.At(now, filled);
+    if (hl && hl->opacity > 0.0 && UiState::ProgressMotionEnabled()) {
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         const float hw = r.Height * 3.0f;  // highlight width = 6 x bar height
-        const float x = r.X + static_cast<float>(*cx);
+        const float x = r.X + static_cast<float>(hl->centerX);
         Gdiplus::GraphicsPath path;
         path.AddEllipse(Gdiplus::RectF(x - hw, r.Y - r.Height * 0.6f, hw * 2, r.Height * 2.2f));
         Gdiplus::PathGradientBrush brush(&path);
-        brush.SetCenterColor(shine_);
+        // Fades out over the last quarter of the filled part (FR-027).
+        brush.SetCenterColor(gfx::WithAlpha(shine_, static_cast<BYTE>(shine_.GetA() * hl->opacity + 0.5)));
         Gdiplus::Color edge = gfx::WithAlpha(shine_, 0);
         int count = 1;
         brush.SetSurroundColors(&edge, &count);

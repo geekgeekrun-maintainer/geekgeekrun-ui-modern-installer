@@ -127,6 +127,7 @@ void CaptionButtonUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
     else if (_tcsicmp(name, L"corner") == 0) cornerTR_ = _tcsicmp(value, L"tr") == 0;
     else if (_tcsicmp(name, L"cornerradius") == 0) cornerRadius_ = static_cast<float>(_wtof(value));
     else if (_tcsicmp(name, L"glyphcolor") == 0) glyph_ = gfx::ParseColor(value, glyph_);
+    else if (_tcsicmp(name, L"hoverglyphcolor") == 0) hoverGlyph_ = gfx::ParseColor(value, hoverGlyph_);
     else if (_tcsicmp(name, L"glyphsize") == 0) glyphSize_ = static_cast<float>(_wtof(value));
     else if (_tcsicmp(name, L"hoverfade") == 0) hoverFade_ = _tcsicmp(value, L"false") != 0;
     else CButtonUI::SetAttribute(name, value);
@@ -159,7 +160,8 @@ bool CaptionButtonUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCon
     const float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
     const float half = gfx::S(this, glyphSize_ / 2);  // 18 px glyphs by default, like the design (figure 1)
     const float stroke = gfx::S(this, (std::max)(1.5f, 2.2f * glyphSize_ / 18.0f));
-    Gdiplus::Pen pen(enabled ? glyph_ : gfx::WithAlpha(glyph_, 100), stroke);
+    const Gdiplus::Color glyph = hot && hoverGlyph_.GetA() ? hoverGlyph_ : glyph_;
+    Gdiplus::Pen pen(enabled ? glyph : gfx::WithAlpha(glyph, 100), stroke);
     pen.SetStartCap(Gdiplus::LineCapFlat);
     pen.SetEndCap(Gdiplus::LineCapFlat);
     if (close_) {

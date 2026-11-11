@@ -4,8 +4,8 @@
 <Window>
 <VerticalLayout name="page_progress">
   <Container height="415">
-    <Carousel name="carousel" slides="images/slide1.jpg;images/slide2.jpg;images/slide3.jpg;images/slide4.jpg"
-              arrowsize="64" arrowmargin="27" dotsize="8,14" dotgap="33" dotbottom="49" />
+    <!-- Progress-driven: slide 2/3/4 at 25/50/75 %, 300 ms cross-fade; display only (no arrows / dots). -->
+    <Carousel name="carousel" slides="images/slide1.jpg;images/slide2.jpg;images/slide3.jpg;images/slide4.jpg" />
     <VerticalLayout mouse="false">
       <Control mouse="false" />
       <ShimmerProgress name="progress" height="14" mouse="false" fill="#FF0070C0,#FF00A89C" track="#66FFFFFF"
