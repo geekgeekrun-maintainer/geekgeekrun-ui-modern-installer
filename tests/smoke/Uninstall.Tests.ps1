@@ -148,7 +148,8 @@ Describe 'Uninstall flow' {
         Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
-        (Get-Content $script:urlFile -Raw).Trim() | Should -Be 'https://examples.com/'   # opened only after the done page
+        (Get-Content $script:urlFile -Raw).Trim() |   # opened only after the done page
+            Should -Match '^http://example\.com/uninstall-survey\?os=Windows%201[01]%20%2810\.0\.\d+%2C%20(x64|x86|arm64)%29&version=1\.0\.0&product=ABCD$'
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
         Test-UninstallKey | Should -BeFalse
         Join-Path $script:cfgDir 'settings.ini' | Should -Exist   # "保留所有配置" was checked

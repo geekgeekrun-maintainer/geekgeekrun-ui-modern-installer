@@ -1,7 +1,8 @@
 # Contract delta: NSIS 脚本集成（卸载部分）
 
 ```nsis
-!define UNINSTALL_DONE_URL "https://examples.com/"     ; 可由 /DUNINSTALL_DONE_URL= 覆盖
+!define UNINSTALL_DONE_URL "http://example.com/uninstall-survey"  ; 可由 /DUNINSTALL_DONE_URL= 覆盖；打开时追加
+                                                           ; ?os=..&version=..&product=..（URL 编码，un.SurveyUrl）
 UninstPage custom un.ConfirmCreate
 UninstPage instfiles "" un.InstShow
 UninstPage custom un.DoneCreate

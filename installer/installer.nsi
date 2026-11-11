@@ -27,7 +27,8 @@ Target x86-unicode
   !define OUTFILE "setup.exe"
 !endif
 !ifndef UNINSTALL_DONE_URL
-  !define UNINSTALL_DONE_URL "https://examples.com/"  ; opened after the uninstall finished (spec FR-041)
+  ; Opened after the uninstall finished (spec FR-041), with ?os=..&version=..&product=.. appended (un.SurveyUrl).
+  !define UNINSTALL_DONE_URL "http://example.com/uninstall-survey"
 !endif
 !ifndef FINISH_WEBSITE_URL
   !define FINISH_WEBSITE_URL "https://example.com/"   ; finish page option "访问 example.com" (demo)
@@ -71,6 +72,8 @@ ManifestSupportedOS all
 !include FileFunc.nsh
 !include TextFunc.nsh
 !include WinMessages.nsh
+!include WinVer.nsh
+!include x64.nsh
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
 !include "include\DuiUninstaller.nsh"
@@ -501,19 +504,66 @@ Function un.InstShow
   DuiInstaller::AttachUninstallProgress
 FunctionEnd
 
+; Percent-encodes $0 as one URL query component (UTF-8; RFC 3986 unreserved characters kept) -> $0.
+Function un.UrlComponent
+  Push $1
+  Push $2
+  ; URL_ESCAPE_ASCII_URI_COMPONENT (0x80000) | URL_ESCAPE_AS_UTF8 (0x40000), Windows 7 and later.
+  System::Call 'shlwapi::UrlEscapeW(w r0, w .r1, *i ${NSIS_MAX_STRLEN}, i 0xC0000) i .r2'
+  ${If} $2 = 0
+    StrCpy $0 $1
+  ${EndIf}
+  Pop $2
+  Pop $1
+FunctionEnd
+
+; The survey page: ${UNINSTALL_DONE_URL}?os=Windows 11 (10.0.<build>, x64)&version=..&product=.. (encoded) -> $0.
+Function un.SurveyUrl
+  Push $1
+  Push $2
+  ${WinVerGetMajor} $0
+  ${WinVerGetMinor} $1
+  ${WinVerGetBuild} $2
+  StrCpy $1 "$0.$1.$2"
+  ${If} ${AtLeastWin11}
+    StrCpy $0 "Windows 11"
+  ${Else}
+    StrCpy $0 "Windows 10"
+  ${EndIf}
+  ${If} ${IsNativeARM64}
+    StrCpy $2 "arm64"
+  ${ElseIf} ${RunningX64}
+    StrCpy $2 "x64"
+  ${Else}
+    StrCpy $2 "x86"
+  ${EndIf}
+  StrCpy $0 "$0 ($1, $2)"
+  Call un.UrlComponent
+  StrCpy $1 "${UNINSTALL_DONE_URL}?os=$0"
+  StrCpy $0 "${PRODUCT_VERSION}"
+  Call un.UrlComponent
+  StrCpy $1 "$1&version=$0"
+  StrCpy $0 "${PRODUCT_NAME}"
+  Call un.UrlComponent
+  StrCpy $0 "$1&product=$0"
+  Pop $2
+  Pop $1
+FunctionEnd
+
 Function un.DoneCreate
   ; Blocks: unlocks "Next", posts the survey, shows the done page until it is closed.
   DuiInstaller::ShowUninstallDone
   ${DuiHook} un_done_closed      ; hook point 12, before the window closes and the web page opens
   DuiInstaller::Close
+  Call un.SurveyUrl
   !ifdef TEST_HOOKS
     ; Test builds record the URL instead of launching a browser (tests/smoke/Uninstall.Tests.ps1).
     FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
-    FileWrite $9 "${UNINSTALL_DONE_URL}"
+    FileWrite $9 "$0"
     FileClose $9
   !else
     ; Through Explorer: the browser runs with the user's normal (non-elevated) token (research R8).
-    Exec '"$WINDIR\explorer.exe" "${UNINSTALL_DONE_URL}"'
+    Exec '"$WINDIR\explorer.exe" "$0"'
   !endif
 FunctionEnd
 
