@@ -7,12 +7,8 @@
   <Text id="welcome.path_label" value="安装路径" />
   <Text id="welcome.browse" value="浏览(&amp;B)" />
   <Text id="welcome.browse_title" value="选择安装位置" />
-  <Text id="welcome.agree_prefix" value="我已阅读并接受" />
-  <Text id="welcome.license_link" value="用户协议" />
-  <Text id="welcome.agree_suffix" value=" (&amp;A)" />
   <Text id="welcome.shortcut" value="创建桌面快捷方式(&amp;D)" />
   <Text id="welcome.install" value="开始安装(&amp;I)" />
-  <Text id="welcome.need_agree" value="请先阅读并接受用户协议" />
 
   <Text id="path.err.empty" value="请输入安装路径" />
   <Text id="path.err.not_absolute" value="请输入完整路径，例如 C:\Program Files\{product}" />
@@ -46,13 +42,17 @@
   <Text id="error.ok" value="退出(&amp;X)" />
 
   <Text id="license.title" value="用户协议" />
-  <Text id="license.close" value="关闭(&amp;C)" />
+  <Text id="agreement.disagree" value="我不同意上方协议" />
+  <Text id="agreement.agree" value="我已经阅读，并同意上方协议全部内容" />
+  <Text id="agreement.toast" value="您还有{n}条没有读完，读完就打勾标记一下吧" />
+  <Text id="agreement.clause" value="条款 {n}" />
+  <Text id="agreement.err" value="无法显示用户协议" />
+  <Text id="a11y.agreement_page" value="用户协议正文" />
 
   <Text id="a11y.btn_min" value="最小化" />
   <Text id="a11y.btn_close" value="关闭" />
   <Text id="a11y.dlg_close" value="关闭对话框" />
   <Text id="a11y.edit_path" value="安装路径" />
-  <Text id="a11y.chk_agree" value="我已阅读并接受用户协议" />
   <Text id="a11y.progress" value="安装进度" />
   <Text id="a11y.carousel" value="产品介绍" />
   <Text id="a11y.action_press" value="按下" />

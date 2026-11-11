@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Welcome page (design figure 1, FR-010..016). Control names are part of contracts/skin-resources.md. -->
+<!-- Welcome page (design figure 1, FR-010..016; agreement moved to its own window, specs/004-agreement-dialog). Control names are part of contracts/skin-resources.md. -->
 <Window>
 <VerticalLayout name="page_welcome">
   <ScaledImage name="hero" image="images/hero.jpg" height="360" />
@@ -21,13 +21,6 @@
                         resourcetext="true" text="welcome.browse" accname="@text" />
       </RoundBox>
       <HorizontalLayout height="50" childvalign="vcenter">
-        <VectorCheckBox name="chk_agree" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                        resourcetext="true" text="welcome.agree_prefix" shortcut="A" accname="a11y.chk_agree" />
-        <LinkText name="link_license" font="0" textcolor="#FF00B4E6" resourcetext="true" text="welcome.license_link"
-                  accname="@text" />
-        <GText name="lbl_agree_suffix" font="0" textcolor="#FF333333" valign="vcenter" autocalcwidth="true"
-               resourcetext="true" text="welcome.agree_suffix" />
-        <Control width="32" />
         <VectorCheckBox name="chk_shortcut" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
                         selected="true" resourcetext="true" text="welcome.shortcut" accname="@text" />
       </HorizontalLayout>

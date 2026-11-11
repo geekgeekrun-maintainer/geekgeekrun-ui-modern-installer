@@ -13,7 +13,8 @@ bool IsForDuiWindow(HWND hwnd) {
     if (!hwnd) return false;
     HWND root = GetAncestor(hwnd, GA_ROOT);
     wchar_t cls[64] = {};
-    return root && GetClassNameW(root, cls, 64) && wcscmp(cls, L"DuiInstallerWindow") == 0;
+    return root && GetClassNameW(root, cls, 64) &&
+           (wcscmp(cls, L"DuiInstallerWindow") == 0 || wcscmp(cls, L"DuiAgreementWindow") == 0);
 }
 
 LRESULT CALLBACK GetMessageProc(int code, WPARAM wParam, LPARAM lParam) {

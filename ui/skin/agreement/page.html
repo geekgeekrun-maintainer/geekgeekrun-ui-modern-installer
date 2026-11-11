@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<!-- saved from url=(0014)about:internet -->
+<!-- License agreement page (specs/004-agreement-dialog, contracts/agreement-page.md). Shown by WebView2 or, as a
+     fallback, by the IE WebBrowser control: ES5 only, no external resources. The plug-in replaces the {{name}}
+     placeholders and writes the result to $PLUGINSDIR\agreement.html. -->
+<html lang="{{lang}}" class="{{motion}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #FFFFFF; }
+  html { overflow-x: hidden; overflow-y: auto; }
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 13px; line-height: 1.6; color: #404040;
+    -ms-user-select: none; user-select: none; cursor: default;
+    word-wrap: break-word; overflow-wrap: break-word;
+  }
+  .content { padding: 22px 28px 24px 28px; }
+  h1 { margin: 0 0 6px 0; font-size: 16px; font-weight: bold; color: #1E1E1E; line-height: 1.4; }
+  .intro { margin: 0 0 12px 0; color: #404040; }
+  .clauses { margin: 0; padding: 0; }
+  .clause {
+    display: block; position: relative; margin: 2px 0; padding: 9px 12px 9px 46px;
+    border-left: 4px solid transparent; border-radius: 0 4px 4px 0; cursor: pointer;
+    -webkit-transition: background-color .2s ease, border-color .2s ease; transition: background-color .2s ease, border-color .2s ease;
+  }
+  .clause:hover { background: #F7F9FB; }
+  .clause.highlight, .clause.highlight:hover { background: #FFF0D4; border-left-color: #F7B52C; }
+  /* The real check box sits, invisible, on top of the drawn box: keyboard, screen readers and UI Automation use it. */
+  .clause input {
+    position: absolute; left: 14px; top: 11px; width: 18px; height: 18px; margin: 0; opacity: 0; filter: alpha(opacity=0);
+    cursor: pointer; z-index: 1;
+  }
+  .box {
+    position: absolute; left: 14px; top: 11px; width: 16px; height: 16px; border: 1px solid #C8C8C8; border-radius: 3px;
+    background: #FFFFFF; -webkit-transition: border-color .15s ease; transition: border-color .15s ease;
+  }
+  .clause:hover .box { border-color: #1F6FD6; }
+  .clause.highlight .box { border-color: #E08A00; border-width: 2px; width: 14px; height: 14px; }
+  .clause input:checked + .box {
+    border-color: #2CA6D8; border-width: 1px; width: 16px; height: 16px;
+    background: #2CA6D8; background: linear-gradient(135deg, #14D2EC 0%, #3F7CC4 100%);
+  }
+  .clause input:checked + .box:after {
+    content: ""; position: absolute; left: 5px; top: 1px; width: 4px; height: 9px;
+    border: solid #FFFFFF; border-width: 0 2px 2px 0; -ms-transform: rotate(45deg); transform: rotate(45deg);
+  }
+  .clause input:focus + .box { outline: 2px solid #1F6FD6; outline-offset: 2px; }
+  .clause-title { display: block; font-size: 15px; color: #222222; line-height: 1.5; }
+  .clause-body { display: block; margin-top: 4px; font-size: 14px; color: #333333; }
+  .toast {
+    position: fixed; top: 10px; left: 50%; z-index: 10; max-width: 80%;
+    -ms-transform: translateX(-50%); transform: translateX(-50%);
+    padding: 8px 16px 8px 40px; border: 1px solid #FBE1B6; border-radius: 4px; background: #FFF8EC;
+    color: #E8862A; font-size: 14px; line-height: 1.5; box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
+    opacity: 0; visibility: hidden;
+    -webkit-transition: opacity .2s ease, visibility .2s ease; transition: opacity .2s ease, visibility .2s ease;
+  }
+  .toast.show { opacity: 1; visibility: visible; }
+  .toast-icon {
+    position: absolute; left: 14px; top: 50%; margin-top: -9px; width: 18px; height: 18px; border-radius: 50%;
+    background: #F2A23A; color: #FFFFFF; font-size: 13px; font-weight: bold; line-height: 18px; text-align: center;
+  }
+  /* Slim scroll bar: Chromium (WebView2) and IE. */
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #C9CDD2; border-radius: 5px; border: 2px solid #FFFFFF; }
+  ::-webkit-scrollbar-thumb:hover { background: #A9AEB4; }
+  html {
+    scrollbar-face-color: #C9CDD2; scrollbar-track-color: #FFFFFF; scrollbar-arrow-color: #A9AEB4;
+    scrollbar-shadow-color: #C9CDD2; scrollbar-highlight-color: #C9CDD2; scrollbar-3dlight-color: #FFFFFF;
+    scrollbar-darkshadow-color: #FFFFFF;
+  }
+  html.no-motion * { -webkit-transition: none !important; transition: none !important; }
+</style>
+</head>
+<body>
+<div id="toast" class="toast" role="alert" aria-live="assertive" data-text="{{toast}}"><span class="toast-icon" aria-hidden="true">!</span><span id="toast-text"></span></div>
+<div class="content" id="content" data-clause="{{clause_label}}">
+{{body}}
+</div>
+<script>
+(function () {
+  var toast = document.getElementById('toast');
+  var toastText = document.getElementById('toast-text');
+  var hideTimer = null;
+  var motion = document.documentElement.className.indexOf('no-motion') < 0;
+
+  function hasClass(el, name) { return (' ' + el.className + ' ').indexOf(' ' + name + ' ') >= 0; }
+  function addClass(el, name) { if (!hasClass(el, name)) el.className = (el.className ? el.className + ' ' : '') + name; }
+  function removeClass(el, name) {
+    el.className = (' ' + el.className + ' ').replace(' ' + name + ' ', ' ').replace(/^\s+|\s+$/g, '');
+  }
+  function clauses() { return document.getElementById('content').querySelectorAll('.clause'); }
+  function boxOf(clause) { return clause.querySelector('input'); }
+
+  // Accessible names "条款 1".."条款 N" (the visible titles may repeat).
+  (function label() {
+    var list = clauses();
+    var tpl = document.getElementById('content').getAttribute('data-clause') || '{n}';
+    for (var i = 0; i < list.length; i++) boxOf(list[i]).setAttribute('aria-label', tpl.replace('{n}', String(i + 1)));
+  })();
+
+  function hideToast() {
+    removeClass(toast, 'show');
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  }
+  function showToast(count) {
+    toastText.innerHTML = '';
+    toastText.appendChild(document.createTextNode((toast.getAttribute('data-text') || '{n}').replace('{n}', String(count))));
+    addClass(toast, 'show');
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(hideToast, 3000);
+  }
+
+  // Called by the native "agree" button. true: every clause is checked. false: the unchecked clauses are
+  // highlighted, the toast says how many, and the first one is scrolled into view.
+  window.checkAgreement = function () {
+    var list = clauses(), missing = 0, first = null;
+    for (var i = 0; i < list.length; i++) {
+      var box = boxOf(list[i]);
+      if (box.checked) continue;
+      missing++;
+      addClass(list[i], 'highlight');
+      box.setAttribute('aria-invalid', 'true');
+      if (!first) first = list[i];
+    }
+    if (!missing) { hideToast(); return true; }
+    showToast(missing);
+    // Only when the first unchecked clause is not fully visible (the title stays in view otherwise).
+    var r = first.getBoundingClientRect();
+    var viewH = window.innerHeight || document.documentElement.clientHeight;
+    if (r.top < 0 || r.bottom > viewH) {
+      try { first.scrollIntoView({ block: 'center', behavior: motion ? 'smooth' : 'auto' }); }
+      catch (e) { first.scrollIntoView(true); }
+    }
+    return false;
+  };
+
+  // Checking a highlighted clause clears its highlight; unchecking never highlights (only "agree" does).
+  function onChange(e) {
+    var t = e.target || e.srcElement;
+    if (!t || t.type !== 'checkbox' || !t.checked) return;
+    for (var p = t.parentNode; p; p = p.parentNode) {
+      if (p.className !== undefined && hasClass(p, 'clause')) { removeClass(p, 'highlight'); break; }
+    }
+    t.removeAttribute('aria-invalid');
+  }
+  document.addEventListener('change', onChange, false);
+  document.addEventListener('click', function (e) {
+    var t = e.target || e.srcElement;
+    if (t && t.tagName === 'A') e.preventDefault();  // no navigation away from the agreement
+  }, false);
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, false);
+})();
+</script>
+</body>
+</html>

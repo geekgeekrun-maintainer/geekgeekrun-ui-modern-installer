@@ -27,11 +27,12 @@ private:
     bool OnKey(WPARAM key);
     void OnInstall();
     void OnBrowse();
-    void OnLicense();
+    bool AskAgreement();
     void ShowError(const std::wstring& text);
     void ClearError();
     InstallerWindow& w_;
     Result result_ = Result::None;
+    bool agreed_ = false;  // accepted in this run: not asked again after hook point 1 aborted (004 FR-003)
 };
 
 // Installing page (FR-020..030, figures 3-4): carousel + progress bar fed by NSIS's progress control.

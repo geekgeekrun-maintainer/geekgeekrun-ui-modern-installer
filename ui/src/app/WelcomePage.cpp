@@ -1,5 +1,6 @@
 #include <shobjidl.h>
 
+#include "app/AgreementWindow.h"
 #include "app/InstallerWindow.h"
 #include "app/Log.h"
 #include "app/ModalLoop.h"
@@ -72,13 +73,9 @@ void WelcomePage::OnNotify(TNotifyUI& msg) {
     if (msg.sType == DUI_MSGTYPE_CLICK) {
         if (name == L"btn_install") OnInstall();
         else if (name == L"btn_browse") OnBrowse();
-    } else if (msg.sType == DUI_MSGTYPE_LINK && name == L"link_license") {
-        OnLicense();
     } else if (msg.sType == DUI_MSGTYPE_RETURN && name == L"edit_path") {
         OnInstall();  // Enter inside the native edit window
     } else if (msg.sType == DUI_MSGTYPE_TEXTCHANGED && name == L"edit_path") {
-        ClearError();
-    } else if (msg.sType == DUI_MSGTYPE_SELECTCHANGED && name == L"chk_agree") {
         ClearError();
     }
 }
@@ -112,13 +109,6 @@ void WelcomePage::ClearError() {
 }
 
 void WelcomePage::OnInstall() {
-    auto* agree = w_.Find<COptionUI>(L"chk_agree");
-    if (agree && !agree->IsSelected()) {
-        if (auto* box = static_cast<VectorCheckBoxUI*>(agree->GetInterface(L"VectorCheckBox"))) box->Flash();
-        agree->SetFocus();
-        ShowError(LangText(L"welcome.need_agree"));
-        return;
-    }
     auto* edit = w_.Find<CControlUI>(L"edit_path");
     const std::wstring raw = edit ? edit->GetText().GetData() : L"";
     if (const wchar_t* key = PathErrorKey(core::ValidatePath(raw))) {
@@ -131,7 +121,7 @@ void WelcomePage::OnInstall() {
 
     const ValidationResult vr = App::Get().Validate(path);
     if (vr.code == L"ok") {
-        result_ = Result::Next;
+        if (AskAgreement()) result_ = Result::Next;
     } else if (vr.code == L"nonempty") {
         DialogSpec spec;
         spec.title = LangText(L"confirm.overwrite_title");
@@ -139,7 +129,7 @@ void WelcomePage::OnInstall() {
         spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
         spec.cancelIndex = 0;
         spec.defaultIndex = 1;
-        if (w_.ShowDialog(spec) == 1) result_ = Result::Next;
+        if (w_.ShowDialog(spec) == 1 && AskAgreement()) result_ = Result::Next;
     } else if (vr.code == L"space") {
         const size_t colon = vr.data.find(L':');
         const std::wstring need = KbToMb(vr.data.substr(0, colon));
@@ -187,18 +177,19 @@ void WelcomePage::OnBrowse() {
     dlg->Release();
 }
 
-void WelcomePage::OnLicense() {
-    std::wstring text;
-    if (!skin::ReadText(L"license/" + std::to_wstring(skin::CurrentLanguage()) + L".txt", text))
-        skin::ReadText(L"license/1033.txt", text);
-    DialogSpec spec;
-    spec.title = LangText(L"license.title");
-    spec.body = ReplaceAll(text, L"\r\n", L"\n");
-    spec.buttons = {LangText(L"license.close")};
-    spec.cancelIndex = 0;
-    spec.defaultIndex = 0;
-    spec.wide = true;
-    w_.ShowDialog(spec);
+// The license agreement window, after the path checks passed (specs/004-agreement-dialog FR-002 / FR-003).
+bool WelcomePage::AskAgreement() {
+    if (agreed_) return true;
+    switch (AgreementWindow::Show(w_.GetHWND())) {
+    case AgreementWindow::Result::Accepted:
+        agreed_ = true;
+        return true;
+    case AgreementWindow::Result::Failed:
+        ShowError(LangText(L"agreement.err"));  // FR-016: no way around the agreement
+        return false;
+    default:
+        return false;  // "I do not agree" / close / Esc: stay on the welcome page (FR-011)
+    }
 }
 
 }  // namespace dui

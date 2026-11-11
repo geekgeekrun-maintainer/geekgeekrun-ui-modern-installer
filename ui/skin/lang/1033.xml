@@ -7,12 +7,8 @@
   <Text id="welcome.path_label" value="Install location" />
   <Text id="welcome.browse" value="&amp;Browse" />
   <Text id="welcome.browse_title" value="Choose install location" />
-  <Text id="welcome.agree_prefix" value="I have read and accept the" />
-  <Text id="welcome.license_link" value="License Agreement" />
-  <Text id="welcome.agree_suffix" value=" (&amp;A)" />
   <Text id="welcome.shortcut" value="&amp;Desktop shortcut" />
   <Text id="welcome.install" value="&amp;Install" />
-  <Text id="welcome.need_agree" value="Please accept the License Agreement first" />
 
   <Text id="path.err.empty" value="Please enter an install location" />
   <Text id="path.err.not_absolute" value="Enter a full path, e.g. C:\Program Files\{product}" />
@@ -46,13 +42,17 @@
   <Text id="error.ok" value="E&amp;xit" />
 
   <Text id="license.title" value="License Agreement" />
-  <Text id="license.close" value="&amp;Close" />
+  <Text id="agreement.disagree" value="I do not agree" />
+  <Text id="agreement.agree" value="I have read and agree to all of the above" />
+  <Text id="agreement.toast" value="{n} item(s) not read yet. Check each one once you have read it." />
+  <Text id="agreement.clause" value="Clause {n}" />
+  <Text id="agreement.err" value="Unable to display the License Agreement" />
+  <Text id="a11y.agreement_page" value="License Agreement text" />
 
   <Text id="a11y.btn_min" value="Minimize" />
   <Text id="a11y.btn_close" value="Close" />
   <Text id="a11y.dlg_close" value="Close dialog" />
   <Text id="a11y.edit_path" value="Install location" />
-  <Text id="a11y.chk_agree" value="I have read and accept the License Agreement" />
   <Text id="a11y.progress" value="Installation progress" />
   <Text id="a11y.carousel" value="Product tour" />
   <Text id="a11y.action_press" value="Press" />

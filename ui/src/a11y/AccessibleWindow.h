@@ -75,6 +75,7 @@ private:
 
 // Raises WinEvents for a control (no-op when no accessible window exists).
 void SetActiveWindow(AccessibleWindow* window);
+AccessibleWindow* ActiveWindow();
 void NotifyFocus(CControlUI* control);
 void NotifyStateChange(CControlUI* control);
 void NotifyValueChange(CControlUI* control);

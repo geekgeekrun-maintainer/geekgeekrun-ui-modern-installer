@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- License agreement window (specs/004-agreement-dialog, design figures 1 / 2). A separate, NON-layered window:
+     the web page is a child window (WebView2 or the IE WebBrowser control), which a layered window cannot show.
+     Same look as the in-window dialogs (dialogs.xml): white, bold dark title, close glyph with a red hover,
+     outlined secondary + gradient primary button. 860x540 at 100%; DuiLib scales it. web_host is filled by
+     AgreementWindow with the web page's child window. -->
+<Window size="860,540" caption="0,0,0,50" sizebox="0,0,0,0" gdiplustext="true" textrenderinghint="3"
+        showshadow="true" shadowsize="14" shadowsharpness="16" shadowdarkness="70" shadowposition="0,4" shadowcolor="#000000">
+  <Font id="0" name="Microsoft YaHei UI" size="13" default="true" />
+  <Font id="1" name="Microsoft YaHei UI" size="14" />
+  <Font id="6" name="Microsoft YaHei UI" size="16" bold="true" />
+
+  <VerticalLayout name="agreement_root" bkcolor="#FFFFFFFF">
+    <HorizontalLayout height="50">
+      <GText name="dlg_title" font="6" textcolor="#FF1E1E1E" valign="vcenter" textpadding="28,2,0,0" endellipsis="true"
+             resourcetext="true" text="license.title" mouse="false" accname="@text" />
+      <CaptionButton name="btn_close" glyph="close" glyphcolor="#FF000000" hoverglyphcolor="#FFFFFFFF" hovercolor="#FFE83A3A"
+                     hoverfade="false" corner="tr" cornerradius="8" width="46" height="40" keyboard="false"
+                     accname="a11y.dlg_close" />
+    </HorizontalLayout>
+    <VerticalLayout name="web_host" bkcolor="#FFFFFFFF" accname="a11y.agreement_page" />
+    <HorizontalLayout name="agreement_buttons" height="72" bkcolor="#FFF5F5F5" inset="0,17,28,17" childpadding="14">
+      <Control />
+      <GradientButton name="btn_disagree" width="176" style="outline" radius="6" font="1" textcolor="#FF333333"
+                      resourcetext="true" text="agreement.disagree" accname="@text" />
+      <GradientButton name="btn_agree" width="300" style="fill" radius="6" font="1" textcolor="#FFFFFFFF"
+                      resourcetext="true" text="agreement.agree" accname="@text" />
+    </HorizontalLayout>
+  </VerticalLayout>
+</Window>

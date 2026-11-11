@@ -4,6 +4,7 @@
 
 #include "app/InstallerWindow.h"
 #include "app/Log.h"
+#include "app/WebPane.h"
 #include "app/ModalLoop.h"
 #include "app/NativeErrorBox.h"
 #include "app/Pages.h"
@@ -316,6 +317,7 @@ void App::Close() {
     window_.reset();
     modal::RemoveGetMessageHook();
     survey::WaitForPending(1500);
+    WaitForWebViewExit(3000);  // the agreement's WebView2 data folder lives in $PLUGINSDIR (004 FR-017)
 }
 
 void App::Unload() {

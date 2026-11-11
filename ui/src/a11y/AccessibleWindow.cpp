@@ -402,6 +402,7 @@ HRESULT AccessibleWindow::put_accValue(VARIANT varChild, BSTR szValue) {
 // --- notifications
 
 void SetActiveWindow(AccessibleWindow* window) { g_active = window; }
+AccessibleWindow* ActiveWindow() { return g_active; }
 
 namespace {
 void Raise(DWORD event, CControlUI* control) {
