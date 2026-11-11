@@ -12,30 +12,53 @@ const Clock::time_point T0 = Clock::time_point{} + 10s;
 TEST_CASE("The highlight sweeps linearly from 0 to the filled width in 1.5 s") {
     ShimmerModel m;
     m.Start(T0);
-    REQUIRE(m.HighlightCenterX(T0, 400.0).has_value());
-    CHECK(*m.HighlightCenterX(T0, 400.0) == doctest::Approx(0.0));
-    CHECK(*m.HighlightCenterX(T0 + 750ms, 400.0) == doctest::Approx(200.0));
-    CHECK(*m.HighlightCenterX(T0 + 1500ms, 400.0) == doctest::Approx(400.0));
+    REQUIRE(m.At(T0, 400.0).has_value());
+    CHECK(m.At(T0, 400.0)->centerX == doctest::Approx(0.0));
+    CHECK(m.At(T0 + 750ms, 400.0)->centerX == doctest::Approx(200.0));
+    CHECK(m.At(T0 + 1500ms, 400.0)->centerX == doctest::Approx(400.0));
+}
+
+TEST_CASE("Fully opaque up to 75 % of the filled part, then fading linearly to 0 at its end") {
+    ShimmerModel m;
+    m.Start(T0);
+    CHECK(m.At(T0, 400.0)->opacity == doctest::Approx(1.0));
+    CHECK(m.At(T0 + 750ms, 400.0)->opacity == doctest::Approx(1.0));     // 50 %
+    CHECK(m.At(T0 + 1125ms, 400.0)->opacity == doctest::Approx(1.0));    // 75 %: fade starts here
+    CHECK(m.At(T0 + 1312500us, 400.0)->opacity == doctest::Approx(0.5)); // 87.5 %
+    CHECK(m.At(T0 + 1500ms, 400.0)->opacity == doctest::Approx(0.0));    // 100 %
+}
+
+TEST_CASE("Opacity never increases during the fade-out") {
+    ShimmerModel m;
+    m.Start(T0);
+    double last = 1.0;
+    for (auto t = T0 + 1125ms; t <= T0 + 1500ms; t += 5ms) {
+        const double o = m.At(t, 300.0)->opacity;
+        CHECK(o <= last + 1e-12);
+        CHECK(o >= 0.0);
+        last = o;
+    }
 }
 
 TEST_CASE("No highlight during the 0.5 s gap; the next sweep starts after 2 s") {
     ShimmerModel m;
     m.Start(T0);
-    CHECK_FALSE(m.HighlightCenterX(T0 + 1600ms, 400.0).has_value());
-    CHECK_FALSE(m.HighlightCenterX(T0 + 1999ms, 400.0).has_value());
-    REQUIRE(m.HighlightCenterX(T0 + 2000ms, 400.0).has_value());
-    CHECK(*m.HighlightCenterX(T0 + 2000ms, 400.0) == doctest::Approx(0.0));
-    CHECK(*m.HighlightCenterX(T0 + 2750ms, 400.0) == doctest::Approx(200.0));
+    CHECK_FALSE(m.At(T0 + 1600ms, 400.0).has_value());
+    CHECK_FALSE(m.At(T0 + 1999ms, 400.0).has_value());
+    REQUIRE(m.At(T0 + 2000ms, 400.0).has_value());
+    CHECK(m.At(T0 + 2000ms, 400.0)->centerX == doctest::Approx(0.0));
+    CHECK(m.At(T0 + 2000ms, 400.0)->opacity == doctest::Approx(1.0));
+    CHECK(m.At(T0 + 2750ms, 400.0)->centerX == doctest::Approx(200.0));
 }
 
 TEST_CASE("The centre never passes the filled width") {
     ShimmerModel m;
     m.Start(T0);
     for (auto t = T0; t < T0 + 10s; t += 13ms) {
-        const auto x = m.HighlightCenterX(t, 321.0);
-        if (x) {
-            CHECK(*x >= 0.0);
-            CHECK(*x <= 321.0 + 1e-9);
+        const auto h = m.At(t, 321.0);
+        if (h) {
+            CHECK(h->centerX >= 0.0);
+            CHECK(h->centerX <= 321.0 + 1e-9);
         }
     }
 }
@@ -43,27 +66,23 @@ TEST_CASE("The centre never passes the filled width") {
 TEST_CASE("The sweep end follows the current filled width") {
     ShimmerModel m;
     m.Start(T0);
-    const double before = *m.HighlightCenterX(T0 + 1000ms, 300.0);
-    const double after = *m.HighlightCenterX(T0 + 1000ms, 600.0);
+    const double before = m.At(T0 + 1000ms, 300.0)->centerX;
+    const double after = m.At(T0 + 1000ms, 600.0)->centerX;
     CHECK(after == doctest::Approx(before * 2));
-    CHECK(*m.HighlightCenterX(T0 + 3500ms, 600.0) == doctest::Approx(600.0));
+    CHECK(m.At(T0 + 3500ms, 600.0)->centerX == doctest::Approx(600.0));
 }
 
-TEST_CASE("Nothing is drawn at 0% or with reduced motion") {
+TEST_CASE("Nothing is drawn at 0%") {
     ShimmerModel m;
     m.Start(T0);
-    CHECK_FALSE(m.HighlightCenterX(T0 + 500ms, 0.0).has_value());
-    CHECK_FALSE(m.HighlightCenterX(T0 + 500ms, -3.0).has_value());
-    m.SetReducedMotion(true);
-    CHECK_FALSE(m.HighlightCenterX(T0 + 500ms, 400.0).has_value());
-    m.SetReducedMotion(false);
-    CHECK(m.HighlightCenterX(T0 + 500ms, 400.0).has_value());
+    CHECK_FALSE(m.At(T0 + 500ms, 0.0).has_value());
+    CHECK_FALSE(m.At(T0 + 500ms, -3.0).has_value());
 }
 
 TEST_CASE("Not started means no highlight") {
     ShimmerModel m;
-    CHECK_FALSE(m.HighlightCenterX(T0, 400.0).has_value());
+    CHECK_FALSE(m.At(T0, 400.0).has_value());
     m.Start(T0);
     m.Stop();
-    CHECK_FALSE(m.HighlightCenterX(T0 + 100ms, 400.0).has_value());
+    CHECK_FALSE(m.At(T0 + 100ms, 400.0).has_value());
 }

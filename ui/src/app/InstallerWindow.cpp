@@ -6,7 +6,6 @@
 #include "app/ModalLoop.h"
 #include "controls/BasicControls.h"
 #include "controls/ButtonControls.h"
-#include "controls/CarouselUI.h"
 #include "controls/ControlFactory.h"
 #include "dpi/DpiController.h"
 
@@ -30,13 +29,11 @@ void DumpTree(CControlUI* c, int depth) {
         for (int i = 0; i < container->GetCount(); ++i) DumpTree(container->GetItemAt(i), depth + 1);
 }
 
-// Pointer feedback for clickable controls (buttons, check boxes, links, carousel arrows / dots).
+// Pointer feedback for clickable controls (buttons, check boxes, links).
 // Returns nullptr when DuiLib's default cursor handling should apply.
-LPCWSTR CursorFor(CControlUI* c, POINT pt) {
+LPCWSTR CursorFor(CControlUI* c) {
     if (!c) return nullptr;
-    bool clickable = c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(L"LinkText");  // COption is a button too
-    if (auto* carousel = static_cast<CarouselUI*>(c->GetInterface(L"Carousel")))
-        clickable = carousel->IsInteractiveAt(pt);
+    const bool clickable = c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(L"LinkText");  // COption too
     if (!clickable) return nullptr;
     for (CControlUI* p = c; p; p = p->GetParent())
         if (!p->IsEnabled()) return IDC_NO;
@@ -349,7 +346,7 @@ LRESULT InstallerWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
         POINT pt;
         GetCursorPos(&pt);
         ::ScreenToClient(m_hWnd, &pt);
-        if (LPCWSTR cursor = CursorFor(m_pm.FindControl(pt), pt)) {
+        if (LPCWSTR cursor = CursorFor(m_pm.FindControl(pt))) {
             ::SetCursor(::LoadCursorW(nullptr, cursor));
             bHandled = TRUE;
             return TRUE;
@@ -370,7 +367,6 @@ LRESULT InstallerWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
 bool InstallerWindow::IsDraggableAt(POINT pt) {
     CControlUI* c = m_pm.FindControl(pt);
     if (!c) return true;
-    if (auto* carousel = static_cast<CarouselUI*>(c->GetInterface(L"Carousel"))) return !carousel->IsInteractiveAt(pt);
     if (c->GetInterface(DUI_CTR_BUTTON) || c->GetInterface(DUI_CTR_EDIT) || c->GetInterface(L"LinkText") ||
         c->GetInterface(DUI_CTR_SCROLLBAR))
         return false;

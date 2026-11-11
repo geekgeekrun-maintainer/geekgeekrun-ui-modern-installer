@@ -42,7 +42,6 @@ public:
     void Detach();
     // Lets the bar visibly reach 100% and keeps the page up for a minimum time (analyze C3).
     void FinishGracefully();
-    void PauseAnimations(bool pause);
     int Percent() const;
 
 private:

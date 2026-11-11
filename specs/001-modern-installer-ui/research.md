@@ -109,7 +109,8 @@
   但**动画位置按真实时间计算**（`QueryPerformanceCounter`），定时器抖动不影响速度；
   轮播下一次切换时刻按“上次计划时刻 + 5 s”累计，避免漂移（SC-003）。
   纯逻辑（状态机、时间→位置映射、缓动函数）放在 `ui/src/core/`，与绘制分离以便单元测试。
-- **Reduced motion**: 读取 `SPI_GETCLIENTAREAANIMATION`；关闭时轮播瞬切、无扫光、无页面过渡（FR-054）。
+- **Reduced motion**: 读取 `SPI_GETCLIENTAREAANIMATION`；关闭时无页面过渡（FR-054）。2026-11-11 起扫光与
+  轮播淡出淡入不受此设置影响（表示安装仍在进行，见 R16）。
 - **Alternatives**: 复用 `CAnimationTabLayoutUI`——不支持方向控制与首尾无缝循环，否决。
 
 ## R7. 多语言
@@ -244,6 +245,8 @@ Constitution 原则 V 要求工具链版本“在仓库中固定”，因此下�
 | DuiLib 的 `TranslateMessage` 用 `GetParent()` 判断子窗口，而弹出窗口的 `GetParent()` 返回所有者（评审反馈） | 文件夹选择器里按 Esc 被安装器当成“退出”，弹出退出确认 | 消息钩子只把根窗口为安装器窗口的消息交给 DuiLib |
 | `WindowImplBase::OnSize` 总设置矩形窗口区域，阴影据此挖空（评审反馈） | 圆角外侧四个小角没有阴影，透出桌面（白角） | `0002-shadow-round-corners.patch`：阴影按 `Root radius` 的圆角矩形挖空 |
 | 零宽原生滚动条（评审反馈） | 自绘滑块无法拖动，只能滚轮 | `ScrollArea` 自己处理滑块拖动和轨道点击 |
+| 系统“动画效果”关闭时扫光不显示（评审反馈，2026-11-11） | 用户认为扫光消失是缺陷 | 决定：扫光与轮播淡出淡入始终播放，只有窗口 / 页面淡入淡出跟随该设置；`DUI_MOTION=off` 仍可关闭扫光（测试用） |
+| 轮播改为进度驱动（评审反馈） | 时间驱动的 5 s 轮换与箭头 / 圆点被删除 | `CarouselModel` 重写：`IndexFor(percent)` + 300 ms 淡出淡入；进度页每帧调用 `SetProgress` |
 | NSIS 只在指令之间更新进度 | 单个超大文件（Firefox `xul.dll` ≈150 MB）解压期间进度停留数秒 | NSIS 自身限制；扫光与轮播持续运动，界面不会显得卡死（FR-027 的目的） |
 
 ## R15. NSIS 插件 API 的来源

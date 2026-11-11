@@ -56,32 +56,29 @@
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | count | int ≥ 0 | 轮播项数（来自皮肤） |
-| index | int | 当前显示项 |
-| fromIndex | int | 动画起始项 |
-| direction | enum `Next` / `Prev` | `Next`：新项从右侧滑入；`Prev`：从左侧滑入 |
-| animStart | 时间点 / 空 | 动画开始时刻，空表示静止 |
-| nextSwitchAt | 时间点 | 下一次自动切换的计划时刻 |
+| index | int | 当前显示项（淡入中的项） |
+| fromIndex | int | 淡出中的项 |
+| percent | int 0–100 | 最近一次收到的显示进度 |
+| fadeStart | 时间点 / 空 | 淡出淡入开始时刻，空表示静止 |
 
-**常量**: `Interval = 5000 ms`（停留）、`AnimDuration = 400 ms`（ease-out cubic）。
+**常量**: `FadeDuration = 300 ms`（ease-in-out）。2026-11-11 起由进度驱动，不再按时间自动轮换、不循环、
+没有箭头 / 圆点（FR-021~024）。
 
 **操作与状态转移**:
 
 ```text
-Start(now)              : index=0, nextSwitchAt = now + Interval
-Tick(now)               : 若 animStart 且 now-animStart ≥ AnimDuration → 动画结束 (animStart=空)
-                          若 now ≥ nextSwitchAt 且 count>1 → Go(index+1 mod count, Next, now)
-                                                           nextSwitchAt += Interval + AnimDuration
-                                                           (按计划时刻累加，不用 now，避免漂移)
-NextClicked(now)        : Go(index+1 mod count, Next, now); nextSwitchAt = now + AnimDuration + Interval
-PrevClicked(now)        : Go(index-1 mod count, Prev, now); 同上重置计时
-DotClicked(i, now)      : i==index 时忽略；否则 Go(i, i>index ? Next : Prev, now)；重置计时
-Stop()                  : 离开进度页，停止计时
-ReducedMotion           : Go 立即完成（AnimDuration 视为 0）
-count ≤ 1               : 不自动切换，不显示箭头 / 圆点
+IndexFor(percent, count) : count ≤ 1 → 0；否则 min(count-1, clamp(percent,0,100) * count / 100)
+                           （4 张：0–24% → 0，25% → 1，50% → 2，75–100% → 3）
+Start()                  : index = fromIndex = 0, percent = 0, 静止
+SetProgress(p, now)      : percent = p；淡入淡出已满 FadeDuration → 结束
+                           若未在淡入淡出且 IndexFor(p) ≠ index → fromIndex = index, index = IndexFor(p),
+                           fadeStart = now（直接跳到对应项，不排队逐张切换）
+Tick(now)                : = SetProgress(percent, now)（淡入淡出结束后补上期间越过的阈值）
+Stop()                   : 离开进度页
+count ≤ 1                : 不切换
 ```
 
-**派生值**: `Offset(now)` → 当前项与相邻项的水平偏移（0–1），供绘制。动画进行中再次触发 `Go`：
-立即把动画跳到终点，再开始新动画（不叠加）。
+**派生值**: `FadeProgress(now)` → 新项的不透明度 0–1（静止时为 1）；绘制时旧项在下、新项按该不透明度叠加。
 
 ## 5. ShimmerModel（扫光，`core/ShimmerModel`）
 
@@ -91,8 +88,10 @@ count ≤ 1               : 不自动切换，不显示箭头 / 圆点
 | sweepDuration | 1500 ms | 高光从左端到已完成右端的时长（与长度无关） |
 | gap | 500 ms | 两轮之间的间隔 |
 
-**派生**: `HighlightCenterX(now, filledWidth)`：`p = (now - cycleStart) mod (sweep+gap)`；
-`p > sweep` → 不绘制；否则 `x = ease(p/sweep) * filledWidth`。`filledWidth == 0` 或 ReducedMotion → 不绘制。
+**派生**: `At(now, filledWidth)` → `{centerX, opacity}`：`p = (now - cycleStart) mod (sweep+gap)`；
+`p > sweep` → 不绘制；否则 `f = p/sweep`，`centerX = f * filledWidth`（匀速），
+`opacity = f ≤ 0.75 ? 1 : (1 - f) / 0.25`（到已完成部分 75% 起线性变淡，100% 时为 0）。
+`filledWidth == 0` → 不绘制。不受系统“动画效果”设置影响（FR-054，2026-11-11）。
 高光宽度 = 6 × 进度条高度（DPI 缩放后），绘制时裁剪到 `[0, filledWidth]`。
 
 ## 6. BrandConfig（品牌配置，FR-055）
