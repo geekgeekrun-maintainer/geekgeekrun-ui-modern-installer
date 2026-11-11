@@ -14,8 +14,12 @@
    !define HOOK_un_before_delete_CMD '"$INSTDIR\abcd.exe" --hook "$DuiHookCtx" "$DuiHookResult"'
    ```
 
-2. 构建：`./scripts/build.ps1 -Hooks path\to\my-hooks.nsh`（输出文件名追加 `-withhooks`）。
-3. 安装、卸载各一次，查看 `%TEMP%\<产品名>-setup-hooks.log` 与 `%TEMP%\<产品名>-uninstall-hooks.log`。
+2. 构建：`./scripts/build.ps1 -Hooks path\to\my-hooks.nsh`。路径可以是相对路径，也可以是仓库外的绝对路径；
+   可与 `-InstallMode` 组合，输出文件名追加 `-withhooks`，例如 `-InstallMode user -Hooks C:\pkg\my-hooks.nsh`
+   得到 `dist\setup-user-withhooks.exe`（`dist\` 已被 git 忽略）。
+3. 安装、卸载各一次，查看 `%TEMP%\<产品名>-setup-hooks.log` 与 `%TEMP%\<产品名>-uninstall-hooks.log`
+   （产品名即 `PRODUCT_NAME`，演示产品为 `ABCD`）。静默卸载：`uninstall.exe /S` 会把自己复制到临时目录以 `Un.exe` 运行，
+   检查结果前请等 `Un.exe` 结束。
 
 一个钩子都不配置时，安装包与以前完全相同（不含 `HookRunner.dll`，不生成任何钩子代码）。
 
@@ -62,6 +66,10 @@
 | `$DuiHookResult` | 结果文件路径（执行前已删除） |
 | `$DuiHookDir` | `HOOK_FILES_DIR` 释放到的目录（`setup.exe` 与 `uninstall.exe` 都会释放） |
 | `$INSTDIR`、`$SYSDIR`、`$WINDIR`、`$TEMP` 等 | NSIS 内置变量 |
+| `${PRODUCT_NAME}`、`${PRODUCT_DIR}`、`${PRODUCT_EXE}`、`${PRODUCT_VERSION}` | 构建期定义（`scripts/build.ps1`；演示产品为 `ABCD`、`abcd`、`abcd.exe`、`1.0.0`），钩子文件中可直接使用 |
+
+安装程序是 32 位进程：`"$SYSDIR\reg.exe"` 实际运行的是 `SysWOW64` 中的 32 位版本，写 `HKLM\Software` 会落到 32 位视图
+（`WOW6432Node`）。要写 64 位视图请给 `reg.exe` 加 `/reg:64`，或改用 `"$WINDIR\Sysnative\…"`。`HKCU\Software` 不受影响。
 
 **不要把用户输入的信息拼进命令行**：从上下文文件或环境变量读取。`$INSTDIR` 可以放在命令行中（加引号；Windows 路径不可能含双引号）。
 
@@ -169,6 +177,10 @@ FunctionEnd
 - **配置在构建时确定**：最终用户无法通过命令行参数、外部文件或注册表修改要执行的命令。
 - 命令在隐藏窗口中运行，不能等待用户输入；需要交互的命令会因超时失败。
 - 重复安装 / 覆盖安装时每个钩子点都会再执行一次，命令要能处理“已经做过”的情况。
+- **反注册类命令放在 7、8 时要特别小心**：这两个点默认 `abort`，命令失败会让卸载停下、什么都不删。如果要删除的东西
+  可能已经不在（用户手动删过、上次卸载中途失败），命令返回非 0 就会导致产品**无法卸载**。请让命令在“已经不存在”时也返回 0，
+  或者为该点设 `ONFAIL ignore` / `ask`。例如 `reg.exe delete` 在值不存在时返回 1：
+  `!define HOOK_un_before_delete_ONFAIL ignore`。删除整个键（不带 `/v`）可以不留下空键。
 - 安装时记录（`$INSTDIR\dui-hooks-state.ini`）供卸载钩子读取安装时的信息，卸载结束时删除。
 
 ## 8. 示例

@@ -270,4 +270,6 @@ description: "Task list for 003-lifecycle-hooks"
   NSIS 把它们当作未知变量忽略，注册表写入之后的回滚不会删除卸载注册表项与开始菜单快捷方式（makensis 一直有 2 条 6000 号警告）。
   已把声明移到前面；钩子点 4 中止的回滚测试覆盖了这一点。
 - **Spike（T014）**：结论见 research R2（nsExec 18/23 次“未响应”，HookRunner 0 次）。
-- **T057**：`scripts/test.ps1` 全量已运行（review/README.md）；quickstart §2–§5 的场景由 `Hooks.Tests.ps1` 自动覆盖。SC-009（未参与开发的打包者 30 分钟上手）需要真人，任务保持未勾选。
+- **T057**：`scripts/test.ps1` 全量已运行（review/README.md）；quickstart §2–§5 的场景由 `Hooks.Tests.ps1` 自动覆盖。SC-009 已用替代方式测过一次：一个没有本次开发上下文的 agent，只允许读 README 与 `docs/hooks.md`（及其链接的示例），
+  用 `reg.exe` 在钩子点 3 / 8 配好注册 / 反注册，构建、静默安装、静默卸载并验证，用时约 1 分钟（增量构建）。由此修正了 5 处文档缺口
+  （见 review/README.md）。替代测试不等于真人测试，任务保持未勾选，等一名真人打包者复核。

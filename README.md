@@ -53,7 +53,8 @@ HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完
 并按命令留下的返回值、标准输出和结构化结果决定继续、提示、中止或回滚。配置在构建时确定：
 
 ```powershell
-./scripts/build.ps1 -Hooks installer/hooks.nsh        # 输出文件名追加 -withhooks
+./scripts/build.ps1 -Hooks installer/hooks.nsh                     # dist/setup-withhooks.exe
+./scripts/build.ps1 -InstallMode user -Hooks C:\pkg\my-hooks.nsh   # dist/setup-user-withhooks.exe（可用仓库外的路径）
 ```
 
 未配置任何钩子时安装包与以前完全相同（不含 `HookRunner.dll`）。打包说明与示例见 [docs/hooks.md](docs/hooks.md)，
@@ -77,7 +78,9 @@ HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完
 ## 目录结构
 
 ```text
-installer/        NSIS 脚本：installer.nsi、include/（DuiInstaller.nsh / DuiUninstaller.nsh 宏、Validate.nsh）、lang/、manifest/、tools/
+installer/        NSIS 脚本：installer.nsi、include/（DuiInstaller.nsh / DuiUninstaller.nsh / DuiHooks.nsh 宏、Validate.nsh）、
+                  lang/、manifest/、tools/、hooks.nsh（钩子配置模板）、hooks/（示例与测试用钩子配置）
+hookrunner/       HookRunner.dll：无 UI 的钩子命令运行器（只在配置了钩子时打包）
 ui/               DuiInstaller.dll：src/plugin（NSIS 边界）、src/app（窗口与页面）、src/controls（自绘控件）、
                   src/core（纯逻辑，可单测）、src/dpi、src/a11y；skin/（XML、语言包、协议、图片）
 demo-app/         演示 payload abcd.exe
@@ -85,7 +88,7 @@ third_party/      duilib（submodule）、doctest（submodule）、nsis-pluginap
 patches/duilib/   对 Duilib 的补丁（阴影随 DPI 缩放 / 圆角、CEditUI 多行）
 scripts/          build / test / check-assets / gen-placeholders / dpi-screens / perf-check / size-report …
 tests/            unit（doctest）、contract（插件契约）、smoke（端到端）、perf（分层窗口性能探针）
-docs/             plugin-contract.md
+docs/             plugin-contract.md、hooks.md（钩子打包说明）、hookrunner-contract.md
 ```
 
 ## 换品牌
