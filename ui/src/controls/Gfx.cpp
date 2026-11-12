@@ -78,6 +78,13 @@ void Prepare(Gdiplus::Graphics& g) {
     g.SetCompositingQuality(Gdiplus::CompositingQualityHighQuality);
 }
 
+// Text: ClearType (grid-fitted), like GDI / the web page. GDI+'s grey-scale anti-aliasing renders
+// Microsoft YaHei UI Regular so thin that it reads as Light. Every text is drawn on an opaque background
+// (pages, cards, buttons), which ClearType needs.
+void PrepareText(Gdiplus::Graphics& g) {
+    g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+}
+
 int ScalePercent(CControlUI* c) {
     if (!c || !c->GetManager()) return 100;
     return static_cast<int>(c->GetManager()->GetDPIObj()->GetScale());
@@ -107,6 +114,7 @@ void DrawText(HDC hdc, CPaintManagerUI* pm, int font, const std::wstring& text, 
     if (text.empty() || !pm) return;
     Gdiplus::Graphics g(hdc);
     Prepare(g);
+    PrepareText(g);
     Gdiplus::Font base(hdc, pm->GetFont(font));
     Gdiplus::StringFormat fmt;
     ConfigureFormat(fmt, opt);
@@ -126,6 +134,7 @@ Gdiplus::SizeF MeasureText(HDC hdc, CPaintManagerUI* pm, int font, const std::ws
     if (text.empty() || !pm) return Gdiplus::SizeF(0, 0);
     Gdiplus::Graphics g(hdc);
     Prepare(g);
+    PrepareText(g);
     Gdiplus::Font f(hdc, pm->GetFont(font));
     Gdiplus::StringFormat fmt;
     ConfigureFormat(fmt, opt);

@@ -19,6 +19,7 @@ enum Corner { kTL = 1, kTR = 2, kBR = 4, kBL = 8, kAll = 15 };
 void AddRoundRect(Gdiplus::GraphicsPath& path, const Gdiplus::RectF& r, float radius, int corners = kAll);
 
 void Prepare(Gdiplus::Graphics& g);  // AA, half-pixel offset, AA text
+void PrepareText(Gdiplus::Graphics& g);  // ClearType text rendering (DrawText / MeasureText)
 
 int ScalePercent(CControlUI* c);
 float S(CControlUI* c, float px96);  // exact scaled float
