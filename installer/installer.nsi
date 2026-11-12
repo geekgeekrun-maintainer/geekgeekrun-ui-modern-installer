@@ -34,6 +34,9 @@ Target x86-unicode
   !define FINISH_WEBSITE_URL "https://example.com/"   ; finish page option "访问 example.com" (demo)
 !endif
 !define PRODUCT_PUBLISHER "ABCD Demo"
+; ~/ABCD_INSTALLED_FLAG.txt: written after a successful install, deleted by the uninstaller. While it exists the
+; installer does not show the license agreement (callback "agreement", DuiAgreementCheck).
+!define INSTALLED_FLAG_NAME "${PRODUCT_NAME}_INSTALLED_FLAG.txt"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 
 Name "${PRODUCT_NAME}"
@@ -123,6 +126,21 @@ Var DuiWroteShortcut
 Var DuiWroteDesktop   ; 1 once the desktop shortcut was created (rollback)
 Var DesktopShortcut   ; 1 | 0  welcome page checkbox (always 1 when silent, FR-042)
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
+Var InstalledFlag ; full path of ${INSTALLED_FLAG_NAME} ($PROFILE, i.e. ~)
+Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
+
+; $InstalledFlag = $PROFILE\${INSTALLED_FLAG_NAME}. Test builds take the folder from ABCD_FLAG_DIR when set, so the
+; smoke tests never touch the real home folder (tests/smoke/helpers/Smoke.psm1). Uses $0.
+!macro DuiInitFlagPath
+  StrCpy $InstalledFlag "$PROFILE\${INSTALLED_FLAG_NAME}"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $0 ABCD_FLAG_DIR
+    ${If} $0 != ""
+      CreateDirectory "$0"
+      StrCpy $InstalledFlag "$0\${INSTALLED_FLAG_NAME}"
+    ${EndIf}
+  !endif
+!macroend
 !insertmacro DuiHookFunctions ""
 !insertmacro DuiHookFunctions "un."
 !ifmacrodef DuiHookHandlers
@@ -145,9 +163,22 @@ Function .onInit
     StrCpy $LANGUAGE $1
   ${EndIf}
   StrCpy $DesktopShortcut "1"
+  !insertmacro DuiInitFlagPath
   ${DuiHookInit}
   ${DuiHookSetShortcut} $DesktopShortcut
 FunctionEnd
+
+!ifndef BASELINE
+; Callback "agreement" (contract 2.1.0): called by DuiInstaller after "开始安装" passed the path checks, right before
+; the agreement window. Out: $R9 = skip (installed flag present: continue without the agreement) | show.
+Function DuiAgreementCheck
+  ${If} ${FileExists} "$InstalledFlag"
+    StrCpy $R9 "skip"
+  ${Else}
+    StrCpy $R9 "show"
+  ${EndIf}
+FunctionEnd
+!endif
 
 !ifndef BASELINE
 Function .onGUIInit
@@ -159,6 +190,8 @@ Function .onGUIInit
   ${EndIf}
   GetFunctionAddress $0 DuiValidate
   DuiInstaller::RegisterCallback "validate" $0
+  GetFunctionAddress $0 DuiAgreementCheck
+  DuiInstaller::RegisterCallback "agreement" $0
   !ifdef HOOK_finish_shown_CMD
     GetFunctionAddress $0 DuiHookOnFinishShown
     DuiInstaller::RegisterCallback "finish_shown" $0
@@ -262,6 +295,9 @@ Function .onInstFailed
   ${EndIf}
   ${If} $DuiWroteDesktop == "1"
     Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
+  ${EndIf}
+  ${If} $DuiWroteFlag == "1"
+    Delete "$InstalledFlag"
   ${EndIf}
   Delete "$INSTDIR\dui-install.log"
   ${If} $CreatedInstDir == "1"
@@ -449,6 +485,15 @@ Section "Install" SEC_INSTALL
     StrCpy $DuiWroteDesktop "1"
     CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\${PRODUCT_EXE}"
   ${EndIf}
+
+  ; Installed flag, last: everything above succeeded. Outside $INSTDIR, so not in dui-install.log.
+  ClearErrors
+  FileOpen $9 "$InstalledFlag" w
+  ${IfNot} ${Errors}
+    StrCpy $DuiWroteFlag "1"
+    FileWrite $9 "${PRODUCT_NAME} ${PRODUCT_VERSION}$\r$\n$INSTDIR$\r$\n"
+    FileClose $9
+  ${EndIf}
   FileClose $DuiLog
 SectionEnd
 
@@ -461,6 +506,7 @@ Function un.onInit
   !endif
   SetRegView 64
   StrCpy $KeepConfig "1"
+  !insertmacro DuiInitFlagPath
   ${DuiHookInit}
 FunctionEnd
 
@@ -595,6 +641,7 @@ Section "Uninstall"
   ${DuiUnProgress} 85
   Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
+  Delete "$InstalledFlag"   ; ~/ABCD_INSTALLED_FLAG.txt: the next install shows the agreement again
 
   ${DuiUnStage} un.stage.registry
   ${DuiUnProgress} 90

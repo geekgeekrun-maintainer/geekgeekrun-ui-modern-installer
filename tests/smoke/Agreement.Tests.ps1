@@ -150,3 +150,56 @@ Describe 'Agreement window (IE fallback)' {
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
 }
+
+Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
+    # Test builds read the flag folder from ABCD_FLAG_DIR, so these tests never touch the real home folder.
+    BeforeAll {
+        $script:target = New-TestTarget 'agree-flag'
+        $script:flagDir = New-FlagDir
+        $script:flag = Join-Path $script:flagDir 'ABCD_INSTALLED_FLAG.txt'
+        $script:flagEnv = @{ DUI_AUTOMATION = '1'; ABCD_FLAG_DIR = $script:flagDir }
+    }
+    AfterAll {
+        Remove-TestInstall $script:target
+        Remove-Item $script:flagDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'is written by a successful install' {
+        $script:flag | Should -Not -Exist
+        $s = Open-Agreement $script:target $script:flagEnv
+        try {
+            Set-AgreementClauses $s.A
+            Invoke-UiaElement (Find-UiaElement $s.A $script:agreeName)
+            Wait-Closed $s
+            Invoke-UiaElement (Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 60)
+            $s.P.WaitForExit(15000) | Should -BeTrue
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+        $script:flag | Should -Exist
+        Get-Content $script:flag | Should -Contain 'ABCD 1.0.0'
+    }
+
+    It 'skips the agreement while the flag exists' {
+        $p = Start-Installer $script:installer -Environment $script:flagEnv
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            $edit = Find-UiaElement $w '安装路径'
+            Wait-Until { Set-UiaValue $edit $script:target; (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'path set'
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)          # existing install -> overwrite
+            Get-AgreementWindow $w -TimeoutSec 3 -Optional | Should -BeNullOrEmpty  # no agreement this time
+            Invoke-UiaElement (Find-UiaElement $w '完成安装(F)' -TimeoutSec 60)
+            $p.WaitForExit(15000) | Should -BeTrue
+        } finally { if (-not $p.HasExited) { $p.Kill() } }
+        $script:flag | Should -Exist
+    }
+
+    It 'is deleted by the uninstaller; the next install shows the agreement again' {
+        $saved = $env:ABCD_FLAG_DIR
+        $env:ABCD_FLAG_DIR = $script:flagDir       # inherited by uninstall.exe and its %TEMP% copy
+        try { Remove-TestInstall $script:target } finally { $env:ABCD_FLAG_DIR = $saved }
+        $script:flag | Should -Not -Exist
+        $s = Open-Agreement $script:target $script:flagEnv   # throws if the agreement window does not appear
+        $s.P.Kill()
+    }
+}

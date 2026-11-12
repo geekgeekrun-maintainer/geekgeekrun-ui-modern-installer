@@ -7,6 +7,12 @@ Set-StrictMode -Version Latest
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $script:UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD'
 
+# ~/ABCD_INSTALLED_FLAG.txt (004 agreement skip): test builds put it in ABCD_FLAG_DIR instead of the home folder.
+# Every process started by the tests inherits this session folder (silent installs / uninstalls); Start-Installer
+# gives each UI launch a fresh folder, so a flag left by an earlier test never skips the agreement by accident.
+function New-FlagDir { Join-Path ([IO.Path]::GetTempPath()) ('abcd-flag-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
+$env:ABCD_FLAG_DIR = New-FlagDir
+
 function Get-TestInstaller {
     param([switch] $Slow, [switch] $Hooks)
     $name = if ($Hooks) { 'setup-user-hooks-withhooks.exe' } elseif ($Slow) { 'setup-user-hooks-slow.exe' } else { 'setup-user-hooks.exe' }
@@ -64,6 +70,8 @@ function Remove-TestInstall {
 
 function Start-Installer {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Arguments = @(), [hashtable] $Environment = @{ DUI_AUTOMATION = '1' })
+    $Environment = $Environment.Clone()
+    if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
     $saved = @{}
     foreach ($k in $Environment.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Environment[$k]) }
     try {
@@ -76,5 +84,5 @@ function Start-Installer {
 }
 
 Export-ModuleMember -Function Get-TestInstaller, New-TestTarget, Get-StartMenuShortcut, Get-DesktopShortcut,
-    Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, Clear-HookRecord, Read-HookRecord,
+    Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, New-FlagDir, Clear-HookRecord, Read-HookRecord,
     Get-HookLogPath

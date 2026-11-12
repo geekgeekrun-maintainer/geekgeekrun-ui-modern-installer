@@ -48,6 +48,7 @@ git submodule update --init --recursive
 WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控件（测试开关 `DUI_AGREEMENT_ENGINE=ie`）。每一条款都勾选后，
 “我已经阅读，并同意上方协议全部内容”才会继续安装；否则网页高亮未勾选的条款并提示剩余条数。网页与原生窗口的接口
 （全局方法 `checkAgreement()`）见 [contracts/agreement-page.md](specs/004-agreement-dialog/contracts/agreement-page.md)。
+安装成功后在 `~` 写入 `ABCD_INSTALLED_FLAG.txt`（卸载时删除）；该文件存在时不再显示用户协议，点击“开始安装”后直接安装。
 WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmake`，构建时从本机 NuGet 缓存或 nuget.org 获取并校验）。
 
 完成页默认勾选“查看Readme”“访问 example.com”，点击“立刻启动 / 完成安装”后用记事本打开 `readme.txt`（当前用户模式；

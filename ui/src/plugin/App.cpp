@@ -113,6 +113,7 @@ bool App::EnsureWindow() {
 
 void App::RegisterCallback(const std::wstring& name, int address) {
     if (_wcsicmp(name.c_str(), L"validate") == 0) validateAddress_ = address;
+    else if (_wcsicmp(name.c_str(), L"agreement") == 0) agreementAddress_ = address;
     else if (_wcsicmp(name.c_str(), L"finish_shown") == 0) finishShownAddress_ = address;
     else if (_wcsicmp(name.c_str(), L"un_done_shown") == 0) unDoneShownAddress_ = address;
     Log(L"callback %s = %d", name.c_str(), address);
@@ -128,6 +129,17 @@ ValidationResult App::Validate(const std::wstring& path) {
     if (r.code.empty()) r.code = L"ok";
     Log(L"validate(%s) -> %s [%s]", path.c_str(), r.code.c_str(), r.data.c_str());
     return r;
+}
+
+bool App::AgreementRequired() {
+    // Contract 2.1.0 callback "agreement": called after the path checks, before the agreement window.
+    // $R9 = "skip" -> continue without it; anything else (or no callback) -> show it.
+    if (!agreementAddress_) return true;
+    nsis::SetVar(INST_R9, L"");
+    nsis::CallFunction(agreementAddress_);
+    const std::wstring r = nsis::GetVar(INST_R9);
+    Log(L"agreement callback -> %s", r.c_str());
+    return _wcsicmp(r.c_str(), L"skip") != 0;
 }
 
 std::wstring App::ShowWelcome(bool& shortcut) {

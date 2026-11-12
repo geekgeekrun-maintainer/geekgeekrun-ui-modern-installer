@@ -32,7 +32,7 @@ void Defer(std::function<void()> fn);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"2.0.0";
+    static constexpr const wchar_t* kVersion = L"2.1.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -60,6 +60,7 @@ public:
     std::wstring HookDialog(const std::wstring& mode, const std::wstring& message);  // any thread; blocks
 
     ValidationResult Validate(const std::wstring& path);
+    bool AgreementRequired();  // callback "agreement" (2.1.0): false when NSIS answers "skip"
     // After the user chose to exit a failed install: NSIS only runs .onInstFailed (rollback) once its
     // own - hidden - Cancel button is pressed, so press it as soon as NSIS enables it.
     void ScheduleFailureClose();
@@ -83,6 +84,7 @@ private:
     std::wstring productName_ = L"ABCD";
     std::wstring productDir_ = L"abcd";
     int validateAddress_ = 0;
+    int agreementAddress_ = 0;
     int finishShownAddress_ = 0;
     int unDoneShownAddress_ = 0;
     UiThreadDispatcher dispatcher_;

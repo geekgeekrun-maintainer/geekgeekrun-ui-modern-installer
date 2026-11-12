@@ -180,6 +180,9 @@ void WelcomePage::OnBrowse() {
 // The license agreement window, after the path checks passed (specs/004-agreement-dialog FR-002 / FR-003).
 bool WelcomePage::AskAgreement() {
     if (agreed_) return true;
+    // NSIS may waive the agreement (callback "agreement", e.g. ~/ABCD_INSTALLED_FLAG.txt exists). Asked on every
+    // click, right before the window would open.
+    if (!App::Get().AgreementRequired()) return true;
     switch (AgreementWindow::Show(w_.GetHWND())) {
     case AgreementWindow::Result::Accepted:
         agreed_ = true;

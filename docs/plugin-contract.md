@@ -31,6 +31,7 @@
 | name | 何时调用 | 输入 | 输出 |
 |------|----------|------|------|
 | `validate` | 首页点击“开始安装”、插件路径规则检查通过后 | `$INSTDIR` = 用户输入路径 | `$R9` = 结果码，`$R8` = 附加数据（见 data-model §2） |
+| `agreement`（2.1.0） | `validate` 通过（含覆盖确认）之后、显示用户协议窗口之前；每次点击都调用 | `$INSTDIR` | `$R9` = `skip`（不显示协议，直接继续）\| 其它（显示协议）；未注册时总是显示 |
 
 - 插件通过 `extra->ExecuteCodeSegment(funcAddress - 1, hwndParent)` 在 UI 线程同步调用。
 - 无返回值。
@@ -226,3 +227,12 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 导出函数与返回值不变。`ShowWelcome` 返回 `next` 之前多了一步用户协议窗口（见上文）；首页不再有 `chk_agree` / `link_license`。
 皮肤资源的删改见 specs/004-agreement-dialog/contracts/skin-resources-delta.md，网页与原生窗口的接口见
 specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGREEMENT_ENGINE=ie` 强制使用 IE 控件显示协议。
+
+## v2.1.0：`agreement` 回调（只新增）
+
+- `RegisterCallback "agreement" <addr>`：插件在显示用户协议窗口之前同步调用；NSIS 函数把 `$R9` 设为 `skip` 时不显示协议、
+  `ShowWelcome` 直接返回 `next`。未注册或返回其它值时行为同 2.0.0。
+- 本项目的用法（`installer.nsi` 的 `DuiAgreementCheck`）：`~/ABCD_INSTALLED_FLAG.txt`（`$PROFILE\${PRODUCT_NAME}_INSTALLED_FLAG.txt`）
+  存在时返回 `skip`。该文件在安装区段最后写入（内容：产品名与版本、安装目录），卸载时删除，安装失败回滚时删除。
+- 测试构建（`TEST_HOOKS`）从环境变量 `ABCD_FLAG_DIR` 读取标记文件所在目录，冒烟测试不会碰到真实的主目录。
+- `GetVersion` 返回 `2.1.0`。
