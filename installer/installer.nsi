@@ -47,7 +47,9 @@ BrandingText " "
 AutoCloseWindow true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-CRCCheck on
+; Integrity: the whole exe is CRC-checked at start-up, before .onInit and the UI ("Verifying installer: n%" window when
+; it takes over a second; NSIS's native error box when the data is damaged). "force": /NCRC cannot skip it.
+CRCCheck force
 VIProductVersion "${PRODUCT_VERSION}.0"
 VIAddVersionKey /LANG=0 "ProductName" "${PRODUCT_NAME}"
 VIAddVersionKey /LANG=0 "FileDescription" "${PRODUCT_NAME} Setup"
@@ -80,6 +82,7 @@ ManifestSupportedOS all
 !include x64.nsh
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
+!include "include\Preflight.nsh"
 !include "include\DuiUninstaller.nsh"
 ; Lifecycle hooks: the packager's configuration first, then the macros that read it (docs/hooks.md).
 !ifdef HOOKS_FILE
@@ -163,6 +166,17 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $LANGUAGE $1
   ${EndIf}
+  ; System requirements (specs/005-preflight-checks), before the hooks run and before the UI plug-in is loaded.
+  ; With a UI the check runs at the start of .onGUIInit instead: NSIS only switches to the language chosen here
+  ; ($LANGUAGE, /LANG=) after .onInit returns, and the native box must be in that language. Silent installs never
+  ; reach .onGUIInit and show no box anyway (exit code 3 only).
+  !ifdef BASELINE
+    Call DuiPreflight
+  !else
+    ${If} ${Silent}
+      Call DuiPreflight
+    ${EndIf}
+  !endif
   StrCpy $DesktopShortcut "1"
   !insertmacro DuiInitFlagPath
   ${DuiHookInit}
@@ -216,6 +230,7 @@ FunctionEnd
 
 !ifndef BASELINE
 Function .onGUIInit
+  Call DuiPreflight   ; native box + exit code 3 when the system requirements are not met; the UI is never loaded
   DuiInstaller::Init $LANGUAGE "${PRODUCT_NAME}" "${PRODUCT_DIR}"
   Pop $0
   ${If} $0 != "ok"

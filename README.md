@@ -41,6 +41,16 @@ git submodule update --init --recursive
 → 校验位图倍率（`check-assets.ps1`）→ 生成 payload 脚本 → makensis → 校验 Per-Monitor v2 manifest
 → 与经典 MUI2 基线包对比体积（`dist/*-size-report.txt`，UI 增量预算 3 MB）。
 
+## 安装前检查
+
+安装界面出现之前（见 [specs/005-preflight-checks](specs/005-preflight-checks/spec.md)）：
+
+- **安装包完整性**：`CRCCheck force`，NSIS 启动时校验整个安装包（耗时超过 1 秒时显示校验进度），损坏时弹出原生的
+  “Installer integrity check has failed”并退出；`/NCRC` 不能跳过。
+- **系统要求**：Windows 10 1507（10.0.10240）或更高版本、x86_64 处理器（或支持 x64 模拟的 ARM64，如 Windows 11 on ARM）、至少 1 GB 物理内存。不满足时用原生提示框列出全部不满足项
+  （含检测值）并以退出码 3 退出，安装界面插件不会加载；静默安装不弹框、只返回退出码 3。测试构建可用 `ABCD_FAKE_WINVER`、
+  `ABCD_FAKE_CPU`、`ABCD_FAKE_RAM_MB` 伪造检测值。
+
 ## 用户协议
 
 首页没有“同意协议”复选框。点击“开始安装”并通过路径检查后，弹出独立的“用户协议”窗口（设计与验收见
