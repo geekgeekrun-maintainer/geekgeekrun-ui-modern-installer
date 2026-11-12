@@ -233,6 +233,8 @@ specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGR
 - `RegisterCallback "agreement" <addr>`：插件在显示用户协议窗口之前同步调用；NSIS 函数把 `$R9` 设为 `skip` 时不显示协议、
   `ShowWelcome` 直接返回 `next`。未注册或返回其它值时行为同 2.0.0。
 - 本项目的用法（`installer.nsi` 的 `DuiAgreementCheck`）：`~/ABCD_INSTALLED_FLAG.txt`（`$PROFILE\${PRODUCT_NAME}_INSTALLED_FLAG.txt`）
-  存在时返回 `skip`。该文件在安装区段最后写入（内容：产品名与版本、安装目录），卸载时删除，安装失败回滚时删除。
+  的内容包含字符串 `1234`（`INSTALLED_FLAG_TOKEN`）时返回 `skip`；文件不存在、无法读取或不含该字符串时返回 `show`。
+  该文件在安装区段最后写入（内容即 `1234`），安装失败回滚时删除；卸载时随用户配置处理：勾选“保留所有配置”（静默卸载
+  总是保留）时保留，否则删除。
 - 测试构建（`TEST_HOOKS`）从环境变量 `ABCD_FLAG_DIR` 读取标记文件所在目录，冒烟测试不会碰到真实的主目录。
 - `GetVersion` 返回 `2.1.0`。

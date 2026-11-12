@@ -37,6 +37,7 @@ Target x86-unicode
 ; ~/ABCD_INSTALLED_FLAG.txt: written after a successful install, deleted by the uninstaller. While it exists the
 ; installer does not show the license agreement (callback "agreement", DuiAgreementCheck).
 !define INSTALLED_FLAG_NAME "${PRODUCT_NAME}_INSTALLED_FLAG.txt"
+!define INSTALLED_FLAG_TOKEN "1234"   ; written by the installer; the agreement is skipped only when the file contains it
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 
 Name "${PRODUCT_NAME}"
@@ -170,13 +171,46 @@ FunctionEnd
 
 !ifndef BASELINE
 ; Callback "agreement" (contract 2.1.0): called by DuiInstaller after "开始安装" passed the path checks, right before
-; the agreement window. Out: $R9 = skip (installed flag present: continue without the agreement) | show.
+; the agreement window. Out: $R9 = skip (the installed flag contains ${INSTALLED_FLAG_TOKEN}: continue without the
+; agreement) | show (missing, unreadable, or without the token).
 Function DuiAgreementCheck
-  ${If} ${FileExists} "$InstalledFlag"
-    StrCpy $R9 "skip"
-  ${Else}
-    StrCpy $R9 "show"
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  StrCpy $R9 "show"
+  StrLen $4 "${INSTALLED_FLAG_TOKEN}"
+  ClearErrors
+  FileOpen $0 "$InstalledFlag" r
+  ${IfNot} ${Errors}
+    ${Do}
+      ClearErrors
+      FileRead $0 $1           ; one line (or 1024 characters) at a time
+      ${If} ${Errors}
+        ${Break}
+      ${EndIf}
+      StrLen $2 $1
+      IntOp $2 $2 - $4         ; last start position of a match
+      StrCpy $3 0
+      ${DoWhile} $3 <= $2
+        StrCpy $5 $1 $4 $3     ; substring at offset $3
+        ${If} $5 == "${INSTALLED_FLAG_TOKEN}"
+          StrCpy $R9 "skip"
+          ${Break}
+        ${EndIf}
+        IntOp $3 $3 + 1
+      ${Loop}
+    ${LoopUntil} $R9 == "skip"
+    FileClose $0
   ${EndIf}
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
 !endif
 
@@ -491,7 +525,7 @@ Section "Install" SEC_INSTALL
   FileOpen $9 "$InstalledFlag" w
   ${IfNot} ${Errors}
     StrCpy $DuiWroteFlag "1"
-    FileWrite $9 "${PRODUCT_NAME} ${PRODUCT_VERSION}$\r$\n$INSTDIR$\r$\n"
+    FileWrite $9 "${INSTALLED_FLAG_TOKEN}"
     FileClose $9
   ${EndIf}
   FileClose $DuiLog
@@ -641,7 +675,6 @@ Section "Uninstall"
   ${DuiUnProgress} 85
   Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
-  Delete "$InstalledFlag"   ; ~/ABCD_INSTALLED_FLAG.txt: the next install shows the agreement again
 
   ${DuiUnStage} un.stage.registry
   ${DuiUnProgress} 90
@@ -653,6 +686,9 @@ Section "Uninstall"
   ${DuiUnProgress} 95
   ${If} $KeepConfig == "0"
     RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}" ; user configuration (research R10)
+    ; ~/ABCD_INSTALLED_FLAG.txt goes with the configuration: kept ("保留所有配置", and always when silent), the next
+    ; install skips the agreement; deleted, it shows the agreement again.
+    Delete "$InstalledFlag"
   ${EndIf}
   Delete "$INSTDIR\dui-install.log"
   Delete "$INSTDIR\dui-hooks-state.ini" ; lifecycle hooks install record (normally already removed with the payload)

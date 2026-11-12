@@ -46,6 +46,8 @@ public static class UnTestMouse {
         [UnTestMouse]::MoveTo($b.X + $b.Width / 2, $b.Y + $b.Height / 2)
         Start-Sleep -Milliseconds 400
     }
+    # ~/ABCD_INSTALLED_FLAG.txt of the silent test installs (session folder from Smoke.psm1, ABCD_FLAG_DIR).
+    function script:Flag { Join-Path $env:ABCD_FLAG_DIR 'ABCD_INSTALLED_FLAG.txt' }
     function script:Install-Target {
         $target = New-TestTarget 'un'
         Start-Process $script:installer -ArgumentList '/S', "/D=$target" -Wait
@@ -143,6 +145,8 @@ Describe 'Uninstall flow' {
         Test-UiaEnabled $next | Should -BeFalse
         Find-UiaElement $w '正在删除文件(*%)' -Like -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
+        # Bar at 100 % and the last shimmer sweep over: the status text becomes "卸载完成".
+        Find-UiaElement $w '卸载完成' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
         $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 5
         Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
@@ -153,6 +157,7 @@ Describe 'Uninstall flow' {
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
         Test-UninstallKey | Should -BeFalse
         Join-Path $script:cfgDir 'settings.ini' | Should -Exist   # "保留所有配置" was checked
+        Flag | Should -Exist                                         # kept with the configuration
     }
 
     It 'deletes the configuration when "保留所有配置" is unchecked' {
@@ -165,6 +170,7 @@ Describe 'Uninstall flow' {
         Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
         $p.WaitForExit(10000) | Should -BeTrue
         $script:cfgDir | Should -Not -Exist
+        Flag | Should -Not -Exist                                    # deleted with the configuration
     }
 
     It 'sends the survey on "下一步" and still finishes when nothing listens' {
@@ -224,6 +230,7 @@ Describe 'Silent uninstall' {
             Join-Path $target 'abcd.exe' | Should -Not -Exist
             Test-UninstallKey | Should -BeFalse
             Join-Path $script:cfgDir 'settings.ini' | Should -Exist
+            Flag | Should -Exist                                     # silent = keep the configuration
             Get-OurUn | Should -BeNullOrEmpty
         } finally { Remove-TestInstall $target }
     }

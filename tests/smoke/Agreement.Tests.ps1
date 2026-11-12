@@ -164,7 +164,7 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
         Remove-Item $script:flagDir -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    It 'is written by a successful install' {
+    It 'is written by a successful install, with the content "1234"' {
         $script:flag | Should -Not -Exist
         $s = Open-Agreement $script:target $script:flagEnv
         try {
@@ -174,11 +174,11 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
             Invoke-UiaElement (Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 60)
             $s.P.WaitForExit(15000) | Should -BeTrue
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
-        $script:flag | Should -Exist
-        Get-Content $script:flag | Should -Contain 'ABCD 1.0.0'
+        Get-Content $script:flag -Raw | Should -Be '1234'
     }
 
-    It 'skips the agreement while the flag exists' {
+    It 'skips the agreement while the flag contains "1234"' {
+        Set-Content $script:flag 'installed: 1234 (any text around it)'
         $p = Start-Installer $script:installer -Environment $script:flagEnv
         try {
             $w = Get-InstallerWindowElement -Process $p
@@ -191,15 +191,29 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
             Invoke-UiaElement (Find-UiaElement $w '完成安装(F)' -TimeoutSec 60)
             $p.WaitForExit(15000) | Should -BeTrue
         } finally { if (-not $p.HasExited) { $p.Kill() } }
-        $script:flag | Should -Exist
+        Get-Content $script:flag -Raw | Should -Be '1234'                          # rewritten by the install
     }
 
-    It 'is deleted by the uninstaller; the next install shows the agreement again' {
+    It 'shows the agreement when the flag does not contain "1234" or cannot be read' {
+        $fresh = New-TestTarget 'agree-flag2'                  # empty folder: no overwrite question first
+        try {
+            Set-Content $script:flag '123 4'
+            $s = Open-Agreement $fresh $script:flagEnv          # throws if the agreement window does not appear
+            $s.P.Kill()
+            Set-Content $script:flag '1234'
+            $lock = [IO.File]::Open($script:flag, 'Open', 'Read', 'None')   # exclusive: the installer cannot read it
+            try {
+                $s = Open-Agreement $fresh $script:flagEnv
+                $s.P.Kill()
+            } finally { $lock.Dispose() }
+        } finally { Remove-TestInstall $fresh }
+    }
+
+    It 'is kept by a silent uninstall (configuration kept)' {
+        Set-Content $script:flag '1234'
         $saved = $env:ABCD_FLAG_DIR
         $env:ABCD_FLAG_DIR = $script:flagDir       # inherited by uninstall.exe and its %TEMP% copy
         try { Remove-TestInstall $script:target } finally { $env:ABCD_FLAG_DIR = $saved }
-        $script:flag | Should -Not -Exist
-        $s = Open-Agreement $script:target $script:flagEnv   # throws if the agreement window does not appear
-        $s.P.Kill()
+        Get-Content $script:flag -Raw | Should -Match '1234'
     }
 }
