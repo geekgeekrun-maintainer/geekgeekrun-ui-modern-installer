@@ -36,7 +36,8 @@ git submodule update --init --recursive
 ./scripts/build.ps1 -InstallMode user -TestHooks -Slow   # 冒烟测试用的慢速安装包
 ```
 
-一次构建依次完成：校验工具链 → 应用 `patches/duilib` → CMake 构建插件 / 演示程序 / 单元测试 → 运行单元测试
+一次构建依次完成：校验工具链 → 应用 `patches/duilib` → CMake 构建插件 / 演示程序 / 单元测试
+→ 检查插件导入表（`verify-imports.ps1`：不得静态导入 Windows 10 1507 没有的 API）→ 运行单元测试
 → 校验位图倍率（`check-assets.ps1`）→ 生成 payload 脚本 → makensis → 校验 Per-Monitor v2 manifest
 → 与经典 MUI2 基线包对比体积（`dist/*-size-report.txt`，UI 增量预算 3 MB）。
 

@@ -64,7 +64,7 @@ AgreementWindow::Result AgreementWindow::Run(HWND owner) {
     DwmSetWindowAttribute(m_hWnd, DWMWA_BORDER_COLOR, &noBorder, sizeof(noBorder));
     m_pm.GetShadow()->SetCornerRadius(8);
 
-    const int dpi = UiState::forcedScale > 0 ? core::ScaleToDpi(UiState::forcedScale) : static_cast<int>(GetDpiForWindow(owner));
+    const int dpi = UiState::forcedScale > 0 ? core::ScaleToDpi(UiState::forcedScale) : dpi::WindowDpi(owner);
     dpi::Apply(m_pm, dpi);
 
     // Centre over the installer window, kept inside its monitor's work area.

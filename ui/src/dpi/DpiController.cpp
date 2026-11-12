@@ -18,6 +18,29 @@ int InitialDpi(HMONITOR* monitorOut) {
     return static_cast<int>(x);
 }
 
+int WindowDpi(HWND hwnd) {
+    using Fn = UINT(WINAPI*)(HWND);
+    static const auto getDpiForWindow =
+        reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+    if (getDpiForWindow) {
+        if (const UINT dpi = getDpiForWindow(hwnd)) return static_cast<int>(dpi);
+    }
+    UINT x = 96, y = 96;
+    if (FAILED(GetDpiForMonitor(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &x, &y)) || x == 0) x = 96;
+    return static_cast<int>(x);
+}
+
+int SystemDpi() {
+    using Fn = UINT(WINAPI*)();
+    static const auto getDpiForSystem =
+        reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForSystem"));
+    if (getDpiForSystem) return static_cast<int>(getDpiForSystem());
+    HDC dc = GetDC(nullptr);
+    const int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96;
+    if (dc) ReleaseDC(nullptr, dc);
+    return dpi > 0 ? dpi : 96;
+}
+
 void Apply(CPaintManagerUI& pm, int dpi) {
     if (static_cast<int>(pm.GetDPIObj()->GetDPI()) == dpi && pm.GetDPIObj()->GetScale() == static_cast<UINT>(core::DpiToScale(dpi)))
         return;

@@ -57,6 +57,10 @@ if (-not $InstallerOnly) {
     & $cmake --build --preset $preset
     if ($LASTEXITCODE) { throw 'CMake build failed' }
 
+    Step 'Checking plug-in imports (Windows 10 1507)'
+    & (Join-Path $PSScriptRoot 'verify-imports.ps1') -Dll (Join-Path $buildDir "ui\$Config\DuiInstaller.dll"), (Join-Path $buildDir "hookrunner\$Config\HookRunner.dll")
+    if ($LASTEXITCODE) { throw 'Import check failed' }
+
     if (-not $SkipTests) {
         Step 'Unit tests'
         & (Join-Path $buildDir "tests\unit\$Config\core_tests.exe")

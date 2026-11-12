@@ -5,6 +5,7 @@
 
 #include "app/Log.h"
 #include "app/WebPane.h"
+#include "dpi/DpiController.h"
 
 namespace dui {
 namespace {
@@ -135,7 +136,7 @@ private:
         zoom.vt = VT_I4;
         // Without DOCHOSTUIFLAG_DPI_AWARE, mshtml in this (Per-Monitor-v2) process renders at 96/system-DPI of the
         // optical zoom: compensate so the page ends up at DuiLib's scale (research R5).
-        zoom.lVal = MulDiv(scale_, static_cast<int>(GetDpiForSystem()), 96);
+        zoom.lVal = MulDiv(scale_, dpi::SystemDpi(), 96);
         const HRESULT hr = wb->ExecWB(OLECMDID_OPTICAL_ZOOM, OLECMDEXECOPT_DONTPROMPTUSER, &zoom, nullptr);
         Log(L"agreement: IE zoom %d%% (scale %d%%) -> 0x%08lX", zoom.lVal, scale_, hr);
     }
