@@ -25,7 +25,7 @@
                textpadding="25,2,0,0" mouse="false" accname="@text" />
         <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" width="36" keyboard="false"
                        accname="a11y.btn_min" />
-        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" corner="tr" cornerradius="8" width="40"
+        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" width="40"
                        keyboard="false" accname="a11y.btn_close" />
       </HorizontalLayout>
       <Control mouse="false" />

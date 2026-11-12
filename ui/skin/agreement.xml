@@ -15,7 +15,7 @@
       <GText name="dlg_title" font="6" textcolor="#FF1E1E1E" valign="vcenter" textpadding="28,2,0,0" endellipsis="true"
              resourcetext="true" text="license.title" mouse="false" accname="@text" />
       <CaptionButton name="btn_close" glyph="close" glyphcolor="#FF000000" hoverglyphcolor="#FFFFFFFF" hovercolor="#FFE83A3A"
-                     hoverfade="false" corner="tr" cornerradius="8" width="46" height="40" keyboard="false"
+                     hoverfade="false" width="46" height="40" keyboard="false"
                      accname="a11y.dlg_close" />
     </HorizontalLayout>
     <VerticalLayout name="web_host" bkcolor="#FFFFFFFF" accname="a11y.agreement_page" />

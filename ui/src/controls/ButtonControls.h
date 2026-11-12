@@ -30,7 +30,7 @@ private:
 };
 
 // Window caption button (FR-002/003/004, design figure 2): white vector glyph; on hover a vertical
-// gradient from `hovercolor` to transparent; `corner="tr"` clips the hover wash to the window corner.
+// gradient from `hovercolor` to transparent. The wash is a plain rectangle: the window / card clips it.
 // Also used for the dialog card's close button (black glyph, white on hover).
 // Options: glyphcolor, hoverglyphcolor, glyphsize, hoverfade="false".
 class CaptionButtonUI : public CButtonUI {
@@ -43,8 +43,6 @@ public:
 private:
     bool close_ = false;
     Gdiplus::Color hover_{255, 0x3A, 0xA8, 0xE0};
-    bool cornerTR_ = false;
-    float cornerRadius_ = 8.0f;
     Gdiplus::Color glyph_{255, 255, 255, 255};  // glyphcolor
     Gdiplus::Color hoverGlyph_{0, 0, 0, 0};       // hoverglyphcolor (alpha 0 = same as glyphcolor)
     float glyphSize_ = 18.0f;                    // glyphsize (96-DPI px)

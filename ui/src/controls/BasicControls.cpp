@@ -193,7 +193,22 @@ bool BoxUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) {
         Gdiplus::SolidBrush brush(fill_);
         g.FillPath(&brush, &path);
     }
+    // Children are clipped to the rounded box, so their own backgrounds can be plain rectangles (e.g. the dialog's
+    // close button hover): the box's shape cuts their corners. The anti-aliased border drawn afterwards covers the
+    // stair-stepped edge of the (aliased) clip region.
+    HRGN previous = CreateRectRgn(0, 0, 0, 0);
+    const bool hadClip = GetClipRgn(hDC, previous) == 1;
+    const int diameter = static_cast<int>(gfx::S(this, radius_) * 2.0f + 0.5f);
+    HRGN rounded = diameter > 0 ? CreateRoundRectRgn(m_rcItem.left, m_rcItem.top, m_rcItem.right + 1, m_rcItem.bottom + 1,
+                                                     diameter, diameter)
+                                : nullptr;
+    if (rounded) ExtSelectClipRgn(hDC, rounded, RGN_AND);
     const bool result = CHorizontalLayoutUI::DoPaint(hDC, rcPaint, pStopControl);
+    if (rounded) {
+        SelectClipRgn(hDC, hadClip ? previous : nullptr);
+        DeleteObject(rounded);
+    }
+    DeleteObject(previous);
     {
         // Border last so child backgrounds never cover it.
         Gdiplus::Graphics g(hDC);

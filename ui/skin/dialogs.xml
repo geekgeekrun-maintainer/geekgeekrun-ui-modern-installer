@@ -17,7 +17,7 @@
                card the glyph is black; while hovered the button is solid red (the start colour of btn_close's fade)
                with a white glyph. -->
           <CaptionButton name="dlg_close" glyph="close" glyphcolor="#FF000000" hoverglyphcolor="#FFFFFFFF" hovercolor="#FFE83A3A" hoverfade="false"
-                         corner="tr" cornerradius="7" width="40" height="38" padding="12,1,0,0" keyboard="false"
+                         width="40" height="38" padding="12,1,0,0" keyboard="false"
                          accname="a11y.dlg_close" />
         </HorizontalLayout>
         <ScrollArea name="dlg_scroll" padding="0,6,23,10">

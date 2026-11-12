@@ -96,7 +96,7 @@ bool GradientButtonUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCo
             break;
         }
         case Style::Flat: {
-            gfx::AddRoundRect(path, r, radius, gfx::kTR | gfx::kBR);
+            path.AddRectangle(r);  // the RoundBox around it clips the corners
             if (hot || pushed) {
                 Gdiplus::SolidBrush wash(pushed ? Gdiplus::Color(255, 0xE2, 0xE6, 0xEA) : Gdiplus::Color(255, 0xEE, 0xF1, 0xF4));
                 g.FillPath(&wash, &path);
@@ -124,8 +124,6 @@ LPVOID CaptionButtonUI::GetInterface(LPCTSTR name) {
 void CaptionButtonUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
     if (_tcsicmp(name, L"glyph") == 0) close_ = _tcsicmp(value, L"close") == 0;
     else if (_tcsicmp(name, L"hovercolor") == 0) hover_ = gfx::ParseColor(value, hover_);
-    else if (_tcsicmp(name, L"corner") == 0) cornerTR_ = _tcsicmp(value, L"tr") == 0;
-    else if (_tcsicmp(name, L"cornerradius") == 0) cornerRadius_ = static_cast<float>(_wtof(value));
     else if (_tcsicmp(name, L"glyphcolor") == 0) glyph_ = gfx::ParseColor(value, glyph_);
     else if (_tcsicmp(name, L"hoverglyphcolor") == 0) hoverGlyph_ = gfx::ParseColor(value, hoverGlyph_);
     else if (_tcsicmp(name, L"glyphsize") == 0) glyphSize_ = static_cast<float>(_wtof(value));
@@ -145,9 +143,10 @@ bool CaptionButtonUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCon
     gfx::Prepare(g);
     if (hot) {
         Gdiplus::Color top = pushed ? gfx::Mix(hover_, Gdiplus::Color(255, 0, 0, 0), 0.15f) : hover_;
+        // Always a plain rectangle: the window / card it sits in clips it to its own (rounded or square) frame
+        // (RootUI corner mask, BoxUI clip, DWM corners), so no blank corner is left on a square frame.
         Gdiplus::GraphicsPath path;
-        if (cornerTR_) gfx::AddRoundRect(path, r, gfx::S(this, cornerRadius_), gfx::kTR);
-        else path.AddRectangle(r);
+        path.AddRectangle(r);
         if (hoverFade_) {
             Gdiplus::LinearGradientBrush brush(Gdiplus::PointF(r.X, r.Y - 1), Gdiplus::PointF(r.X, r.GetBottom()), top,
                                                gfx::WithAlpha(top, 0));
