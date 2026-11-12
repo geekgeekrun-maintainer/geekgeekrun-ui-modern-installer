@@ -42,6 +42,22 @@
 - [X] T017 DPI 截图 100% / 150% / 200% / 250%（WebView2 与 IE）→ `specs/004-agreement-dialog/review/`
 - [X] T018 检查安装结束后 `%TEMP%` 中无 `agreement.html` / `wv2` 残留（SC-005）
 
+## Phase 7: 验收后的修正与追加（2026-11-12 / 13）
+
+- [X] T019 Windows 10 1507 无法加载（“无法加载安装界面： 2052”）：`dpi::WindowDpi` / `dpi::SystemDpi` 运行时查找
+  `GetDpiForWindow` / `GetDpiForSystem`；新增 `scripts/verify-imports.ps1` 并接入 `build.ps1`（FR-023）
+- [X] T020 测试：`Wait-WelcomeReady`（首页淡入期间点击会丢失），`Open-Agreement` 失败时结束自己启动的安装程序
+- [X] T021 角上按钮直角：`CaptionButton` 删 `corner` / `cornerradius`，`BoxUI` 裁切子控件，flat 按钮直角（FR-024）
+- [X] T022 原生文字 ClearType 渲染：`gfx::PrepareText`（FR-025）
+- [X] T023 已安装标记 + 插件契约 2.1.0 回调 `agreement`：`installer.nsi`（写入 / 回滚 / 卸载删除、`DuiAgreementCheck`）、
+  `App::AgreementRequired`、`WelcomePage::AskAgreement`；测试构建 `ABCD_FLAG_DIR`；契约测试版本 2.1.0（FR-020、FR-021）
+- [X] T024 标记内容 `1234`、包含判断（逐行）、随“保留所有配置”保留 / 删除；`Agreement.Tests` / `Uninstall.Tests` 覆盖
+- [X] T025 卸载进度结束后状态文字“卸载完成”：`ShimmerProgressUI::ShimmerFinished`、`UninstallProgressPage::UpdateStatus`（FR-022）
+- [X] T026 WebView2 数据目录：创建前探测可写、每次打开新目录、异步失败 / 超时时结束浏览器进程；`DUI_WEBVIEW2_DATA` 回归测试（FR-026）
+- [X] T027 文档同步：spec FR-020..026、plan、data-model、research R10..R14、contracts（plugin-contract-delta、skin-resources-delta）、
+  002 spec / plan / quickstart 的卸载完成网址
+
 ## Dependencies
 
 T001–T002 → T008；T003–T007 → T009；T009 → T010 → T011 → T012；T013 依赖 T009；T016–T018 最后。
+T023 → T024；T019–T022、T025、T026 相互独立。

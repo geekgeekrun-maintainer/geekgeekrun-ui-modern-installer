@@ -1,6 +1,8 @@
 // WebView2 host for the agreement page (specs/004-agreement-dialog research R2). The loader is linked statically
 // (WebView2LoaderStatic.lib), so setup.exe ships no WebView2Loader.dll; the Evergreen runtime may be missing, in
 // which case Navigate() fails and the agreement window falls back to the IE control.
+#include <shlobj.h>
+#include <tlhelp32.h>
 #include <wrl.h>
 
 #include "WebView2.h"  // DuiLib's copy of the SDK header (third_party/duilib/DuiLib)
@@ -18,6 +20,29 @@ namespace {
 std::vector<HANDLE>& ClosedBrowsers() {
     static std::vector<HANDLE> handles;
     return handles;
+}
+
+// The WebView2 browser process shows its own modal "无法读取和写入其数据目录" box when it cannot use the user data
+// folder, and the API cannot turn that off. So the folder is checked first: created (with its parents) and a
+// file written into it. If that fails, WebView2 is not started at all and the agreement falls back to IE.
+bool DataFolderWritable(const std::wstring& dir) {
+    const int r = SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+    if (r != ERROR_SUCCESS && r != ERROR_ALREADY_EXISTS && r != ERROR_FILE_EXISTS) {
+        Log(L"agreement: WebView2 data folder %s cannot be created (%d)", dir.c_str(), r);
+        return false;
+    }
+    const std::wstring probe = dir + L"\\write-probe.tmp";
+    HANDLE f = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        Log(L"agreement: WebView2 data folder %s is not writable (%lu)", dir.c_str(), GetLastError());
+        return false;
+    }
+    DWORD written = 0;
+    const bool ok = WriteFile(f, "ok", 2, &written, nullptr) && written == 2;
+    CloseHandle(f);
+    if (!ok) Log(L"agreement: WebView2 data folder %s: write failed", dir.c_str());
+    return ok;
 }
 
 class WebView2Pane : public WebPane {
@@ -45,6 +70,7 @@ public:
         }
         Log(L"agreement: WebView2 runtime %s", version);
         CoTaskMemFree(version);
+        if (!DataFolderWritable(dataDir_)) return false;  // no browser process, no error box: IE instead
         auto alive = alive_;
         const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
             nullptr, dataDir_.c_str(), nullptr,
@@ -217,6 +243,23 @@ private:
 };
 
 }  // namespace
+
+void TerminateOwnWebViewBrowsers() {
+    // The browser process is a direct child of ours; its renderer / GPU processes are its children and exit with it.
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W pe{sizeof(pe)};
+    const DWORD self = GetCurrentProcessId();
+    for (BOOL more = Process32FirstW(snap, &pe); more; more = Process32NextW(snap, &pe)) {
+        if (pe.th32ParentProcessID != self || _wcsicmp(pe.szExeFile, L"msedgewebview2.exe") != 0) continue;
+        if (HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID)) {
+            TerminateProcess(h, 1);
+            CloseHandle(h);
+            Log(L"agreement: terminated WebView2 browser process %lu", pe.th32ProcessID);
+        }
+    }
+    CloseHandle(snap);
+}
 
 void WaitForWebViewExit(DWORD ms) {
     auto& handles = ClosedBrowsers();

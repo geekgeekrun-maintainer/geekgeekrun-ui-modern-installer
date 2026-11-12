@@ -135,7 +135,15 @@ void AgreementWindow::StartEngine(bool ie) {
     cb.tabOut = [this](bool forward) { FocusButton(forward ? L"btn_disagree" : L"btn_agree"); };
     const int scale = static_cast<int>(m_pm.GetDPIObj()->GetScale());
     if (!ie) {
-        pane_ = CreateWebView2Pane(m_hWnd, pluginDir_ + L"\\wv2", cb);
+        // A new user data folder for every opening: the browser process of the previous one may still be exiting
+        // and holding its folder, which makes WebView2 show "无法读取和写入其数据目录". All of them are inside
+        // $PLUGINSDIR, deleted when the installer exits. DUI_WEBVIEW2_DATA (tests) forces a folder, e.g. an
+        // unwritable one.
+        static int opening = 0;
+        const std::wstring forcedData = GetEnv(L"DUI_WEBVIEW2_DATA");
+        const std::wstring dataDir =
+            forcedData.empty() ? pluginDir_ + L"\\wv2\\" + std::to_wstring(++opening) : forcedData;
+        pane_ = CreateWebView2Pane(m_hWnd, dataDir, cb);
         pane_->SetScale(scale);
         LayoutWeb();
         if (pane_->Navigate(url_)) {
@@ -178,6 +186,8 @@ void AgreementWindow::OnWebFailed() {
     }
     Log(L"agreement: WebView2 failed, falling back to IE");
     KillTimer(m_hWnd, kTimerWebView2);
+    pane_.reset();
+    TerminateOwnWebViewBrowsers();  // also closes an error box the browser process may be showing
     StartEngine(true);
 }
 
@@ -282,6 +292,8 @@ LRESULT AgreementWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
             KillTimer(m_hWnd, kTimerWebView2);
             if (!ready_ && !usingIe_) {
                 Log(L"agreement: WebView2 not ready after %u ms", kWebView2TimeoutMs);
+                pane_.reset();
+                TerminateOwnWebViewBrowsers();  // e.g. stuck behind its own error box
                 StartEngine(true);
             }
             return 0;

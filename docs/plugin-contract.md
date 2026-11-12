@@ -217,7 +217,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 | `ShowFinish` | 先动作，再 `1` \| `0`（创建桌面快捷方式） | 先动作，再 `1` \| `0`（查看Readme），再 `1` \| `0`（访问 example.com） |
 
 - “创建桌面快捷方式”从完成页移到首页（`welcome.xml` 的 `chk_shortcut`），快捷方式改在安装区段内创建，回滚时一并删除。
-- 完成页的 `chk_shortcut` 换成 `chk_readme`、`chk_website`；由脚本在钩子点 6 之后打开 `$INSTDIR\readme.txt` 与网址
+- 完成页的 `chk_shortcut` 换成 `chk_readme`、`chk_website`；由脚本在钩子点 6 之后打开 `$INSTDIR\readme.txt`（当前用户安装用记事本；所有用户安装经 Explorer 用默认编辑器，避免以管理员身份运行）与网址
   （经 Explorer，以用户的普通权限打开；测试构建只记录到 `%TEMP%\abcd-finish-open.txt`）。
 - 卸载完成页按钮的快捷键从 L 改为 C（“关闭(C)”）。
 - 其它函数的语义不变。
@@ -226,7 +226,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 
 导出函数与返回值不变。`ShowWelcome` 返回 `next` 之前多了一步用户协议窗口（见上文）；首页不再有 `chk_agree` / `link_license`。
 皮肤资源的删改见 specs/004-agreement-dialog/contracts/skin-resources-delta.md，网页与原生窗口的接口见
-specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGREEMENT_ENGINE=ie` 强制使用 IE 控件显示协议。
+specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGREEMENT_ENGINE=ie` 强制使用 IE 控件显示协议；`DUI_WEBVIEW2_DATA=<目录>` 指定 WebView2 用户数据目录（不可写时直接回落 IE，不出现 WebView2 的错误框）。
 
 ## v2.1.0：`agreement` 回调（只新增）
 

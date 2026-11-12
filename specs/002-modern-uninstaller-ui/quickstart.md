@@ -15,5 +15,5 @@
 ./scripts/survey-listener.ps1
 ```
 
-4. 完成页点“关闭(L)”，默认浏览器打开 `https://examples.com/`。
+4. 完成页点“关闭(C)”，默认浏览器打开 `http://example.com/uninstall-survey?os=…&version=1.0.0&product=ABCD`。
 5. 自动化：`./scripts/test.ps1`（含新增 `tests/smoke/Uninstall.Tests.ps1`）。

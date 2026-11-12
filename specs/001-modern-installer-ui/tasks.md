@@ -207,7 +207,7 @@ description: "Task list for 001-modern-installer-ui"
 
 ### Implementation for User Story 4
 
-- [X] T079 [US4] 新建 `ui/src/controls/CaptionButtonUI.h` / `.cpp`：`glyph=min|close` 白色矢量图标（线宽随 DPI 缩放）；悬停时背景为从 `hovercolor` 到透明的竖向渐变（最小化 `#3AA8E0`，关闭 `#E83A3A`），按下时颜色加深 15%；`corner="tr"` 时用窗口圆角裁剪悬停背景的右上角；禁用时图标 40% 不透明且不响应悬停；在 ControlFactory 注册，并在 `ui/skin/window.xml` 中替换占位按钮
+- [X] T079 [US4] 新建 `ui/src/controls/CaptionButtonUI.h` / `.cpp`：`glyph=min|close` 白色矢量图标（线宽随 DPI 缩放）；悬停时背景为从 `hovercolor` 到透明的竖向渐变（最小化 `#3AA8E0`，关闭 `#E83A3A`），按下时颜色加深 15%；`corner="tr"` 时用窗口圆角裁剪悬停背景的右上角；禁用时图标 40% 不透明且不响应悬停；在 ControlFactory 注册，并在 `ui/skin/window.xml` 中替换占位按钮（004 起删除 `corner` / `cornerradius`：悬停背景一律直角，由窗口 / 卡片外形裁切，见 specs/004-agreement-dialog T021）
 - [X] T080 [US4] 在 `ui/src/app/InstallerWindow.cpp` 中实现关闭行为：首页（含 Esc）弹 ConfirmDialog（`confirm.exit`），选 “是” 则 `ShowWelcome` 返回 `cancel`；进度页禁用 `btn_close`；完成页关闭等同 “完成安装”；最小化在任何页面都可用
 - [X] T081 [US4] 在 `ui/src/app/InstallerWindow.cpp` 中重写 `OnNcHitTest`：标题、头图、轮播、完成页背景这些非交互区域返回 `HTCAPTION`；按钮、编辑框、复选框、链接、轮播箭头和圆点返回 `HTCLIENT`；窗口不可调整大小
 - [ ] T082 [US4] 圆角与阴影精修：调整 `ui/skin/window.xml` 的阴影参数（大小 16、偏移 0,4、暗度约 25%），对照图1、图5 的设计稿；在 Win10 与 Win11 各截图一次，保存到 `specs/001-modern-installer-ui/review/`

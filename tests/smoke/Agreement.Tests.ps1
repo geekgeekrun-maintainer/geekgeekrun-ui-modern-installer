@@ -12,12 +12,17 @@ BeforeAll {
     # Starts the installer, enters the path, clicks "开始安装" and returns the agreement window.
     function script:Open-Agreement([string] $Target, [hashtable] $Environment = @{}) {
         $p = Start-Installer $script:installer -Environment $Environment
-        $w = Get-InstallerWindowElement -Process $p
-        Wait-WelcomeReady $w
-        $edit = Find-UiaElement $w '安装路径'
-        Wait-Until { Set-UiaValue $edit $Target; (Get-UiaValue $edit) -eq $Target } -TimeoutSec 10 -Message 'path set'
-        Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-        [pscustomobject]@{ P = $p; W = $w; A = (Get-AgreementWindow $w) }
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            $edit = Find-UiaElement $w '安装路径'
+            Wait-Until { Set-UiaValue $edit $Target; (Get-UiaValue $edit) -eq $Target } -TimeoutSec 10 -Message 'path set'
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            [pscustomobject]@{ P = $p; W = $w; A = (Get-AgreementWindow $w) }
+        } catch {
+            if (-not $p.HasExited) { $p.Kill() }   # never leave an installer (and its locked dist\*.exe) behind
+            throw
+        }
     }
     function script:Reopen($s) {
         Invoke-UiaElement (Find-UiaElement $s.W '开始安装(I)')
@@ -136,6 +141,24 @@ Describe 'Agreement window (IE fallback)' {
             $s.P.WaitForExit(15000) | Should -BeTrue
             Join-Path $script:target 'abcd.exe' | Should -Exist
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+
+    It 'falls back to IE without the WebView2 error box when WebView2 cannot use its data folder' {
+        # Missing and uncreatable / existing but read-only: WebView2 would show "无法读取和写入其数据目录" itself.
+        $fresh = New-TestTarget 'agree-wv2data'                 # empty folder: no overwrite question first
+        foreach ($dataDir in "$env:WINDIR\System32\abcd-wv2-test", $env:WINDIR) {
+            $s = Open-Agreement $fresh @{ DUI_AUTOMATION = '1'; DUI_WEBVIEW2_DATA = $dataDir }
+            try {
+                Wait-Until { Get-AgreementEngine $s.A } -TimeoutSec 20 -Message 'page window'
+                Get-AgreementEngine $s.A | Should -Be 'ie' -Because $dataDir
+                @(Get-AgreementIeInputs $s.A).Count | Should -Be 7
+                $boxes = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children',
+                    [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*数据目录*' })
+                $boxes.Count | Should -Be 0 -Because 'WebView2 must not show its data folder error box'
+                @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+                    Where-Object { $_.ParentProcessId -eq $s.P.Id }).Count | Should -Be 0
+            } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+        }
     }
 
     It '"我不同意上方协议" closes the IE agreement and keeps the welcome page' {

@@ -25,3 +25,13 @@
 ## 首页布局
 
 `chk_shortcut` 移到原复选框行的最左侧（图3）。
+
+## 验收后追加（2026-11-12）
+
+- 文案：`un.progress.done` = “卸载完成” | “Uninstall complete”（卸载进度页结束后的状态文字）。
+- `CaptionButton`：删除 `corner` / `cornerradius` 属性（`window.xml`、`window_un.xml`、`dialogs.xml`、`agreement.xml`）。悬停背景
+  一律为直角矩形，由所在窗口 / 卡片的外形裁切：主窗口由 `RootUI` 的抗锯齿圆角遮罩、协议窗口由 DWM（Windows 11 圆角，
+  Windows 10 直角）、对话框卡片由 `RoundBox` 裁切。
+- `RoundBox`（`BoxUI`）：子控件按圆角矩形裁切，边框最后绘制（盖住裁切边缘）；`GradientButton style="flat"` 的悬停背景也改为直角。
+- 文字渲染（非皮肤属性，记录于此便于换皮肤时参考）：所有原生文字经 `gfx::DrawText` 以 ClearType 渲染，避免灰度抗锯齿让
+  Microsoft YaHei UI Regular 显得像细体。

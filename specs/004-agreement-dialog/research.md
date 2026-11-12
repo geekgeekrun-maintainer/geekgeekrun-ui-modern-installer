@@ -13,8 +13,13 @@
 ## R2 WebView2 宿主：自写 + 静态 Loader
 
 - **Decision**: `WebView2Pane` 直接调用 `CreateCoreWebView2EnvironmentWithOptions`（静态链接 `WebView2LoaderStatic.lib`，SDK 1.0.2903.40），
-  用户数据目录 `<插件目录>\wv2`（插件 DLL 位于 `$PLUGINSDIR`，NSIS 退出时删除）。先用 `GetAvailableCoreWebView2BrowserVersionString`
+  用户数据目录 `<插件目录>\wv2\<第 n 次打开>`（插件 DLL 位于 `$PLUGINSDIR`，NSIS 退出时删除）。先用 `GetAvailableCoreWebView2BrowserVersionString`
   判断 Runtime 是否存在；不存在、或任一异步步骤失败，回调 `onFailed` 由窗口切换到 IE。
+- **数据目录错误框（2026-11-13）**: 浏览器进程无法使用数据目录时会自己弹出模态的“无法读取和写入其数据目录”，API 无法关闭它，
+  环境创建回调也会一直卡在它后面。因此：(1) 创建环境之前先建目录并写入一个探测文件，失败就不启动 WebView2、直接用 IE；
+  (2) 每次打开协议窗口用新的子目录，避免与上一次尚未退出、仍占着目录的浏览器进程冲突；(3) 异步失败或 10 s 未就绪而改用 IE 时，
+  先结束本进程启动的 msedgewebview2 浏览器进程（连同它可能弹出的错误框）。测试开关 `DUI_WEBVIEW2_DATA` 指定数据目录，
+  冒烟测试用不可创建 / 只读的目录验证“无错误框、回落 IE”。
   设置：`AreDefaultContextMenusEnabled=false`、`AreDevToolsEnabled=false`、`IsZoomControlEnabled=false`、`IsStatusBarEnabled=false`、
   `AreBrowserAcceleratorKeysEnabled=false`（Settings3）、`IsBuiltInErrorPageEnabled=false`。`NavigationStarting` 只放行协议页 URL；
   `NewWindowRequested` 一律 `Handled=TRUE`。`AcceleratorKeyPressed`：Esc → 拒绝。`MoveFocusRequested`：焦点移到原生按钮。
@@ -78,3 +83,36 @@
   - 后端由 `DUI_AGREEMENT_ENGINE=ie` 强制（FR-019），并用网页子窗口类名（`Chrome_WidgetWin_1` / `Internet Explorer_Server`）断言。
   - 不投递 Tab / 空格：测试时窗口不在前台，IE 的加速键处理要求焦点在它的窗口内，投递的 Tab 会被当作“离开网页”。
 - **已知限制**: IE 兜底下，读屏软件能否读到网页内容取决于 mshtml 自己的 MSAA 支持；本机 UIA 检查没有看到网页子元素（WebView2 正常）。
+
+## R10 Windows 10 1507 兼容（2026-11-12）
+
+- **问题**: `GetDpiForWindow` / `GetDpiForSystem` 自 Windows 10 1607 起才有。静态导入使 `DuiInstaller.dll` 在 1507 上整体加载失败，
+  NSIS 不调用 `Init`，`Pop` 弹出的是自己压入的参数 `$LANGUAGE`，于是提示“无法加载安装界面： 2052”。
+- **Decision**: `dpi::WindowDpi` / `dpi::SystemDpi` 用 `GetProcAddress` 查找，缺失时退回 `GetDpiForMonitor`（8.1+）/ 屏幕 DC。
+  `scripts/verify-imports.ps1`（`build.ps1` 在 CMake 构建后调用）用 `dumpbin /imports` 检查两个插件，出现 1507 之后的 DPI 等 API 即失败。
+- **Alternatives**: 延迟加载（`/DELAYLOAD:user32.dll`）——user32 不适合延迟加载，且仍需在调用处判断是否存在。
+
+## R11 原生文字渲染（2026-11-12）
+
+- **问题**: 字体解析无误（GDI+ 得到的就是 Microsoft YaHei UI Regular），但 GDI+ 的灰度抗锯齿（`AntiAliasGridFit`）让笔画很浅，观感接近 Light。
+- **Decision**: 文字使用 `TextRenderingHintClearTypeGridFit`（`gfx::PrepareText`，绘制与测量一致）。所有文字都画在不透明背景上；在分层主窗口中
+  实测 ClearType 生效（出现彩色边缘像素）且没有透明洞。形状仍用灰度抗锯齿。
+- **Alternatives**: 降低 `TextContrast`（变化很小）；用路径描边加粗（不再是 Regular 字形）；改用 DirectWrite（改动过大）。
+
+## R12 角上按钮与圆角裁切（2026-11-12）
+
+- **问题**: 关闭按钮的悬停背景自带右上圆角，窗口为直角时（Windows 10 上的协议窗口，没有 DWM 圆角）露出空白角。
+- **Decision**: 按钮背景一律直角，由外形裁切：主窗口 `RootUI` 圆角遮罩（已有）、协议窗口 DWM、`RoundBox` 用圆角区域裁切子控件后再画抗锯齿边框。
+
+## R13 已安装标记文件（2026-11-12）
+
+- **Decision**: “是否跳过协议”属于安装逻辑，由 NSIS 判断（原则 I）：插件在显示协议前调用新回调 `agreement`（契约 2.1.0），NSIS 的
+  `DuiAgreementCheck` 逐行读取 `~/ABCD_INSTALLED_FLAG.txt`，包含 `1234` 即 `skip`。文件在安装区段最后写入（`1234`），随用户配置保留 / 删除。
+- **测试隔离**: 测试构建从 `ABCD_FLAG_DIR` 读取目录；`Smoke.psm1` 为会话设置该变量（静默安装 / 卸载继承），`Start-Installer` 每次启动用新目录，
+  避免上一个测试留下的标记让协议被跳过，也不碰真实主目录。
+- **Alternatives**: 插件自己检查文件——把安装逻辑放进 UI 层，违反原则 I；`Init` 时一次性传入——不满足“点击时判断”。
+
+## R14 “卸载完成”的时机（2026-11-12）
+
+- **Decision**: `ShimmerProgressUI` 的帧回调在进度页期间持续调用 `UpdateStatus`；卸载已完成、显示到 100% 且 `ShimmerModel::IsFinished`
+  （`FinishShimmer` 之后最后一次扫光结束）时，状态文字换成 `un.progress.done`。不需要额外定时器，也不推迟“下一步”的解锁。

@@ -9,7 +9,7 @@
 为示例产品 “ABCD” 的 `uninstall.exe` 做三页现代化界面（确认页 → 带调查问卷的过程页 → 完成页），复用 001 的
 `DuiInstaller.dll`、窗口框架与控件。NSIS 的 `Section "Uninstall"` 继续负责全部卸载动作；插件新增 5 个导出函数（契约 1.1.0）。
 新增控件：矢量回收图标、标题栏渐变条、下拉框（自绘外框 + 窗口内列表）；多行输入框通过 Duilib 补丁 0003 给 `CEditUI` 增加 `multiline`。
-问卷由插件通过 WinHTTP 后台线程 POST，不等待响应；卸载完成后由脚本通过 explorer 打开 `https://examples.com/`。
+问卷由插件通过 WinHTTP 后台线程 POST，不等待响应；卸载完成后由脚本通过 explorer 打开 `http://example.com/uninstall-survey?os=…&version=…&product=…`（`un.SurveyUrl`，2026-11-12 起）。
 同时基于 001 已提交的 5 项公共修复（圆角白角、滚动条拖动 / 换行、光标、快捷键、模态循环隔离）引入本分支，
 新代码不再犯这些问题（见 [research.md](research.md) R7）。
 

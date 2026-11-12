@@ -37,4 +37,8 @@ std::unique_ptr<WebPane> CreateIePane(CContainerUI* container, WebPane::Callback
 // folder in $PLUGINSDIR locked, and NSIS deletes $PLUGINSDIR right after the plug-in is done (FR-017).
 void WaitForWebViewExit(DWORD ms);
 
+// Ends the WebView2 browser processes started by this process (and with them any error box they show, such as
+// "无法读取和写入其数据目录"). Used before falling back to IE after an asynchronous failure or a timeout.
+void TerminateOwnWebViewBrowsers();
+
 }  // namespace dui
