@@ -116,6 +116,93 @@ tests/            unit（doctest）、contract（插件契约）、smoke（端�
 docs/             plugin-contract.md、hooks.md（钩子打包说明）、hookrunner-contract.md
 ```
 
+## NSIS 脚本一览
+
+入口只有一个：`installer/installer.nsi`（安装程序与卸载程序都由它生成）。其余 `.nsh` 都是被它 `!include` 的头文件，按职责分为四类。
+
+### 1. 安装 / 卸载流程（`installer/include/`）
+
+| 文件 | 用途 | 主要内容 |
+|------|------|----------|
+| `DuiInstaller.nsh` | 安装区段与插件之间的封装层 | `${DuiStage}`（进度页阶段文字）、`${DuiLogDir}` / `${DuiFile}`（释放文件并写入 `dui-install.log`，供回滚和卸载使用；写入失败时在新界面里询问“重试 / 退出”）。**区段代码不直接调用 `DuiInstaller::*`**，只通过这些宏；宏在静默模式下跳过插件，保证 `/S` 安装时根本不释放、不加载插件 |
+| `DuiUninstaller.nsh` | 卸载区段的同类封装 | `${DuiUnStage}`、`${DuiUnProgress}`（卸载进度不经过 NSIS 进度条，由脚本直接告诉插件百分比） |
+| `Validate.nsh` | 安装路径检查 | `DuiValidate`：插件在用户点“开始安装”时通过回调 `validate` 调用；检查磁盘是否存在、剩余空间、是否可写、目录是否非空，结果写进 `$R9` / `$R8`，不在磁盘上留下任何东西 |
+| `Preflight.nsh` | 安装前的系统要求检查 | `DuiPreflight`：Windows 10 1507+、x86_64（或支持 x64 模拟的 ARM64）、≥ 1 GB 内存；不满足时弹原生提示框并以退出码 3 退出，插件不会被加载。测试构建可用 `ABCD_FAKE_*` 伪造检测值 |
+| `DuiHooks.nsh` | 生命周期钩子引擎 | `${DuiHook} <钩子点>`：写上下文文件 → 调用 `HookRunner::Run` 启动命令 → 读取返回值与结果文件 → 按配置继续 / 记录 / 询问 / 中止（必要时回滚）→ 写钩子日志、保存给卸载程序用的安装记录。未配置的钩子点在编译期就不生成任何代码 |
+
+### 2. 钩子配置（构建时用 `build.ps1 -Hooks <文件>` 选择其一，见 [docs/hooks.md](docs/hooks.md)）
+
+| 文件 | 用途 |
+|------|------|
+| `installer/hooks.nsh` | 配置模板：列出 12 个钩子点和每个钩子点可用的 `HOOK_<name>_*` 定义，默认全部关闭 |
+| `installer/hooks/examples/main-exe.nsh` | 示例 1：调用产品自己的命令行（`abcd.exe --hook <上下文> <结果>`） |
+| `installer/hooks/examples/system-exe.nsh` | 示例 2：调用系统自带程序（`reg.exe` 写入 / 删除注册表值） |
+| `installer/hooks/examples/batch.nsh` | 示例 3：随安装包携带的批处理文件（`HOOK_FILES_DIR`），并演示自定义阶段文字 |
+| `installer/hooks/test-hooks.nsh` | 冒烟测试专用：12 个钩子点全部运行 `tests/hooks/record-hook.ps1` 记录上下文 |
+
+### 3. 文案（`installer/lang/`）
+
+| 文件 | 用途 |
+|------|------|
+| `English.nsh` / `SimpChinese.nsh` | NSIS 侧的 `LangString`：进度阶段（`stage.*` / `un.stage.*`）、错误提示（`err.*`）、钩子阶段与错误（`hook.*`）、系统要求提示（`preflight.*`）。界面上的文字（按钮、页面）不在这里，而在插件皮肤 `ui/skin/lang/*.xml` 中 |
+
+### 4. 测试与实验
+
+| 文件 | 用途 |
+|------|------|
+| `tests/contract/common.nsh` | 契约测试脚本（`tests/contract/*.nsi`）的公共部分：用最小的 `.nsi` 直接调用插件导出函数并把结果写到文件 |
+| `installer/spike/*.nsi` | 早期技术验证（DPI 感知、文件写入错误），不参与构建 |
+
+`installer.nsi` 自身负责：编译期参数（产品名、安装模式、`TEST_HOOKS` 等）、页面顺序（`Page custom WelcomeCreate` → `Page instfiles` → `Page custom FinishCreate`，卸载为确认 / 进度 / 完成三页）、`.onInit` / `.onGUIInit`、安装与卸载区段、回滚（`.onInstFailed`）、已安装标记文件、完成页后打开 readme / 网站、卸载后打开问卷网址。
+
+## NSIS 与 DuiLib 如何通讯
+
+DuiLib 界面打包在一个 **NSIS 插件 `DuiInstaller.dll`** 里（DuiLib 静态链接，皮肤 zip 嵌在 DLL 资源中）。NSIS 和它之间只有三种通道，全部定义在 [docs/plugin-contract.md](docs/plugin-contract.md)：
+
+1. **脚本调用插件导出函数**（`DuiInstaller::ShowWelcome` 等）：参数用 NSIS 栈传入（插件从左到右 `Pop`），结果 `Push` 回栈上，脚本再 `Pop`。插件里的 `NsisBridge` 封装了 `pluginapi`（栈、`$INSTDIR` / `$R0..$R9` 等变量的读写）。
+2. **插件回调脚本函数**：脚本用 `GetFunctionAddress` + `DuiInstaller::RegisterCallback <名字> <地址>` 登记函数，插件在需要 NSIS 做决定时用 `extra->ExecuteCodeSegment` 同步执行它，输入输出通过 NSIS 变量传递。现有回调：`validate`（路径检查）、`agreement`（是否跳过用户协议）、`finish_shown` / `un_done_shown`（页面已显示，供钩子点 5 / 11 使用）。
+3. **进度**：安装时插件子类化 NSIS 自己的 instfiles 页进度条（控件 ID 1004），截获 `PBM_SETPOS` / `PBM_SETRANGE32` 转成自绘进度条；卸载时脚本用 `DuiInstaller::SetProgress` 直接给百分比。阶段文字由 `DuiInstaller::SetStage` 传入。
+
+导出函数一览：`GetVersion`、`Init` / `InitUninstaller`、`RegisterCallback`、`ShowWelcome`、`AttachProgress`、`SetStage`、`AskRetry`、`ShowFinish`、`ShowError`、`ShowUninstallConfirm`、`AttachUninstallProgress`、`SetProgress`、`ShowUninstallDone`、`SetBusy`、`HookDialog`、`Close`。
+
+### 一次安装的完整调用顺序
+
+```mermaid
+sequenceDiagram
+    participant N as NSIS 脚本（installer.nsi）
+    participant P as DuiInstaller.dll（DuiLib 窗口）
+    Note over N: 启动：CRC 校验 → .onInit（语言、静默时的系统检查）
+    N->>N: .onGUIInit：DuiPreflight（系统要求，不满足即退出）
+    N->>P: Init lang 产品名 目录名 → ok
+    N->>P: RegisterCallback validate / agreement / finish_shown
+    N->>P: ShowWelcome（Page custom 的 create 函数，模态等待）
+    P->>N: 回调 validate（$INSTDIR → $R9）
+    P->>N: 回调 agreement（→ $R9 = skip / show），需要时显示协议窗口
+    P-->>N: Push 快捷方式标志、next | cancel
+    N->>P: AttachProgress（instfiles 页 show 函数：接管进度条）
+    Note over N: Install 区段在 NSIS 工作线程中运行
+    N->>P: SetStage "解压文件"（工作线程 → 投递到 UI 线程）
+    N->>P: AskRetry（写入失败时；阻塞工作线程直到用户选择）
+    N->>P: ShowFinish（模态等待）
+    P->>N: 回调 finish_shown（钩子点 5）
+    P-->>N: Push website、readme、launch | finish
+    N->>P: Close
+```
+
+### 线程与窗口
+
+- **两个线程**：页面的 create / show 函数和回调运行在 NSIS 的 **UI 线程**；安装区段（`Section`）运行在 NSIS 的 **工作线程**。DuiLib 窗口属于 UI 线程。工作线程里调用的 `SetStage` / `AskRetry` / `SetBusy` / `HookDialog` 由 `UiThreadDispatcher`（一个隐藏的消息窗口）转发到 UI 线程：只更新界面的用 `Post`（不等待），需要用户回答的用 `Send`（工作线程等待，UI 线程照常处理消息，窗口不会“未响应”）。
+- **模态等待**：`ShowWelcome` / `ShowFinish` 等函数在插件内部运行自己的消息循环，直到用户做出选择才返回，NSIS 的页面逻辑因此可以写成“调用 → 取结果”的顺序代码。
+- **NSIS 原生窗口**：NSIS 仍然创建它自己的主窗口与 instfiles 页（进度、安装逻辑依赖它们），`NsisWindowHider` 把它移到屏幕外、全透明、去掉任务栏按钮并禁用；用户看到的只有 DuiLib 窗口。
+- **键盘**：插件在 UI 线程装了 `WH_GETMESSAGE` 钩子，让 DuiLib 的 Tab / 快捷键 / 默认按钮处理在 NSIS 自己的消息循环里也能生效。
+- **插件常驻**：插件通过 `RegisterPluginCallback` 保持加载，直到 NSIS 卸载插件时收到 `NSPIM_UNLOAD` 做清理；`Close` 关闭窗口并等待后台工作（问卷请求、WebView2 浏览器进程）结束，之后 NSIS 删除 `$PLUGINSDIR`。
+
+### 设计原则（宪章原则 I / II）
+
+- **决策全部在 NSIS**：释放文件、注册表、快捷方式、回滚、钩子、是否跳过协议、系统要求……都在脚本里；插件只负责呈现界面和收集用户的选择，不写安装相关的文件或注册表。
+- **静默安装不加载插件**：所有 `DuiInstaller::*` 调用都包在 `${IfNot} ${Silent}` 或上面的宏里，`/S` 时插件既不会被释放也不会被加载，安装结果与界面安装的默认选项一致。
+- **契约有版本**：`GetVersion` 返回契约版本（当前 2.1.0）；删除或改变已有函数为 MAJOR，新增函数 / 回调为 MINOR，契约测试（`tests/contract`）用最小 `.nsi` 驱动每个导出函数。
+
 ## 换品牌
 
 替换 `ui/skin/images` 中的图片（每张 6 个倍率：1x、@125、@150、@175、@200、@250，可先用
