@@ -13,6 +13,7 @@ BeforeAll {
     function script:Open-Agreement([string] $Target, [hashtable] $Environment = @{}) {
         $p = Start-Installer $script:installer -Environment $Environment
         $w = Get-InstallerWindowElement -Process $p
+        Wait-WelcomeReady $w
         $edit = Find-UiaElement $w '安装路径'
         Wait-Until { Set-UiaValue $edit $Target; (Get-UiaValue $edit) -eq $Target } -TimeoutSec 10 -Message 'path set'
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')

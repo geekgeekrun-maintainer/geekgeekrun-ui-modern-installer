@@ -190,6 +190,15 @@ function Set-AgreementClauses {
     }
 }
 
+# The welcome page is shown (faded in) just before it starts handling input; until then clicks are dropped and
+# the path box is still empty. Waits until the page has filled in its default path.
+function Wait-WelcomeReady {
+    param([Parameter(Mandatory)] $Window, [int] $TimeoutSec = 15)
+    $edit = Find-UiaElement $Window '安装路径' -TimeoutSec $TimeoutSec
+    Wait-Until { (Get-UiaValue $edit) } -TimeoutSec $TimeoutSec -Message 'welcome page ready'
+    Start-Sleep -Milliseconds 300
+}
+
 # The usual path after "开始安装": check all clauses, agree, wait until the agreement window is gone.
 function Complete-Agreement {
     param([Parameter(Mandatory)] $Window, [int] $TimeoutSec = 20)
@@ -201,5 +210,5 @@ function Complete-Agreement {
 
 Export-ModuleMember -Function Get-InstallerWindowElement, Get-UiaElements, Find-UiaElement, Invoke-UiaElement,
     Get-UiaToggle, Set-UiaToggle, Set-UiaValue, Get-UiaValue, Test-UiaEnabled, Wait-Until,
-    Get-AgreementWindow, Get-AgreementEngine, Get-AgreementCheckBoxes, Get-AgreementIeInputs, Set-AgreementClauses,
+    Wait-WelcomeReady, Get-AgreementWindow, Get-AgreementEngine, Get-AgreementCheckBoxes, Get-AgreementIeInputs, Set-AgreementClauses,
     Complete-Agreement
