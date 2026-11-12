@@ -79,6 +79,7 @@
   <Text id="un.contact.wechat" value="微信" />
   <Text id="un.next" value="下一步(&amp;N)" />
   <Text id="un.progress.initial" value="准备卸载" />
+  <Text id="un.progress.done" value="卸载完成" />
   <Text id="un.done" value="{product} 已卸载成功" />
   <Text id="un.close" value="关闭(&amp;C)" />
   <Text id="a11y.memo" value="建议" />

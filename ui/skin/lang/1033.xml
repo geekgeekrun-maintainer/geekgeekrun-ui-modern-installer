@@ -79,6 +79,7 @@
   <Text id="un.contact.wechat" value="WeChat" />
   <Text id="un.next" value="Next(&amp;N)" />
   <Text id="un.progress.initial" value="Preparing" />
+  <Text id="un.progress.done" value="Uninstall complete" />
   <Text id="un.done" value="{product} was uninstalled" />
   <Text id="un.close" value="&amp;Close" />
   <Text id="a11y.memo" value="Suggestions" />

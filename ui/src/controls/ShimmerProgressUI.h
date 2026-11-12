@@ -27,6 +27,8 @@ public:
     void Stop();
     // The install / uninstall has finished: the current sweep ends normally, then no more shimmer.
     void FinishShimmer() { shimmer_.Finish(core::ShimmerModel::Clock::now()); }
+    // The last sweep after FinishShimmer() has run out (no more highlight is drawn).
+    bool ShimmerFinished() const { return shimmer_.IsFinished(core::ShimmerModel::Clock::now()); }
     // Called on every frame (UI thread) so the page can refresh its status text.
     void SetFrameCallback(std::function<void()> cb) { onFrame_ = std::move(cb); }
 

@@ -104,8 +104,15 @@ void UninstallProgressPage::SetProgress(int percent) {
 void UninstallProgressPage::UpdateStatus() {
     const int percent = Percent();
     const std::wstring stage = stage_.empty() ? LangText(L"un.progress.initial") : stage_;
-    const std::wstring text =
+    std::wstring text =
         ReplaceAll(ReplaceAll(LangText(L"progress.format"), L"{stage}", stage), L"{percent}", std::to_wstring(percent));
+    // Once the uninstall is complete, the bar shows 100 % and the last shimmer sweep has run out: "卸载完成".
+    // UpdateStatus runs on every frame of the bar, so this switches right when the sweep ends.
+    if (completed_) {
+        auto* bar = Bar(w_);
+        if (!bar || (bar->ShimmerFinished() && bar->Mapper().IsDisplayComplete(std::chrono::steady_clock::now())))
+            text = LangText(L"un.progress.done");
+    }
     if (text == lastStatus_) return;
     lastStatus_ = text;
     if (auto* label = w_.Find<CControlUI>(L"lbl_status")) {
