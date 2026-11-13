@@ -55,14 +55,24 @@
 
 | 字段 | 变量 | 说明 |
 |------|------|------|
+| 命中标记 | `$LegacyFound` | `1` = 至少命中一条（决定是否新增 `stage.legacy` 阶段，见 §4） |
+| 共命中几条 | `$LegacyCount` | `1` 或 `2`，用于阶段文字 `(n/2)`（FR-026） |
 | 来源 | `$LegacyKind` | `early`（早期安装包）\| `self`（本安装包上一版） |
 | 卸载注册项根 | `$LegacyHive` | `HKLM` \| `HKCU` |
 | 卸载注册项路径 | `$LegacyUninstKey` | 形如 `Software\Microsoft\Windows\CurrentVersion\Uninstall\<id>` |
 | 卸载程序 | `$LegacyUninstaller` | 来自 `UninstallString`，去掉引号与参数（旧脚本的 `func_361` 做的是同一件事） |
 | 安装目录 | `$LegacyDir` | 来自卸载项的 `InstallLocation`；缺失时取卸载程序所在目录 |
-| 主程序 | `$LegacyExe` | 早期：`geekgeekrun.exe`；本安装包上一版：`$INSTDIR\${PRODUCT_EXE}` 的 `InstallLocation` + `DisplayIcon` 推导，失败则跳过终止步骤 |
+| 主程序 | `$LegacyExe` | 早期：`geekgeekrun.exe`；本安装包上一版：`InstallLocation` + `DisplayIcon` 推导，失败则跳过终止步骤 |
 
 **判定为「旧版本」的条件**：卸载注册项存在，且 `DisplayName` 非空（避免把残留的空键当成安装）。
+
+**两个维度**（两者正交，都要覆盖）：
+
+- **来源**：`early` / `self`（spec FR-010）。
+- **范围**：`machine`（HKLM）/ `user`（HKCU）（spec FR-004、FR-007）。
+
+清理按「范围」逐个进行：本次安装为机器级时，即使决定范围的是机器级记录，也 MUST 再去 HKCU 找一次用户级记录并清理（FR-007）；
+反之用户级安装不碰 HKLM。这一条与「来源」无关，两类来源都适用。
 
 ---
 
@@ -70,10 +80,16 @@
 
 | 结局 | 判据 | 对流程的影响 |
 |------|------|--------------|
-| `cleaned` | 子进程退出码 0 或 3010/1641（需要重启类视为成功），且卸载注册项已消失 | 无 |
+| `cleaned` | 子进程退出码 0 或 3010/1641（需要重启类视为成功），且**复核**卸载注册项已消失 | 无 |
 | `dead-key` | 卸载注册项在，但 `$LegacyUninstaller` 文件不存在 | 删除该注册项；**不算失败**（FR-042） |
-| `failed` | 退出码非 0 且不属于「需要重启」；或 `WaitForSingleObject` 返回 `WAIT_TIMEOUT`(258)；或清理结束但卸载注册项仍在 | 记日志，继续安装（FR-040） |
-| `open-failed` | `ShellExecuteEx` 返回假（UAC 被拒、文件损坏、路径过长） | 记日志，继续安装 |
+| `failed` | 退出码非 0 且不属于「需要重启」；或 `WaitForSingleObject` 返回 `WAIT_TIMEOUT`(258)；或子进程结束后复核注册项**仍在** | 记日志，继续安装（FR-040） |
+| `open-failed` | `ShellExecuteEx` 返回假（文件损坏、路径过长等） | 记日志，继续安装 |
+
+`cleaned` 与 `failed` 的分界必须靠**复核**（子进程退出后再读一次卸载注册项），不能只看退出码：
+旧卸载器可能返回 0 却因为权限不足而没删掉键。
+
+**阶段文字**（FR-026）：只命中一条时上报 `stage.legacy`；命中两条时在同一阶段文字后追加 `(1/2)`、`(2/2)`。
+不新增第二个 LangString——阶段文案保持不变，计数作为参数拼接。
 
 **落日志格式**（写入 `$INSTDIR\dui-install.log`，`;` 开头 = 注释行，不参与卸载的文件清单）：
 

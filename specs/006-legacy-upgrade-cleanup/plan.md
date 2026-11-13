@@ -98,7 +98,7 @@ installer/
 ├── installer.nsi                  # 改：去掉 INSTALL_MODE 分支；.onInit 调 DuiScopeInit；Section 插入清理阶段；
 │                                  #     .onInstFailed 的旧版本提示；un.onInit 读范围
 ├── include/
-│   ├── InstallScope.nsh           # 新：范围解析、自举提权、范围持久化、卸载侧读回
+│   ├── InstallScope.nsh           # 新：范围解析、自举提权、范围持久化、卸载侧读回、锁定路径校验
 │   ├── Legacy.nsh                 # 新：探测、终止主程序、执行旧卸载器（超时 + 退出码）、结果落日志
 │   ├── DuiInstaller.nsh           # 不改（阶段/文件宏已够用）
 │   └── Preflight.nsh              # 不改
@@ -121,11 +121,10 @@ scripts/
 └── smoke 相关脚本                 # 不改
 
 tests/
-├── fixtures/legacy/
+├── fixtures/legacy/               # 三个夹具 .nsi + 一个「指向不存在路径」的记录（无法编造，靠注册项构造）
 │   ├── uninstall-ok.nsi           # 假旧卸载器：删自己的键 + 写标记文件，exit 0
 │   ├── uninstall-fail.nsi         # exit 1
-│   ├── uninstall-hang.nsi         # Sleep 90000
-│   └── uninstall-delay.nsi        # Sleep 2000 + 成功（用于进度可见性）
+│   └── uninstall-hang.nsi         # Sleep 90000
 ├── contract/scope.nsi             # 新：三个导出函数的契约驱动
 ├── smoke/LegacyUpgrade.Tests.ps1  # 新
 ├── smoke/InstallScope.Tests.ps1   # 新
@@ -160,7 +159,9 @@ WelcomeCreate
 Section "Install"
   → hook 1（静默）/ 钩子点 2        ← 旧版本此时仍完整
   → stage.prepare
-  → stage.legacy → DuiLegacyCleanup ← 失败只进 $LegacyLog
+  → ${If} $LegacyFound == "1"        ← 无旧版本时不新增阶段（FR-044 / SC-004）
+      stage.legacy → DuiLegacyCleanup ← 失败只进 $LegacyLog
+    ${EndIf}
   → 重算 $CreatedInstDir
   → FileOpen dui-install.log → 写入 $LegacyLog
   → stage.extract → …（其余不变）
@@ -169,8 +170,13 @@ Section "Install"
 **不变量**
 
 - 用户点击「开始安装」之前，磁盘与注册表对旧版本**零写入**（FR-011，spec SC-007）。
-- 清理失败绝不 `Abort`、绝不 `SetErrorLevel`（FR-040/041）。
+- 清理失败绝不 `Abort`、绝不 `SetErrorLevel`（FR-040/041）；**提权被拒**是另一条路径，走 `Abort` + 退出码 4（FR-004），两者不得混用。
 - `$InstallScope` 一旦在 `.onInit` 定下，除「用户在选择界面改范围」外不再改变。
+- 路径被锁定且校验不通过时**无退路**：`.onInit` 里调用**新增的** `DuiValidateLockedPath`（只读检查 + 父目录写探针），
+  结果非 `ok` 就用原生提示框 `$(err.pathlocked)` + 具体原因，`SetErrorLevel 5` + `Quit`；旧版本保持原样（FR-032）。
+  **不能复用 `DuiValidate`**：它会往 `$INSTDIR`（升级时即旧安装目录）写 `.dui-write-probe`，违反 FR-011；
+  且它把非空目录判成 `nonempty`，升级目标天然非空，照搬会让所有同目录升级直接退出。
+  放在 `.onInit` 而不是欢迎页之后，是因为路径不可改，让用户白填一遍协议毫无意义，也避免给插件契约再加一个返回值。
 
 ## Complexity Tracking
 

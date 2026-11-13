@@ -239,8 +239,9 @@ ${GetParameters} $0          ; 去掉程序名之后的部分
   `installer.nsi` 中消失，改为运行时变量 `$InstallScope`。
 - `tests/smoke/helpers/Smoke.psm1` 中 `Get-TestInstaller` 的文件名从 `setup-user-hooks*.exe` 改为 `setup-hooks*.exe`。
 - 新增测试：`LegacyUpgrade.Tests.ps1`（清理四条路径）、`InstallScope.Tests.ps1`（范围与路径锁定）。
-- 旧版本夹具：`tests/fixtures/legacy/` 下用最小 `.nsi` 编出四个「假旧卸载器」——
-  正常（删自己的键 + 写标记文件）、返回 1、挂起 90 秒、文件缺失。测试构建通过
+- 旧版本夹具：`tests/fixtures/legacy/` 下用最小 `.nsi` 编出三个「假旧卸载器」——
+  正常（删自己的键 + 写标记文件）、返回 1、挂起 90 秒；第四种「文件缺失」不需要编造，
+  直接把测试注册项的 `UninstallString` 指向一个不存在的路径即可。测试构建通过
   `ABCD_LEGACY_UNINST_KEY` 把探测点指向 `HKCU\Software\ABCDTest\Legacy`，绝不触碰真实注册项。
 
 **理由**：原则 V 要求「一键构建 + 自动化冒烟」。四个夹具正好对应 spec SC-005 的四种失败情况。

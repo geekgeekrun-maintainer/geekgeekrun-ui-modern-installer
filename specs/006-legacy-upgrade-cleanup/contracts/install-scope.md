@@ -19,6 +19,7 @@
 |------|------|------|
 | `ABCD_SHOW_INSTALL_SCOPE_UI` | `1` / 其它 | `1` 等价于 `/choose-install-scope` |
 | `ABCD_SCOPE_TEST` | `all` / `current` | **仅 `TEST_HOOKS` 构建**：伪造「已提权」，让测试无需真实 UAC 即可覆盖两种范围 |
+| `ABCD_SCOPE_TEST` | `deny` | **仅 `TEST_HOOKS` 构建**：让自举提权必定失败（模拟用户点了「否」），用于断言「退出码 4 且系统未被改动」 |
 
 ## 3. 结果
 
@@ -40,6 +41,15 @@
 | 无 | `/choose-install-scope` | 用户级（默认），界面可改为机器级 |
 
 「参数被忽略」时必须写入 `dui-install.log` 的一行注释：`; scope param ignored (legacy upgrade)`。
+
+## 4a. 提权被拒
+
+| 场景 | 结果 |
+|------|------|
+| 需要机器级、用户拒绝提权（或凭据无效） | 退出码 **4**；磁盘与注册表**零改动**，旧版本原样保留 |
+| 静默安装 `/S` + 拒绝提权 | 同上，只是不弹任何框 |
+
+自动化断言用 `ABCD_SCOPE_TEST=deny` 伪造拒绝（见 §2），不需要真的走一次 UAC。
 
 ## 5. 卸载
 

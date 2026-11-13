@@ -28,6 +28,7 @@ Function DuiScopeApply             ; 按 $InstallScope 设置 SetShellVarContext
 Function DuiScopeWriteRecord       ; 写 InstallScope 注册表值
 Function un.DuiScopeRead           ; 卸载程序读回自己的范围
 Function DuiScopeElevate           ; ExecShell "runas" + Quit（安装与卸载共用，卸载侧为 un. 前缀）
+Function DuiValidateLockedPath     ; 锁定路径的只读校验 + 父目录写探针（FR-032，见 §3a）
 
 ; installer/include/Legacy.nsh
 Function DuiLegacyDetect           ; HKLM 优先、HKCU 其次，填充 $Legacy* 变量
@@ -46,9 +47,11 @@ Section "Install" SEC_INSTALL
   ${DuiStage} stage.prepare
   ; ...（原有的 CreatedInstDir / 写在 $INSTDIR 之前的部分保持不变）...
 
-  ${DuiStage} stage.legacy           ; 新增阶段：清理旧版本
-  StrCpy $LegacyLog ""
-  Call DuiLegacyCleanup              ; 失败只累积到 $LegacyLog，不中断
+  ${If} $LegacyFound == "1"          ; 无旧版本时不新增阶段（FR-044 / SC-004：阶段序列不变）
+    ${DuiStage} stage.legacy         ; 新增阶段：清理旧版本；双旧版时追加 (n/2)
+    StrCpy $LegacyLog ""
+    Call DuiLegacyCleanup            ; 失败只累积到 $LegacyLog，不中断
+  ${EndIf}
 
   StrCpy $CreatedInstDir "0"         ; 必须在清理之后重算（旧版本可能就在 $INSTDIR）
   ${IfNot} ${FileExists} "$INSTDIR\*.*"
@@ -64,6 +67,9 @@ SectionEnd
 
 **顺序约束**：清理必须晚于钩子点 2、早于 `FileOpen $DuiLog`（日志文件本身位于 `$INSTDIR`，见 research R7）。
 
+**清理的范围维度**（与「来源」正交，见 data-model §3）：本次安装为机器级时，除了决定范围的那条记录，
+MUST 再去 HKCU 找一次用户级记录并清理（FR-007）；用户级安装不碰 HKLM。
+
 **检测规则**（`DuiLegacyDetect`）
 
 | 规则 | 依据 |
@@ -73,6 +79,33 @@ SectionEnd
 | `UninstallString` 缺失或解析不出可执行文件 → 仍判定为旧版本，走 `dead-key` 分支 | FR-042 |
 | 读取注册表出错（权限被拒、项被同时删除）→ 按「没有旧版本」继续，不中止 | FR-013 |
 | 两台来源同时命中时，机器级的先清理，用户级的后清理 | research R11 |
+
+## 3a. 锁定路径的校验（FR-032）
+
+检测到旧版本时路径不可编辑，因此**在欢迎页之前**就把这条路径验掉：
+
+```nsis
+; .onInit，DuiScopeInit 之后、DuiPreflight 之前
+${If} $LegacyFound == "1"
+  Call DuiValidateLockedPath        ; 只读检查 + 父目录写探针（见下）
+  ${If} $R9 != "ok"
+    MessageBox MB_OK|MB_ICONSTOP "$(err.pathlocked)$\r$\n$INSTDIR" /SD IDOK
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
+${EndIf}
+```
+
+- **不复用 `DuiValidate`**。它对 `$INSTDIR` 的写探针会在目录里创建 `.dui-write-probe`，而升级时 `$INSTDIR` 正是旧版本的安装目录——
+  那等于在用户点「开始安装」之前就往旧版本目录里写东西，违反 FR-011。它还会把「目录非空」判成 `nonempty`，
+  而升级目标天然非空，照搬会让所有同目录升级直接退出。
+- `DuiValidateLockedPath`（定义在 `InstallScope.nsh`）只做四件事：盘符存在、`$INSTDIR` 存在（不存在视为 ok，说明旧记录已残留）、
+  剩余空间 ≥ 所需 + 10 %、**在 `$INSTDIR` 的父目录**创建并删除一个零字节探针。返回 `ok | space | readonly | invalid`。
+- 父目录探针的残余盲区：旧目录本身只读而父目录可写时这里查不出来，会在第一次 `DuiFile` 失败时由既有的重试/中止路径兜住。
+  这是有意的取舍——宁可漏报，也不能提前写进旧版本目录。
+- 不改插件契约（`validate` 回调仍然只在欢迎页被插件调用）。
+- 静默模式同样执行，只设退出码 5，不弹框。
+- 旧版本此时**一个字节都没动**（清理尚未开始），满足 FR-032 的「旧版本保持原样」。
 
 ## 4. 回调的变化
 
