@@ -1,0 +1,94 @@
+# Quickstart: 单包多范围安装与升级前旧版本清理
+
+**Feature**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
+
+## 1. 构建
+
+```powershell
+./scripts/build.ps1                      # dist/setup.exe（现在是单包，默认用户级）
+./scripts/build.ps1 -TestHooks           # dist/setup-hooks.exe（冒烟测试用）
+./scripts/build.ps1 -Hooks installer/hooks/test-hooks.nsh
+```
+
+`-InstallMode` 已移除。想验证机器级路径，用命令行参数而不是重新构建（见 §3）。
+
+## 2. 全新安装（默认：当前用户，零 UAC）
+
+```powershell
+.\dist\setup.exe
+```
+
+预期：不弹 UAC；路径默认 `%LOCALAPPDATA%\Programs\abcd` 且可编辑；装完后文件在用户目录、
+快捷方式只在当前用户、「应用和功能」里出现一条 `ABCD`。
+
+## 3. 指定安装范围
+
+```powershell
+.\dist\setup.exe /allusers                 # 直接机器级（会先提权）
+.\dist\setup.exe /currentuser              # 明确用户级（等同默认）
+.\dist\setup.exe /choose-install-scope     # 欢迎页出现「所有用户 / 当前用户」单选，默认当前用户
+$env:ABCD_SHOW_INSTALL_SCOPE_UI='1'; .\dist\setup.exe    # 同上
+```
+
+若机器上已有旧版本，这些参数**全部被忽略**，安装范围跟随旧版本；`dui-install.log` 里会有一行
+`; scope param ignored (legacy upgrade)`。
+
+## 4. 升级（旧版本自动清理）
+
+在装有旧版本的机器上直接运行新包：
+
+```powershell
+.\dist\setup.exe
+```
+
+预期：
+
+1. 欢迎页路径框只读，下方一行「将自动卸载已安装的旧版本，保留您的配置，安装位置保持不变。」
+2. 点击「开始安装」→ 不出现协议页（升级跳过）。
+3. 进度页出现「清理旧版本」阶段。
+4. 结束后旧版本条目消失、配置仍在、默认浏览器**没有**被打开，新版在原位置。
+
+静默：
+
+```powershell
+.\dist\setup.exe /S
+```
+
+清理失败也不会弹框、不会改变退出码——查 `$INSTDIR\dui-install.log` 里以 `; legacy` 开头的行。
+
+## 5. 手工构造旧版本（不走自动化测试）
+
+```powershell
+$key = 'HKCU:\Software\ABCDTest\Legacy\Uninstall'
+New-Item -Path $key -Force | Out-Null
+New-ItemProperty -Path $key -Name DisplayName      -Value 'Old ABCD' -Force | Out-Null
+New-ItemProperty -Path $key -Name InstallLocation  -Value "$env:TEMP\old-abcd" -Force | Out-Null
+New-ItemProperty -Path $key -Name UninstallString  -Value '"C:\path\to\fake-uninstaller.exe"' -Force | Out-Null
+```
+
+然后用 `ABCD_LEGACY_UNINST_KEY` 指向它（仅 `-TestHooks` 构建）：
+
+```powershell
+$env:ABCD_LEGACY_UNINST_KEY = 'Software\ABCDTest\Legacy\Uninstall'
+.\dist\setup-hooks.exe
+```
+
+## 6. 测试
+
+```powershell
+# 只跑受影响的范围（不要跑全套）
+Invoke-Pester tests/smoke/LegacyUpgrade.Tests.ps1
+Invoke-Pester tests/smoke/InstallScope.Tests.ps1
+Invoke-Pester tests/contract -Tag Scope
+```
+
+需要管理员/UAC 的用例会被跳过（`-Skip:$env:ABCD_NO_ELEVATION_TESTS`），沙箱里默认跳过。
+
+## 7. 常见问题
+
+| 现象 | 原因 / 处理 |
+|------|------------|
+| 双击后一闪而过 | 需要机器级（命中机器级旧版或带了 `/allusers`），UAC 被拒 → 退出码 4 |
+| 路径框灰了不能改 | 检测到旧版本，升级路径锁定；这是预期行为 |
+| 旧版本还在「应用和功能」里 | 清理失败，见 `dui-install.log` 的 `; legacy` 行；本次安装仍算成功 |
+| 升级后协议页又出现了 | 检查是否被识别为「无旧版本」——`; legacy` 行缺失说明检测没命中 |
