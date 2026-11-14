@@ -12,4 +12,6 @@ specs/006-legacy-upgrade-cleanup/plan.md (builds on specs/005-preflight-checks/p
   `Exec` / `kernel32::CreateProcessW`；不要用 `Start-Process`、`ExecShell`、`ShellExecuteEx`。
   shell 会把调用交给附着管理器，带网络来源标记的文件会弹出无人应答的模态框，表现是挂起。
 - **签名只用于自动化测试。** `build.ps1 -Sign` 仅测试用；生产打包不加，也不复用自签证书。
-- **测试只跑受影响的套件，且必须串行。** 各套件共用 HKCU 卸载项与 `%TEMP%` 路径。
+- **测试只跑受影响的用例，且必须串行。** 从 diff 推改动落在哪条流程，按用例挑范围，不要"改动在哪个
+  文件就跑整个套件"；全套只用于产交付记录。套件按权限分三组（公共 / `Elevation` / `NonElevated`），
+  直接跑整个文件不会过滤标签——提权下 WebView2 那几条失败不是回归。各套件共用 HKCU 卸载项与 `%TEMP%` 路径。
