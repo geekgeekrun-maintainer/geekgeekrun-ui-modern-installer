@@ -20,3 +20,8 @@ CMakeFiles/
 
 # Local Claude settings
 .claude/settings.local.json
+
+# DPI review screenshots are taken locally and not committed; the verdict lives in the review README.
+# Existing images under specs/001.../review/screens are already tracked and stay that way.
+specs/*/review/*.png
+specs/*/review/*.jpg
