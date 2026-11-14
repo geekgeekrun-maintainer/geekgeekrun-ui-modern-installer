@@ -15,6 +15,9 @@ BeforeAll {
 
     function New-LegacyTarget {
         param([string] $Name = 'legacy')
+        # A real install left behind by an earlier suite would be detected as a second old version,
+        # and cleaning that one can take its own 60 s. Each scenario starts with only its fixture.
+        Remove-Item (Get-UninstallKeyPath) -Recurse -Force -ErrorAction SilentlyContinue
         $base = Join-Path ([IO.Path]::GetTempPath()) ("abcd-$Name-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
         $dir = Join-Path $base 'old'
         New-Item -ItemType Directory -Force $dir | Out-Null

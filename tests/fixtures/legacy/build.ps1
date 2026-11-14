@@ -12,6 +12,19 @@ param([switch] $Force)
 
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\..\..\scripts\Toolchain.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\..\..\scripts\Signing.psm1') -Force
+
+# These are launched by the installer under test, and by Windows' own rules an unsigned one can be
+# stopped by a prompt that no automated run can answer. Sign them with the dev certificate when there
+# is one; a machine without it still builds, it just does not sign.
+$cert = $null
+$signTool = $null
+try {
+    $cert = Get-DevSigningCert
+    $signTool = Get-SignToolExe
+} catch {
+    Write-Warning "No code-signing certificate: the fixtures stay unsigned ($($_.Exception.Message))"
+}
 
 $outDir = Join-Path (Get-RepoRoot) 'dist\fixtures'
 New-Item -ItemType Directory -Force $outDir | Out-Null
@@ -29,6 +42,7 @@ foreach ($name in @('uninstall-ok', 'uninstall-fail', 'uninstall-hang')) {
     if ($LASTEXITCODE) { throw "makensis failed for $name.nsi" }
     # These are launched by the installer under test; keep Windows from prompting on them.
     try { Unblock-File -LiteralPath $out -ErrorAction Stop } catch { }
+    if ($cert) { Invoke-SignFile -Path $out -Thumbprint $cert.Thumbprint -SignTool $signTool }
 }
 
 Write-Host "Fixtures in $outDir" -ForegroundColor Green

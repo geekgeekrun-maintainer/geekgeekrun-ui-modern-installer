@@ -34,7 +34,13 @@ git submodule update --init --recursive
 ./scripts/build.ps1 -TestHooks            # dist/setup-hooks.exe（单包；默认当前用户，无需管理员）
 ./scripts/build.ps1 -Payload firefox         # 用 C:\Program Files\Mozilla Firefox 作为 payload 打包验证
 ./scripts/build.ps1 -TestHooks -Slow      # 冒烟测试用的慢速安装包
+./scripts/build.ps1 -TestHooks -Sign      # 仅测试用：自签名，避免自动化运行被系统弹框拦住
 ```
+
+**关于签名**：`-Sign` / `-SignThumbprint` **只用于自动化测试**。未签名的 exe 可能被 Windows 弹出
+「无法验证发布者」，而无头运行里没有人能点它，测试会一直等下去——签名只是为了消除这个弹框。
+**生产打包不签名**，直接不带这两个开关构建即可；如需发布签名，应由发布流水线用正式证书离线完成，
+不要复用这里的开发自签证书。
 
 一次构建依次完成：校验工具链 → 应用 `patches/duilib` → CMake 构建插件 / 演示程序 / 单元测试
 → 检查插件导入表（`verify-imports.ps1`：不得静态导入 Windows 10 1507 没有的 API）→ 运行单元测试

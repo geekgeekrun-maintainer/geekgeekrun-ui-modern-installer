@@ -23,7 +23,9 @@ param(
     [string] $Hooks,
     [string] $OutName,
     # Authenticode-sign the installer and the uninstaller it carries. Plain builds stay unsigned;
-    # -Sign creates a self-signed certificate trusted only by this user, which is what the tests need.
+    # TEST ONLY. -Sign creates a self-signed certificate trusted only by this user so that automated
+    # runs do not stop at a Windows "unknown publisher" prompt. Production packaging deliberately
+    # does not sign: a release is packaged without this switch.
     [switch] $Sign,
     # Use this certificate instead (a real one for release builds); implies signing.
     [string] $SignThumbprint

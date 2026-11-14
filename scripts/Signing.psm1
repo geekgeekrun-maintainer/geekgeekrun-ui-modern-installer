@@ -1,12 +1,12 @@
-# Authenticode signing helpers (Constitution: signing MUST be supportable and skippable).
+# Authenticode signing helpers - for automated tests only.
 #
-# The installers are unsigned by design in a plain build. That makes Windows put modal prompts in
-# front of them ("unknown publisher", SmartScreen "Windows protected your PC"), and those prompts
-# block any automated test that waits for the installer.
+# The installers are unsigned by design in a plain build, and a production package stays unsigned:
+# release packaging does not pass -Sign / -SignThumbprint. Signing exists here for one reason: an
+# unsigned exe can be stopped by a Windows "unknown publisher" prompt, and a prompt has nobody to
+# answer it in a headless run, so `Start-Process -Wait` in a test waits forever.
 #
 # For local testing we sign with a self-signed code-signing certificate kept in the current user's
 # store. It is trusted only on this machine - which is exactly the scope that matters for the tests.
-# A release build should pass -SignThumbprint with a real certificate instead.
 
 Set-StrictMode -Version Latest
 
