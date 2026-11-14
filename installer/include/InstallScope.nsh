@@ -426,14 +426,27 @@ FunctionEnd
 
 Function un.DuiScopeElevate
   Push $0
-  StrCpy $0 "/ABCDELEVATED"
+  Push $1
+
+  ; Elevate the running image, which is the %TEMP% copy NSIS made for this uninstall. Launching the
+  ; installed copy instead would keep that file locked for the whole elevated run, so the uninstall
+  ; could no longer delete it (it does that in the Uninstall section).
+  StrCpy $1 "$EXEPATH"
+
+  ; `_?=` carries the install directory into the elevated child. Without it the child falls back to
+  ; the compile-time default - the per-user directory - and uninstalls the wrong place, which is why
+  ; a machine-level uninstall only worked when it was started already elevated.
+  StrCpy $0 "/ABCDELEVATED _?=$INSTDIR"
   ${If} ${Silent}
-    StrCpy $0 "/S /ABCDELEVATED"
+    StrCpy $0 "/S /ABCDELEVATED _?=$INSTDIR"
   ${EndIf}
-  System::Call 'shell32::ShellExecuteW(i 0, w "runas", w "$EXEPATH", w "$0", w "$EXEDIR", i 1) i .r0'
+  System::Call 'shell32::ShellExecuteW(i 0, w "runas", w "$1", w "$0", w "$EXEDIR", i 1) i .r0'
   ${If} $0 > 32
     Quit
   ${EndIf}
+
+  Pop $1
+  Pop $0
   SetErrorLevel ${SCOPE_EXIT_ELEVATE}
   Quit
 FunctionEnd

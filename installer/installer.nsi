@@ -753,6 +753,13 @@ Function un.onUninstSuccess
     ${DuiHook} un_done_shown     ; hook points 11 and 12 in silent mode (FR-023)
     ${DuiHook} un_done_closed
   ${EndIf}
+  ; The Uninstall section deletes the installed copy itself, and that only works while this process
+  ; runs from the %TEMP% copy - so nothing is needed here. Kept as a backstop for an abort path that
+  ; skips the section: the file cannot be removed while it is the running image, hence the reboot
+  ; fallback.
+  ${If} ${FileExists} "$INSTDIR\uninstall.exe"
+    Delete /REBOOTOK "$INSTDIR\uninstall.exe"
+  ${EndIf}
 FunctionEnd
 
 Section "Uninstall"
