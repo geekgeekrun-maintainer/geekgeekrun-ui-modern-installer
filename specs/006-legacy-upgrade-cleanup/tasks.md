@@ -178,11 +178,17 @@
 - [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
 - [X] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查：改了测试命令（`-Tag Scope` 与 `ABCD_NO_ELEVATION_TESTS` 都不存在）、补了 PowerShell 7 要求、`/choose-install-scope` 的提权前置、两个新测试钩子与三条退出码排障
 - [X] T064 [US5] `ABCD_STAGE_LOG` 记录钩子（`App::SetStage` 追加 UTF-8 行），`LegacyUpgrade.Tests.ps1` 用两条用户级记录（`New-LegacyFixture -Second`）在 UI 模式下断言阶段文字含 `(1/2)`、`(2/2)`（FR-026）。单条记录按设计不带计数
+- [X] T065 [US2] `tests/smoke/Agreement.Tests.ps1`：命中旧版本时点「开始安装」直接进入进度页，
+  协议窗口全程不出现（SC-006）。此前只有「安装标志存在时跳过协议」的用例，升级路径没有覆盖
 - [X] T066 [US1] FR-007 覆盖：`ABCD_LEGACY_UNINST_KEY_HKLM` 测试钩子 + `New-LegacyFixture -Machine`，
   用例造「机器级旧版 + 用户级旧版」两份记录，断言机器级安装把两份都清掉、用户级目录不再有产品。
   提权会话下实跑通过；这轮还借此发现检测读的是 32 位注册表视图，已改为 `SetRegView 64`
-- [X] T065 [US2] `tests/smoke/Agreement.Tests.ps1`：命中旧版本时点「开始安装」直接进入进度页，
-  协议窗口全程不出现（SC-006）。此前只有「安装标志存在时跳过协议」的用例，升级路径没有覆盖
+- [X] T067 [F2] `DuiValidateLockedPath` 拒绝盘符根与系统目录（`$WINDIR`/`$SYSDIR`/`$PROGRAMFILES*`/`$COMMONFILES*`
+  及 Windows 目录子树）。此前只有用户键入的路径受 `DriveRootOnly` 约束，锁定路径没有
+- [X] T068 [F1] `DuiLegacyCleanOne` 先 `taskkill`（不带 `/F`）再强制，符合 FR-024「先尝试正常关闭」
+- [X] T069 [F3] `Rollback.Tests.ps1` 新增升级回滚用例：`TEST_HOOKS` 记录 `.onInstFailed` 选用的文案，
+  断言为 `err.legacy`（FR-043）。`Remove-TestInstall` 同时清 HKLM 卸载项，`Remove-ScratchKey`
+  带 `reg.exe` 后备（PowerShell 偶尔拒绝删除这些键）
 
 > `/speckit-analyze` **不是**本阶段的任务：它在 `/speckit-tasks` 之后、`/speckit-implement` **之前**执行
 > （见宪法「开发流程与质量门禁」）。本 feature 已于 2026-11-13 跑过一次，发现的问题已修入本清单。
@@ -288,9 +294,3 @@ Task: "T033 LegacyUpgrade.Tests.ps1 成功路径用例"
   「提权被拒」（退出码 4）与「锁定路径校验失败」（退出码 5）是另外两条显式中止路径，不属于清理失败。
 - 测试绝不允许触碰真实卸载注册项：一律通过 `ABCD_LEGACY_*` 环境变量指向 `HKCU\Software\ABCDTest\Legacy`。
 - 每次提交遵循 Conventional Commits；涉及界面的提交附 DPI 截图说明。
-- [X] T067 [F2] `DuiValidateLockedPath` 拒绝盘符根与系统目录（`$WINDIR`/`$SYSDIR`/`$PROGRAMFILES*`/`$COMMONFILES*`
-  及 Windows 目录子树）。此前只有用户键入的路径受 `DriveRootOnly` 约束，锁定路径没有
-- [X] T068 [F1] `DuiLegacyCleanOne` 先 `taskkill`（不带 `/F`）再强制，符合 FR-024「先尝试正常关闭」
-- [X] T069 [F3] `Rollback.Tests.ps1` 新增升级回滚用例：`TEST_HOOKS` 记录 `.onInstFailed` 选用的文案，
-  断言为 `err.legacy`（FR-043）。`Remove-TestInstall` 同时清 HKLM 卸载项，`Remove-ScratchKey`
-  带 `reg.exe` 后备（PowerShell 偶尔拒绝删除这些键）

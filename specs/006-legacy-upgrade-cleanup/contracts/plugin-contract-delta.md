@@ -31,6 +31,9 @@
 更新为新范围对应的默认目录（`%ProgramFiles64%\<产品目录>` 或 `%LOCALAPPDATA%\Programs\<产品目录>`）；
 用户手动改过路径后，范围切换不再覆盖。插件内部用「路径框当前值 == 上一次写入的默认值」判定是否被编辑过。
 
+**取值对照**：插件契约里的范围取值是 `all` / `current`；NSIS 内部的 `$InstallScope` 用
+`machine` / `user`，卸载项里的 `InstallScope` 记为 `all`。两套名字指同一件事，转换只发生在调用边界。
+
 ### `GetInstallScope` — UI 线程
 
 - **时机**：`ShowWelcome` 返回 `next` 之后。
