@@ -55,8 +55,17 @@ Invoke-Pester tests/smoke/Uninstall.Tests.ps1 -FullNameFilter '*machine*'
 Invoke-Pester tests/smoke/LegacyUpgrade.Tests.ps1 -FullNameFilter '*legacy range*'
 ```
 
-**全套只用于产交付记录**（见 §4），不是每次改动的默认动作。跑得越宽，越容易撞上与被测改动无关的
+**全套只用于产交付记录**，不是每次改动的默认动作。跑得越宽，越容易撞上与被测改动无关的
 环境失败（提权下的 WebView2、残留注册项），那些噪音会盖住真正的回归。
+
+**在受沙箱约束的会话里，把安装器复制到仓库外再跑。** 进程映像在沙箱目录内时写不了 `%TEMP%`，
+NSIS 解包插件的步骤失败，整个安装以退出码 2 结束——看起来像代码回归。`Get-TestInstaller` 支持用
+`$env:ABCD_INSTALLER_DIR` 指向仓库外的 `dist` 副本：
+
+```powershell
+$env:ABCD_INSTALLER_DIR = Join-Path $env:TEMP 'abcd-dist'
+Invoke-Pester tests/smoke/LegacyUpgrade.Tests.ps1 -ExcludeTag Elevation
+```
 
 ### 套件按权限分三组
 
@@ -73,3 +82,16 @@ WebView2 断言）。`scripts/test.ps1` 会按当前令牌自动拼出"公共 + 
 
 测试用的注册项只在 `HKCU\Software\ABCDTest3`（`$script:LegacyKeyRoot`）下，**永远不要**在这里加
 Deny ACE：覆盖 `ReadKey` 的拒绝规则连安全描述符一起挡住，之后规则撤不掉、键也删不掉，整棵树报废。
+
+## 4. 产品专属内容走产品分支，主分支只留通用逻辑
+
+`master` 是可复用的安装器骨架：产品身份由 `-ProductConfig` 的 JSON 注入，`Legacy.nsh` 里"被替换的
+旧 electron-builder 包"也从同一个 JSON 的 `legacy` 块取（`LEGACY_UNINST_KEY` / `LEGACY_EXE` /
+`LEGACY_OLD_UNINSTALLER`），没有配置时全部为空。皮肤文案、协议正文这类只属于某个产品的内容放在
+产品分支（当前是 `geekgeekrun`，`git diff master geekgeekrun` 只应有 `ui/skin/agreement/*.html`）。
+
+- 通用改动提交到 `master`，再 `git cherry-pick`（或 merge）到产品分支。
+- 产品分支相对 `master` 只多出产品文案；`master` 上永远不要提交产品协议或产品名，否则以后合并会把
+  它们带回产品分支。
+- 产品打包必须在产品分支上做；`packages/ui/scripts/build-nsis-installer.ps1` 会检查分支并拒绝其它分支。
+- 不要为某个产品在 `master` 上加硬编码名字——加配置项。
