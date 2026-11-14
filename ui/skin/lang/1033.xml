@@ -10,6 +10,10 @@
   <Text id="welcome.shortcut" value="&amp;Desktop shortcut" />
   <Text id="welcome.install" value="&amp;Install" />
 
+  <!-- Install range (plugin contract 2.2.0): only shown when NSIS asks for the selector. -->
+  <Text id="scope.all" value="Install for all users" />
+  <Text id="scope.current" value="Install for me only" />
+
   <Text id="path.err.empty" value="Please enter an install location" />
   <Text id="path.err.not_absolute" value="Enter a full path, e.g. C:\Program Files\{product}" />
   <Text id="path.err.illegal_char" value="The path contains invalid characters or a reserved name" />

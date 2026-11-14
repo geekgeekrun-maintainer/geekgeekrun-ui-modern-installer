@@ -1,6 +1,6 @@
 # specs/002-modern-uninstaller-ui: uninstaller UI through UI Automation (confirm -> survey/progress -> done),
 # survey delivery, configuration keep / delete, quitting without a dialog, silent uninstall.
-# Needs dist/setup-user-hooks-slow.exe (scripts/build.ps1 -InstallMode user -TestHooks -Slow): the uninstall of the
+# Needs dist/setup-hooks-slow.exe (scripts/build.ps1 -TestHooks -Slow): the uninstall of the
 # slow build pauses 250 ms per file so the progress page stays up for a few seconds.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 

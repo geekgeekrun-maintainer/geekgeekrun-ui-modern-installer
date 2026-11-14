@@ -24,12 +24,12 @@
 
 **Purpose**: 新增文案与测试夹具。都是纯增量，不改动现有行为。
 
-- [ ] T001 [P] 在 `installer/lang/English.nsh` 追加 `stage.legacy`、`legacy.note`、`path.locked`、`scope.all`、`scope.current`、`err.elevate`、`err.pathlocked`、`err.legacy` 八个 LangString（英文，取值见 data-model §6）
-- [ ] T002 [P] 在 `installer/lang/SimpChinese.nsh` 追加同八个 LangString（简体中文，取值见 data-model §6）
-- [ ] T003 [P] 新建 `tests/fixtures/legacy/uninstall-ok.nsi`：最小 NSIS 卸载器，`Section` 内 `DeleteRegKey` 删除自身测试键、写一个 `cleaned.txt` 标记文件，退出码 0
-- [ ] T004 [P] 新建 `tests/fixtures/legacy/uninstall-fail.nsi`：`SetErrorLevel 1` 后 `Quit`（不删键），用于「返回非零」分支
-- [ ] T005 [P] 新建 `tests/fixtures/legacy/uninstall-hang.nsi`：`Sleep 90000` 后删除键，用于「超时」分支
-- [ ] T006 新建 `tests/fixtures/legacy/build.ps1`：把 T003–T005 三个 `.nsi` 编成 `dist/fixtures/uninstall-{ok,fail,hang}.exe`（调用 `Toolchain.psm1` 的 `Get-MakeNsisExe`）。第四种「文件缺失」不编造——测试直接把注册项的 `UninstallString` 指向不存在的路径
+- [X] T001 [P] 在 `installer/lang/English.nsh` 追加 `stage.legacy`、`legacy.note`、`path.locked`、`scope.all`、`scope.current`、`err.elevate`、`err.pathlocked`、`err.legacy` 八个 LangString（英文，取值见 data-model §6）
+- [X] T002 [P] 在 `installer/lang/SimpChinese.nsh` 追加同八个 LangString（简体中文，取值见 data-model §6）
+- [X] T003 [P] 新建 `tests/fixtures/legacy/uninstall-ok.nsi`：最小 NSIS 卸载器，`Section` 内 `DeleteRegKey` 删除自身测试键、写一个 `cleaned.txt` 标记文件，退出码 0
+- [X] T004 [P] 新建 `tests/fixtures/legacy/uninstall-fail.nsi`：`SetErrorLevel 1` 后 `Quit`（不删键），用于「返回非零」分支
+- [X] T005 [P] 新建 `tests/fixtures/legacy/uninstall-hang.nsi`：`Sleep 90000` 后删除键，用于「超时」分支
+- [X] T006 新建 `tests/fixtures/legacy/build.ps1`：把 T003–T005 三个 `.nsi` 编成 `dist/fixtures/uninstall-{ok,fail,hang}.exe`（调用 `Toolchain.psm1` 的 `Get-MakeNsisExe`）。第四种「文件缺失」不编造——测试直接把注册项的 `UninstallString` 指向不存在的路径
 
 **Checkpoint**: 文案与夹具就绪，可以开始改脚本。
 
@@ -41,16 +41,16 @@
 
 **⚠️ CRITICAL**: 现有测试全部依赖 `setup-user-*.exe`，本阶段结束前测试会暂时失败，属预期。
 
-- [ ] T007 [P] 新建 `installer/include/InstallScope.nsh`：声明 `Var InstallScope`、`Var InstallScopeUi`、`Var InstallScopeParam`、`Var UninstRoot`、`Var ShellCtx`；实现 `DuiScopeApply`（按 `$InstallScope` 设 `SetShellVarContext`、`SetRegView 64`、`StrCpy $UninstRoot`、缺省 `$INSTDIR`）
-- [ ] T008 `installer/installer.nsi`：删除全部 `INSTALL_MODE` 编译期分支——`RequestExecutionLevel` 固定 `user`（第 60–68 行）、`UNINST_ROOT` 改 `$UninstRoot`、两处 `SetShellVarContext`（`.onInit` 与 `un.onInit`）、`FinishCreate` 里的 Notepad/Explorer 分支改为按 `$InstallScope` 判断；`!include "include\InstallScope.nsh"`
-- [ ] T009 [P] `scripts/build.ps1`：移除 `-InstallMode` 参数、`$OutName` 的 `-user` 后缀与 `/DINSTALL_MODE=` 传递；同步更新文件头示例
-- [ ] T010 [P] `scripts/test.ps1`：移除 `-InstallMode user` 调用与 `setup-user-*` 文件名（第 24、41、44 行）
-- [ ] T011 [P] `tests/smoke/helpers/Smoke.psm1`：`Get-TestInstaller` 改为返回 `setup-hooks*.exe`（去掉 `-user`），文件头注释同步
-- [ ] T012 [P] `tests/smoke/helpers/Smoke.psm1`：新增 `New-LegacyFixture`、`Remove-LegacyFixture`、`Get-LegacyKeyPath`（默认根 `HKCU:\Software\ABCDTest\Legacy`），导出到 `Export-ModuleMember`
-- [ ] T013 `installer/include/InstallScope.nsh`：实现 `DuiScopeWriteRecord`（写 `InstallScope` 值）与 `un.DuiScopeRead`（HKLM→HKCU，`InstallLocation` 与 `$INSTDIR` 一致才采信，否则按路径前缀推断）——依赖 T007
-- [ ] T014 `installer/installer.nsi`：写卸载注册项时调用 `DuiScopeWriteRecord`；`un.onInit` 改为 `Call un.DuiScopeRead` + `DuiScopeApply`
-- [ ] T015 [P] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.h`：新增 `GetInstallScope` 导出（暂时恒返回 `current`），`App::kVersion` 置 `2.2.0`
-- [ ] T016 `installer/installer.nsi`：`WelcomeCreate` 里 `ShowWelcome` 返回 `next` 之后 `DuiInstaller::GetInstallScope` → `Pop $InstallScope`——依赖 T015
+- [X] T007 [P] 新建 `installer/include/InstallScope.nsh`：声明 `Var InstallScope`、`Var InstallScopeUi`、`Var InstallScopeParam`、`Var UninstRoot`、`Var ShellCtx`；实现 `DuiScopeApply`（按 `$InstallScope` 设 `SetShellVarContext`、`SetRegView 64`、`StrCpy $UninstRoot`、缺省 `$INSTDIR`）
+- [X] T008 `installer/installer.nsi`：删除全部 `INSTALL_MODE` 编译期分支——`RequestExecutionLevel` 固定 `user`（第 60–68 行）、`UNINST_ROOT` 改 `$UninstRoot`、两处 `SetShellVarContext`（`.onInit` 与 `un.onInit`）、`FinishCreate` 里的 Notepad/Explorer 分支改为按 `$InstallScope` 判断；`!include "include\InstallScope.nsh"`
+- [X] T009 [P] `scripts/build.ps1`：移除 `-InstallMode` 参数、`$OutName` 的 `-user` 后缀与 `/DINSTALL_MODE=` 传递；同步更新文件头示例
+- [X] T010 [P] `scripts/test.ps1`：移除 `-InstallMode user` 调用与 `setup-user-*` 文件名（第 24、41、44 行）
+- [X] T011 [P] `tests/smoke/helpers/Smoke.psm1`：`Get-TestInstaller` 改为返回 `setup-hooks*.exe`（去掉 `-user`），文件头注释同步
+- [X] T012 [P] `tests/smoke/helpers/Smoke.psm1`：新增 `New-LegacyFixture`、`Remove-LegacyFixture`、`Get-LegacyKeyPath`（默认根 `HKCU:\Software\ABCDTest\Legacy`），导出到 `Export-ModuleMember`
+- [X] T013 `installer/include/InstallScope.nsh`：实现 `DuiScopeWriteRecord`（写 `InstallScope` 值）与 `un.DuiScopeRead`（HKLM→HKCU，`InstallLocation` 与 `$INSTDIR` 一致才采信，否则按路径前缀推断）——依赖 T007
+- [X] T014 `installer/installer.nsi`：写卸载注册项时调用 `DuiScopeWriteRecord`；`un.onInit` 改为 `Call un.DuiScopeRead` + `DuiScopeApply`
+- [X] T015 [P] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.h`：新增 `GetInstallScope` 导出（暂时恒返回 `current`），`App::kVersion` 置 `2.2.0`
+- [X] T016 `installer/installer.nsi`：`WelcomeCreate` 里 `ShowWelcome` 返回 `next` 之后 `DuiInstaller::GetInstallScope` → `Pop $InstallScope`——依赖 T015
 
 **Checkpoint**: 单包可构建、测试恢复通过；范围恒为 `user`。机器级安装能力暂时缺席（由 US3 补回）。
 
@@ -62,10 +62,10 @@
 
 **Independent Test**: 标准用户账户运行 `dist\setup.exe`，全程无 UAC；装完后文件在 `%LOCALAPPDATA%\Programs\abcd`、卸载项在 HKCU、快捷方式只在当前用户。
 
-- [ ] T017 [P] [US1] 新建 `tests/smoke/InstallScope.Tests.ps1` 的 US1 用例块：默认范围 `current`、`$env:ABCD_SCOPE_TEST` 未设时无提权、默认路径为 `$env:LOCALAPPDATA\Programs\abcd`、`InstallScope` 注册值为 `current`、快捷方式位置
-- [ ] T018 [US1] `installer/include/InstallScope.nsh`：`DuiScopeApply` 的缺省 `$INSTDIR` 按范围取值（user → `$LOCALAPPDATA\Programs\${PRODUCT_DIR}`；machine → `$PROGRAMFILES64\${PRODUCT_DIR}`）
-- [ ] T019 [US1] `installer/installer.nsi` + `InstallScope.nsh`：`InstallDir` 保留编译期默认值仅作「未给 `/D=`」的基线；`DuiScopeApply` 先用 `${GetParameters}` 判 `/D=` 是否出现（NSIS 里 `/D=` 与 `InstallDir` 都直接落在 `$INSTDIR`，无法事后区分），出现则保留 `$INSTDIR`，否则按范围写默认值
-- [ ] T020 [US1] `tests/smoke/Silent.Tests.ps1`：按单包用户级更新前置条件与断言（不再找 `setup-user-hooks.exe`）
+- [X] T017 [P] [US1] 新建 `tests/smoke/InstallScope.Tests.ps1` 的 US1 用例块：默认范围 `current`、`$env:ABCD_SCOPE_TEST` 未设时无提权、默认路径为 `$env:LOCALAPPDATA\Programs\abcd`、`InstallScope` 注册值为 `current`、快捷方式位置
+- [X] T018 [US1] `installer/include/InstallScope.nsh`：`DuiScopeApply` 的缺省 `$INSTDIR` 按范围取值（user → `$LOCALAPPDATA\Programs\${PRODUCT_DIR}`；machine → `$PROGRAMFILES64\${PRODUCT_DIR}`）
+- [X] T019 [US1] `installer/installer.nsi` + `InstallScope.nsh`：`InstallDir` 保留编译期默认值仅作「未给 `/D=`」的基线；`DuiScopeInit` 比较 `.onInit` 入口的 `$INSTDIR` 与该默认值——不同即说明调用方给了 `/D=`（实现时证实 `${GetParameters}` 无法可靠区分，因为两者都直接落在 `$INSTDIR`），记入 `$ScopeUserDir` 并在解析路径时优先采用
+- [X] T020 [US1] `tests/smoke/Silent.Tests.ps1`：按单包用户级更新前置条件与断言（不再找 `setup-user-hooks.exe`）
 - [ ] T021 [US1] 构建 `dist\setup.exe` 并手工走查 quickstart §2：确认无 UAC、路径可编辑、装完路径正确；**同时测量**干净机器上 `.onInit` 的旧版本探测耗时（用 `DetailPrint` 打点），确认 < 100 ms（SC-004）
 
 **Checkpoint**: US1 独立可用——但此时安装包**只能是用户级**，机器级由 US3 补回，发布前两者必须一起到位。
@@ -78,18 +78,18 @@
 
 **Independent Test**: 用测试夹具伪造机器级与用户级两种旧版本，各跑一次安装，检查范围、位置、旧版残留、配置、浏览器。
 
-- [ ] T022 [P] [US2] `installer/include/Legacy.nsh`：实现 `DuiLegacyDetect`，两个正交维度都要覆盖——**来源**（`LEGACY_UNINST_KEYS` / `LEGACY_PRODUCT_KEYS`）与**范围**（HKLM / HKCU）；HKLM 优先；`DisplayName` 为空视为不存在；读失败按「无旧版本」继续；输出 `$LegacyFound` 与 `$LegacyCount`；`TEST_HOOKS` 支持 `ABCD_LEGACY_UNINST_KEY` / `ABCD_LEGACY_PRODUCT_KEY` / `ABCD_LEGACY_EXE` 覆盖
-- [ ] T023 [US2] `installer/include/Legacy.nsh`：实现 `DuiLegacyCleanup`——`taskkill /F /IM <exe> /FI "USERNAME eq ..."`、`CopyFiles` 卸载器到 `$PLUGINSDIR\old-uninstaller.exe`、`ShellExecuteExW` + `WaitForSingleObject(60000)` + `GetExitCodeProcess`、**子进程结束后复核卸载注册项**（仍在即判 `failed`）、`dead-key` 分支、结果累积到 `$LegacyLog`（格式见 data-model §4）；**本次安装为机器级时，还要再查一次 HKCU 的用户级记录并清理**（FR-007）
-- [ ] T024 [US2] `installer/installer.nsi`：`Section "Install"` 内**仅当 `$LegacyFound == "1"`** 才插入 `${DuiStage} stage.legacy`（双旧版时文字追加 `(n/2)`）+ `Call DuiLegacyCleanup`，位置严格在 `${DuiHook} before_extract` 之后、`FileOpen $DuiLog` 之前；随后**重算** `$CreatedInstDir`；`FileWrite $DuiLog "$LegacyLog"`——依赖 T022、T023
-- [ ] T025 [US2] `installer/include/InstallScope.nsh`：`DuiScopeInit` 中「命中旧版本 → `$InstallScope` 与 `$INSTDIR` 取旧版本记录、忽略参数、写一行 `; scope param ignored (legacy upgrade)` 到 `$LegacyLog`」
-- [ ] T026 [US2] `installer/installer.nsi`：`DuiAgreementCheck` 在命中旧版本时直接 `StrCpy $R9 "skip"`
-- [ ] T027 [P] [US2] `ui/skin/welcome.xml`：新增 `lbl_path_locked`（`GText`，`visible="false"`，位于 `path_box` 下方）
-- [ ] T028 [US2] `ui/src/app/WelcomePage.cpp` + `ui/src/app/WelcomePage.h`：实现路径锁定——`edit_path` 只读、`btn_browse` 置灰且不可点、`lbl_path_locked` 显示原因；`Enter()` 时按锁定状态决定是否允许编辑
-- [ ] T029 [US2] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.{h,cpp}`：新增 `SetInstallPathLocked <1|0> <reason>` 导出并转给 `WelcomePage`
-- [ ] T030 [US2] `installer/installer.nsi`：`WelcomeCreate` 在 `ShowWelcome` 之前按检测结果调用 `DuiInstaller::SetInstallPathLocked`——依赖 T029
-- [ ] T031 [US2] `installer/include/InstallScope.nsh` + `installer/installer.nsi`：新增 `DuiValidateLockedPath`（盘符存在 / `$INSTDIR` 存在 / 剩余空间 / **父目录**写探针，**不得写进 `$INSTDIR`**）并在 `.onInit` 的 `$LegacyFound == "1"` 分支调用；结果非 `ok` → `MessageBox "$(err.pathlocked)"`（静默不弹）+ `SetErrorLevel 5` + `Quit`，旧版本保持原样。不要复用 `DuiValidate`——它会往 `$INSTDIR` 写探针、并把非空目录判成 `nonempty`（FR-032，见 contracts/nsis-integration-delta.md §3a）
-- [ ] T032 [P] [US2] `tests/contract/scope.nsi` + `tests/contract/Contract.Tests.ps1`：断言 `GetVersion` 返回 `2.2.0`、`SetInstallPathLocked` 后 `ShowWelcome` 返回 `next` 时 `$INSTDIR` 未变
-- [ ] T033 [P] [US2] `tests/smoke/LegacyUpgrade.Tests.ps1` 成功路径用例：旧版注册项消失、配置保留、浏览器未打开、只剩一个条目、范围与路径跟随旧版
+- [X] T022 [P] [US2] `installer/include/Legacy.nsh`：实现 `DuiLegacyDetect`，两个正交维度都要覆盖——**来源**（`LEGACY_UNINST_KEYS` / `LEGACY_PRODUCT_KEYS`）与**范围**（HKLM / HKCU）；HKLM 优先；`DisplayName` 为空视为不存在；读失败按「无旧版本」继续；输出 `$LegacyFound` 与 `$LegacyCount`；`TEST_HOOKS` 支持 `ABCD_LEGACY_UNINST_KEY` / `ABCD_LEGACY_PRODUCT_KEY` / `ABCD_LEGACY_EXE` 覆盖
+- [X] T023 [US2] `installer/include/Legacy.nsh`：实现 `DuiLegacyCleanup`——`taskkill /F /IM <exe> /FI "USERNAME eq ..."`、`CopyFiles` 卸载器到 `$PLUGINSDIR\old-uninstaller.exe`、`ShellExecuteExW` + `WaitForSingleObject(60000)` + `GetExitCodeProcess`、**子进程结束后复核卸载注册项**（仍在即判 `failed`）、`dead-key` 分支、结果累积到 `$LegacyLog`（格式见 data-model §4）；**本次安装为机器级时，还要再查一次 HKCU 的用户级记录并清理**（FR-007）
+- [X] T024 [US2] `installer/installer.nsi`：`Section "Install"` 内**仅当 `$LegacyFound == "1"`** 才插入 `${DuiStage} stage.legacy`（双旧版时文字追加 `(n/2)`）+ `Call DuiLegacyCleanup`，位置严格在 `${DuiHook} before_extract` 之后、`FileOpen $DuiLog` 之前；随后**重算** `$CreatedInstDir`；`FileWrite $DuiLog "$LegacyLog"`——依赖 T022、T023
+- [X] T025 [US2] `installer/include/InstallScope.nsh`：`DuiScopeInit` 中「命中旧版本 → `$InstallScope` 与 `$INSTDIR` 取旧版本记录、忽略参数、写一行 `; scope param ignored (legacy upgrade)` 到 `$LegacyLog`」
+- [X] T026 [US2] `installer/installer.nsi`：`DuiAgreementCheck` 在命中旧版本时直接 `StrCpy $R9 "skip"`
+- [X] T027 [P] [US2] `ui/skin/welcome.xml`：新增 `lbl_path_locked`（`GText`，`visible="false"`，位于 `path_box` 下方）
+- [X] T028 [US2] `ui/src/app/WelcomePage.cpp` + `ui/src/app/WelcomePage.h`：实现路径锁定——`edit_path` 只读、`btn_browse` 置灰且不可点、`lbl_path_locked` 显示原因；`Enter()` 时按锁定状态决定是否允许编辑
+- [X] T029 [US2] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.{h,cpp}`：新增 `SetInstallPathLocked <1|0> <reason>` 导出并转给 `WelcomePage`
+- [X] T030 [US2] `installer/installer.nsi`：`WelcomeCreate` 在 `ShowWelcome` 之前按检测结果调用 `DuiInstaller::SetInstallPathLocked`——依赖 T029
+- [X] T031 [US2] `installer/include/InstallScope.nsh` + `installer/installer.nsi`：新增 `DuiValidateLockedPath`（盘符存在 / `$INSTDIR` 存在 / 剩余空间 / **父目录**写探针，**不得写进 `$INSTDIR`**）并在 `.onInit` 的 `$LegacyFound == "1"` 分支调用；结果非 `ok` → `MessageBox "$(err.pathlocked)"`（静默不弹）+ `SetErrorLevel 5` + `Quit`，旧版本保持原样。不要复用 `DuiValidate`——它会往 `$INSTDIR` 写探针、并把非空目录判成 `nonempty`（FR-032，见 contracts/nsis-integration-delta.md §3a）
+- [X] T032 [P] [US2] `tests/contract/scope.nsi` + `tests/contract/Contract.Tests.ps1`：断言 `GetVersion` 返回 `2.2.0`、`SetInstallPathLocked` 后 `ShowWelcome` 返回 `next` 时 `$INSTDIR` 未变
+- [X] T033 [P] [US2] `tests/smoke/LegacyUpgrade.Tests.ps1` 成功路径用例：旧版注册项消失、配置保留、浏览器未打开、只剩一个条目、范围与路径跟随旧版
 - [ ] T034 [US2] `installer/installer.nsi` + `installer/include/InstallScope.nsh`：确认卸载程序按记录范围工作（`un.DuiScopeRead` 的机器级路径走 `SetShellVarContext all` 并删 HKLM 项），补 `tests/smoke/Uninstall.Tests.ps1` 的机器级断言
 
 **Checkpoint**: US1 + US2 成立——全新安装与升级两条主路径都能独立验证。
@@ -102,16 +102,16 @@
 
 **Independent Test**: 分别以无参数、`/allusers`、`/currentuser`、`/choose-install-scope` 运行，记录界面是否出现、默认选项与最终范围。
 
-- [ ] T035 [P] [US3] `installer/include/InstallScope.nsh`：解析 `/allusers`、`/currentuser`、`/choose-install-scope`、环境变量 `ABCD_SHOW_INSTALL_SCOPE_UI`、内部标记 `/ABCDELEVATED`（优先级见 data-model §2）
-- [ ] T036 [US3] `installer/include/InstallScope.nsh`：实现 `DuiScopeElevate`——`IsUserAnAdmin` 检测、`${GetParameters}` 重建命令行（抽出 `/D=` 重新放末尾）、`ExecShell "runas"`、失败 `SetErrorLevel 4` + `Quit`；`TEST_HOOKS` 支持 `ABCD_SCOPE_TEST=all|current`（伪造已提权）与 `ABCD_SCOPE_TEST=deny`（伪造用户拒绝提权）
-- [ ] T037 [US3] `installer/installer.nsi`：`.onInit` 第一句 `Call DuiScopeInit`（内部按需 `DuiScopeElevate`），保证在 `DuiPreflight` 之前——依赖 T035、T036
-- [ ] T038 [US3] `installer/installer.nsi`：`un.onInit` 在 `$InstallScope == machine` 且未提权时调用 `un.DuiScopeElevate`
-- [ ] T039 [P] [US3] `ui/skin/welcome.xml`：新增 `scope_row`（`HorizontalLayout`，`visible="false"`）内含 `radio_scope_all` / `radio_scope_current` 两个 `OptionUI`，置于路径区上方
-- [ ] T040 [US3] `ui/src/app/WelcomePage.cpp`：范围单选逻辑——默认选中项、切换时按「当前值 == 上次写入的默认值」判定是否覆盖路径（FR-031）、`ScopeSelection()` 访问器
-- [ ] T041 [US3] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.{h,cpp}`：新增 `SetScopeSelector <1|0> <all|current>` 导出；`GetInstallScope` 改为返回真实选择——依赖 T040
-- [ ] T042 [US3] `installer/installer.nsi`：`WelcomeCreate` 在 `ShowWelcome` 之前按需调用 `DuiInstaller::SetScopeSelector`——依赖 T041
-- [ ] T043 [P] [US3] `tests/smoke/InstallScope.Tests.ps1` 的 US3 用例块：无开关不出现、开关出现且默认 `current`、`/allusers` 生效、`/currentuser` 生效、有旧版本时参数被忽略且日志有记录、**`ABCD_SCOPE_TEST=deny` 时退出码 4 且旧版本夹具零改动**（SC-009）
-- [ ] T044 [US3] `tests/contract/scope.nsi`：`SetScopeSelector` + `GetInstallScope` 往返断言（未设置时返回 `current`）
+- [X] T035 [P] [US3] `installer/include/InstallScope.nsh`：解析 `/allusers`、`/currentuser`、`/choose-install-scope`、环境变量 `ABCD_SHOW_INSTALL_SCOPE_UI`、内部标记 `/ABCDELEVATED`（优先级见 data-model §2）
+- [X] T036 [US3] `installer/include/InstallScope.nsh`：实现 `DuiScopeElevate`——`IsUserAnAdmin` 检测、`${GetParameters}` 重建命令行（抽出 `/D=` 重新放末尾）、`ExecShell "runas"`、失败 `SetErrorLevel 4` + `Quit`；`TEST_HOOKS` 支持 `ABCD_SCOPE_TEST=all|current`（伪造已提权）与 `ABCD_SCOPE_TEST=deny`（伪造用户拒绝提权）
+- [X] T037 [US3] `installer/installer.nsi`：`.onInit` 第一句 `Call DuiScopeInit`（内部按需 `DuiScopeElevate`），保证在 `DuiPreflight` 之前——依赖 T035、T036
+- [X] T038 [US3] `installer/installer.nsi`：`un.onInit` 在 `$InstallScope == machine` 且未提权时调用 `un.DuiScopeElevate`
+- [X] T039 [P] [US3] `ui/skin/welcome.xml`：新增 `scope_row`（`HorizontalLayout`，`visible="false"`）内含 `radio_scope_all` / `radio_scope_current` 两个 `OptionUI`，置于路径区上方
+- [X] T040 [US3] `ui/src/app/WelcomePage.cpp`：范围单选逻辑——默认选中项、切换时按「当前值 == 上次写入的默认值」判定是否覆盖路径（FR-031）、`ScopeSelection()` 访问器
+- [X] T041 [US3] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.{h,cpp}`：新增 `SetScopeSelector <1|0> <all|current>` 导出；`GetInstallScope` 改为返回真实选择——依赖 T040
+- [X] T042 [US3] `installer/installer.nsi`：`WelcomeCreate` 在 `ShowWelcome` 之前按需调用 `DuiInstaller::SetScopeSelector`——依赖 T041
+- [X] T043 [P] [US3] `tests/smoke/InstallScope.Tests.ps1` 的 US3 用例块：无开关不出现、开关出现且默认 `current`、`/allusers` 生效、`/currentuser` 生效、有旧版本时参数被忽略且日志有记录、**`ABCD_SCOPE_TEST=deny` 时退出码 4 且旧版本夹具零改动**（SC-009）
+- [X] T044 [US3] `tests/contract/scope.nsi`：`SetScopeSelector` + `GetInstallScope` 往返断言（未设置时返回 `current`）
 
 **Checkpoint**: 三种范围来源全部就位；单包可完整替代原来的两个包。
 
@@ -123,8 +123,8 @@
 
 **Independent Test**: 在装有旧版本的机器上分别取消、关闭窗口、伪造 preflight 拒绝，逐项比对文件/注册项/快捷方式数量。
 
-- [ ] T045 [P] [US4] `tests/smoke/LegacyUpgrade.Tests.ps1` 新增三用例：欢迎页点「取消」、点右上角关闭、`ABCD_FAKE_RAM_MB=512` 触发 preflight 拒绝——均断言旧版注册项、目录、快捷方式数量不变
-- [ ] T046 [US4] `installer/installer.nsi` + `installer/include/Legacy.nsh`：加注释性约束——`DuiLegacyDetect` 只读注册表，任何 `taskkill`/`Delete`/`ExecShell` 只能出现在 `DuiLegacyCleanup` 中，且 Section 之外无人调用
+- [X] T045 [P] [US4] `tests/smoke/LegacyUpgrade.Tests.ps1` 新增三用例：欢迎页点「取消」、点右上角关闭、`ABCD_FAKE_RAM_MB=512` 触发 preflight 拒绝——均断言旧版注册项、目录、快捷方式数量不变
+- [X] T046 [US4] `installer/installer.nsi` + `installer/include/Legacy.nsh`：加注释性约束——`DuiLegacyDetect` 只读注册表，任何 `taskkill`/`Delete`/`ExecShell` 只能出现在 `DuiLegacyCleanup` 中，且 Section 之外无人调用
 - [ ] T047 [US4] 人工复核 `.onInit` 顺序：`DuiScopeInit`（提权 → 只读探测 → 锁定路径校验）→ `DuiPreflight`；确认每个提前退出点（4、5、3）之后旧版本都未被触碰
 
 **Checkpoint**: 破坏性动作的边界被明确锁定。
@@ -137,8 +137,8 @@
 
 **Independent Test**: 走完一次升级，检查欢迎页文案、路径控件状态与读屏属性、进度页阶段文字，期间拖动窗口。
 
-- [ ] T048 [P] [US5] `ui/src/app/WelcomePage.cpp`：`lbl_path_locked` 显示 `SetInstallPathLocked` 传入的原因文本（空字符串时不显示），并随语言切换重取
-- [ ] T049 [US5] `installer/installer.nsi`：`WelcomeCreate` 把 `$(legacy.note)` 作为 `SetInstallPathLocked` 的第二个参数传入——依赖 T030
+- [X] T048 [P] [US5] `ui/src/app/WelcomePage.cpp`：`lbl_path_locked` 显示 `SetInstallPathLocked` 传入的原因文本（空字符串时不显示），并随语言切换重取
+- [X] T049 [US5] `installer/installer.nsi`：`WelcomeCreate` 把 `$(legacy.note)` 作为 `SetInstallPathLocked` 的第二个参数传入——依赖 T030
 - [ ] T050 [US5] `ui/src/app/WelcomePage.cpp` + `ui/src/a11y/AccessibleWindow.cpp`：路径锁定时 `edit_path` 的 `Description` 暴露原因、`btn_browse` 暴露 `STATE_UNAVAILABLE`
 - [ ] T051 [P] [US5] `tests/smoke/UiFlow.Tests.ps1`：升级包下断言 `lbl_path_locked` 可见且文本匹配、`edit_path` 不可编辑（发送按键后文本不变）
 - [ ] T052 [US5] `tests/smoke/LegacyUpgrade.Tests.ps1`：断言升级过程中 `SetStage` 收到 `stage.legacy` 文本，双旧版时含 `(1/2)`/`(2/2)`（测试构建可写入 `%TEMP%` 记录文件）
@@ -153,9 +153,9 @@
 
 **Independent Test**: 分别用四个夹具触发四种结局，断言新版安装成功、退出码 0、无提示框、日志有对应行。
 
-- [ ] T053 [P] [US6] `tests/smoke/LegacyUpgrade.Tests.ps1` 四个失败用例：`uninstall-fail.exe`（返回 1）、`uninstall-hang.exe`（60 秒超时，用 `-Skip` 标记慢用例）、`UninstallString` 指向不存在的文件（`dead-key`）、旧版主程序进程占位无法结束
-- [ ] T054 [US6] `installer/include/Legacy.nsh`：审查全部失败分支——不得 `Abort`、不得 `SetErrorLevel`、不得 `MessageBox`；每个分支都要 `StrCpy $LegacyLog "$LegacyLog; legacy <source> <hive> <reason>$\r$\n"` 并 `DetailPrint`
-- [ ] T055 [US6] `installer/installer.nsi`：`.onInstFailed` 在 `$LegacyFound == "1"` 时改用 `$(err.legacy)` 文案（FR-043）；静默模式只设退出码不弹框
+- [X] T053 [P] [US6] `tests/smoke/LegacyUpgrade.Tests.ps1` 四个失败用例：`uninstall-fail.exe`（返回 1）、`uninstall-hang.exe`（60 秒超时，用 `-Skip` 标记慢用例）、`UninstallString` 指向不存在的文件（`dead-key`）、旧版主程序进程占位无法结束
+- [X] T054 [US6] `installer/include/Legacy.nsh`：审查全部失败分支——不得 `Abort`、不得 `SetErrorLevel`、不得 `MessageBox`；每个分支都要 `StrCpy $LegacyLog "$LegacyLog; legacy <source> <hive> <reason>$\r$\n"` 并 `DetailPrint`
+- [X] T055 [US6] `installer/installer.nsi`：`.onInstFailed` 在 `$LegacyFound == "1"` 时改用 `$(err.legacy)` 文案（FR-043）；静默模式只设退出码不弹框
 - [ ] T056 [P] [US6] `tests/smoke/Silent.Tests.ps1`：新增静默升级用例——`/S` 且清理失败时退出码 0、无窗口、日志有 `; legacy` 行
 
 **Checkpoint**: 升级成功率优先于清理彻底性的策略被自动化验证。
@@ -166,9 +166,9 @@
 
 **Purpose**: 文档、契约同步、DPI 与体积门禁。
 
-- [ ] T057 [P] `docs/plugin-contract.md`：升到 2.2.0，新增三个函数（`SetInstallPathLocked`、`SetScopeSelector`、`GetInstallScope`）与四个控件名
-- [ ] T058 [P] `docs/hooks.md`：钩子点 2 的状态补一句「旧版本仍在，清理发生在其后」；`install_mode` 说明改为运行期取值
-- [ ] T059 [P] `README.md`：删掉 `-InstallMode` 的所有示例，补「单包 + `/allusers`」用法
+- [X] T057 [P] `docs/plugin-contract.md`：升到 2.2.0，新增三个函数（`SetInstallPathLocked`、`SetScopeSelector`、`GetInstallScope`）与四个控件名
+- [X] T058 [P] `docs/hooks.md`：钩子点 2 的状态补一句「旧版本仍在，清理发生在其后」；`install_mode` 说明改为运行期取值
+- [X] T059 [P] `README.md`：删掉 `-InstallMode` 的所有示例，补「单包 + `/allusers`」用法
 - [ ] T060 [P] `tests/smoke/run-in-sandbox.ps1`：把 `InstallScope.Tests.ps1`、`LegacyUpgrade.Tests.ps1` 加入沙箱运行清单（慢用例除外）
 - [ ] T061 DPI 截图：100% / 150% / 200% / 250% 下的路径锁定态与范围单选行，附跨显示器拖动验证（宪法原则 VI 门禁）
 - [ ] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的 review 说明

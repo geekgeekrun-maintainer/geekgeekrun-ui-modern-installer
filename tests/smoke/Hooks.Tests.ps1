@@ -1,5 +1,5 @@
 # specs/003-lifecycle-hooks: the 12 hook points through real installs and uninstalls (UI and silent).
-# Uses dist/setup-user-hooks-withhooks.exe (scripts/build.ps1 -InstallMode user -TestHooks
+# Uses dist/setup-hooks-withhooks.exe (scripts/build.ps1 -TestHooks
 # -Hooks installer/hooks/test-hooks.nsh): every hook point runs tests/hooks/record-hook.ps1, which appends what
 # it received to %TEMP%\abcd-hooks-record.txt and behaves as told by ABCD_HOOK_* environment variables.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
@@ -97,7 +97,7 @@ BeforeAll {
     }
     # A failed test must not leave its installer / uninstaller window running into the next test.
     function script:Stop-TestProcesses {
-        Get-Process 'setup-user-hooks-withhooks', 'Un' -ErrorAction SilentlyContinue |
+        Get-Process 'setup-hooks-withhooks', 'Un' -ErrorAction SilentlyContinue |
             Where-Object { $_.StartTime -ge $script:testStart } | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 300
     }

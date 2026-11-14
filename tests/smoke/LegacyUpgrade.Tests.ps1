@@ -1,0 +1,139 @@
+# Legacy cleanup on upgrade (specs/006-legacy-upgrade-cleanup, US2 / US4 / US6).
+# A scratch uninstall key stands in for a legacy install; TEST_HOOKS builds read
+# ABCD_LEGACY_UNINST_KEY and never touch the real uninstall keys.
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot 'helpers\Smoke.psm1') -Force
+    $script:installer = Get-TestInstaller
+
+    function Invoke-Silent {
+        param([string[]] $Arguments, [hashtable] $Env = @{})
+        $saved = @{}
+        foreach ($k in $Env.Keys) {
+            $saved[$k] = [Environment]::GetEnvironmentVariable($k)
+            [Environment]::SetEnvironmentVariable($k, $Env[$k])
+        }
+        try { return Start-Process $script:installer -ArgumentList $Arguments -PassThru -Wait }
+        finally {
+            foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+        }
+    }
+
+    function New-LegacyTarget {
+        param([string] $Name = 'legacy')
+        $base = Join-Path ([IO.Path]::GetTempPath()) ("abcd-$Name-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $dir = Join-Path $base 'old'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        $dir
+    }
+}
+
+Describe 'US2 - a successful upgrade' {
+    AfterEach { Remove-LegacyFixture }
+    BeforeAll {
+        $script:dir = New-LegacyTarget 'upgrade-ok'
+        $script:marker = Join-Path $script:dir 'cleaned.txt'
+        Get-ChildItem env:ABCD_FIXTURE_MARKER -ErrorAction SilentlyContinue | Remove-Item
+        $env:ABCD_FIXTURE_MARKER = $script:marker
+        'my settings' | Set-Content (Join-Path $script:dir 'config.ini')
+        New-LegacyFixture -InstallDir $script:dir -Uninstaller (Get-FixtureUninstaller 'ok')
+        $script:p = Invoke-Silent @('/S')
+    }
+    AfterAll {
+        Remove-TestInstall $script:dir
+        Remove-Item (Split-Path $script:dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'succeeds' { $script:p.ExitCode | Should -Be 0 }
+
+    It 'removed the legacy uninstall entry' { Test-LegacyKey | Should -BeFalse }
+
+    It 'ran the legacy uninstaller' { $script:marker | Should -Exist }
+
+    It 'kept the user configuration' {
+        Join-Path $script:dir 'config.ini' | Should -Exist
+        Get-Content (Join-Path $script:dir 'config.ini') | Should -Be 'my settings'
+    }
+
+    It 'installed the new version into the legacy location' {
+        Join-Path $script:dir 'abcd.exe' | Should -Exist
+        (Get-ItemProperty (Get-UninstallKeyPath)).InstallLocation | Should -Be $script:dir
+    }
+
+    It 'leaves a single entry and a log line saying it was cleaned' {
+        (Get-Content (Join-Path $script:dir 'dui-install.log')) -join "`n" | Should -Match 'legacy .* cleaned'
+    }
+}
+
+Describe 'US6 - cleanup failures are silent and never block the install' {
+    AfterEach { Remove-LegacyFixture }
+
+    It 'keeps going when the legacy uninstaller exits non-zero' {
+        $dir = New-LegacyTarget 'upgrade-fail'
+        New-LegacyFixture -InstallDir $dir -Uninstaller (Get-FixtureUninstaller 'fail')
+        try {
+            $p = Invoke-Silent @('/S')
+            $p.ExitCode | Should -Be 0                       # FR-041: the exit code is unchanged
+            Join-Path $dir 'abcd.exe' | Should -Exist         # the new version is installed
+            Test-LegacyKey | Should -BeTrue                   # the leftover is left alone
+            (Get-Content (Join-Path $dir 'dui-install.log')) -join "`n" | Should -Match 'exit=1'
+        } finally {
+            Remove-TestInstall $dir
+            Remove-Item (Split-Path $dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'drops a dead uninstall entry without deleting anything' {
+        $dir = New-LegacyTarget 'upgrade-dead'
+        $missing = Join-Path (Split-Path $dir -Parent) 'gone-uninstaller.exe'
+        New-LegacyFixture -InstallDir $dir -Uninstaller $missing
+        'still here' | Set-Content (Join-Path $dir 'config.ini')
+        try {
+            $p = Invoke-Silent @('/S')
+            $p.ExitCode | Should -Be 0
+            Test-LegacyKey | Should -BeFalse                  # the stale record is gone (FR-042)
+            Join-Path $dir 'config.ini' | Should -Exist       # nothing was deleted
+            (Get-Content (Join-Path $dir 'dui-install.log')) -join "`n" | Should -Match 'dead-key'
+        } finally {
+            Remove-TestInstall $dir
+            Remove-Item (Split-Path $dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'gives up after 60 seconds and installs anyway' -Skip:(-not $env:ABCD_SLOW_TESTS) {
+        $dir = New-LegacyTarget 'upgrade-hang'
+        New-LegacyFixture -InstallDir $dir -Uninstaller (Get-FixtureUninstaller 'hang')
+        try {
+            $started = Get-Date
+            $p = Invoke-Silent @('/S')
+            $elapsed = (Get-Date) - $started
+            $p.ExitCode | Should -Be 0
+            $elapsed.TotalSeconds | Should -BeLessThan 180
+            Join-Path $dir 'abcd.exe' | Should -Exist
+            (Get-Content (Join-Path $dir 'dui-install.log')) -join "`n" | Should -Match 'timeout'
+        } finally {
+            Remove-TestInstall $dir
+            Remove-Item (Split-Path $dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'US4 - nothing is touched before the user says yes' {
+    AfterEach { Remove-LegacyFixture }
+
+    It 'leaves the legacy install alone when the system requirements reject the run' {
+        $dir = New-LegacyTarget 'upgrade-preflight'
+        New-LegacyFixture -InstallDir $dir -Uninstaller (Get-FixtureUninstaller 'ok')
+        'my settings' | Set-Content (Join-Path $dir 'config.ini')
+        try {
+            $p = Invoke-Silent @('/S') @{ ABCD_FAKE_RAM_MB = '512' }
+            $p.ExitCode | Should -Be 3                        # refused by the preflight check
+            Test-LegacyKey | Should -BeTrue                   # the legacy entry survives
+            Join-Path $dir 'config.ini' | Should -Exist
+            Join-Path $dir 'abcd.exe' | Should -Not -Exist
+        } finally {
+            Remove-Item (Split-Path $dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

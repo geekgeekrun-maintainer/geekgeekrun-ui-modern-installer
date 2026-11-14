@@ -8,9 +8,18 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 2.1.0' {
+    It 'returns the contract version 2.2.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '2.1.0'
+        $r.version | Should -Be '2.2.0'
+    }
+}
+
+Describe 'Install scope and path lock (contract 2.2.0)' {
+    It 'defaults to the current user and keeps it when the setters are no-ops in silent mode' {
+        $r = Invoke-ContractNsi (Build-ContractNsi scope) -Arguments '/S'
+        $r.default_scope | Should -Be 'current'
+        $r.after_select | Should -Be 'current'
+        $r.version | Should -Be '2.2.0'
     }
 }
 

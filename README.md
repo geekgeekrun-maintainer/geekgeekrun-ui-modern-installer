@@ -31,9 +31,9 @@ git submodule update --init --recursive
 
 ```powershell
 ./scripts/build.ps1                          # dist/setup.exe（所有用户，需要管理员）
-./scripts/build.ps1 -InstallMode user        # dist/setup-user.exe（当前用户，无需管理员）
+./scripts/build.ps1 -TestHooks            # dist/setup-hooks.exe（单包；默认当前用户，无需管理员）
 ./scripts/build.ps1 -Payload firefox         # 用 C:\Program Files\Mozilla Firefox 作为 payload 打包验证
-./scripts/build.ps1 -InstallMode user -TestHooks -Slow   # 冒烟测试用的慢速安装包
+./scripts/build.ps1 -TestHooks -Slow      # 冒烟测试用的慢速安装包
 ```
 
 一次构建依次完成：校验工具链 → 应用 `patches/duilib` → CMake 构建插件 / 演示程序 / 单元测试
@@ -79,7 +79,7 @@ HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完
 
 ```powershell
 ./scripts/build.ps1 -Hooks installer/hooks.nsh                     # dist/setup-withhooks.exe
-./scripts/build.ps1 -InstallMode user -Hooks C:\pkg\my-hooks.nsh   # dist/setup-user-withhooks.exe（可用仓库外的路径）
+./scripts/build.ps1 -Hooks C:\pkg\my-hooks.nsh   # dist/setup-withhooks.exe（可用仓库外的路径）
 ```
 
 未配置任何钩子时安装包与以前完全相同（不含 `HookRunner.dll`）。打包说明与示例见 [docs/hooks.md](docs/hooks.md)，

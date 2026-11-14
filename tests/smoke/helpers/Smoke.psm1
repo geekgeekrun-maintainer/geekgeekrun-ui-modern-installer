@@ -1,7 +1,8 @@
-# Shared helpers for the smoke tests. They use the per-user test installers (no elevation needed):
-#   dist/setup-user-hooks.exe       scripts/build.ps1 -InstallMode user -TestHooks
-#   dist/setup-user-hooks-slow.exe  scripts/build.ps1 -InstallMode user -TestHooks -Slow
-#   dist/setup-user-hooks-withhooks.exe  ... -TestHooks -Hooks installer/hooks/test-hooks.nsh (lifecycle hooks)
+# Shared helpers for the smoke tests. They use the test installers, which install per-user by default
+# (no elevation needed since specs/006-legacy-upgrade-cleanup made one package serve both ranges):
+#   dist/setup-hooks.exe            scripts/build.ps1 -TestHooks
+#   dist/setup-hooks-slow.exe       scripts/build.ps1 -TestHooks -Slow
+#   dist/setup-hooks-withhooks.exe  ... -TestHooks -Hooks installer/hooks/test-hooks.nsh (lifecycle hooks)
 Set-StrictMode -Version Latest
 
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -15,11 +16,11 @@ $env:ABCD_FLAG_DIR = New-FlagDir
 
 function Get-TestInstaller {
     param([switch] $Slow, [switch] $Hooks)
-    $name = if ($Hooks) { 'setup-user-hooks-withhooks.exe' } elseif ($Slow) { 'setup-user-hooks-slow.exe' } else { 'setup-user-hooks.exe' }
+    $name = if ($Hooks) { 'setup-hooks-withhooks.exe' } elseif ($Slow) { 'setup-hooks-slow.exe' } else { 'setup-hooks.exe' }
     $path = Join-Path $script:Root "dist\$name"
     if (-not (Test-Path $path)) {
         $flags = if ($Hooks) { '-TestHooks -Hooks installer/hooks/test-hooks.nsh' } elseif ($Slow) { '-TestHooks -Slow' } else { '-TestHooks' }
-        throw "$name missing: run scripts/build.ps1 -InstallMode user $flags"
+        throw "$name missing: run scripts/build.ps1 $flags"
     }
     $path
 }
@@ -68,6 +69,47 @@ function Remove-TestInstall {
     if ($base -like '*abcd-*' -and [IO.Directory]::Exists($base)) { [IO.Directory]::Delete($base, $true) }
 }
 
+# --- Legacy upgrade fixtures (specs/006-legacy-upgrade-cleanup) ---------------------------------------
+# A scratch uninstall key stands in for a real legacy install. TEST_HOOKS builds read
+# ABCD_LEGACY_UNINST_KEY and never touch the real uninstall keys.
+$script:LegacyKeyRoot = 'HKCU:\Software\ABCDTest\Legacy'
+$script:LegacyKeyRel = 'Software\ABCDTest\Legacy\Uninstall'
+
+function Get-LegacyKeyPath { Join-Path $script:LegacyKeyRoot 'Uninstall' }
+function Test-LegacyKey { Test-Path (Get-LegacyKeyPath) }
+
+function Get-FixtureUninstaller {
+    param([ValidateSet('ok', 'fail', 'hang')] [string] $Kind = 'ok')
+    $path = Join-Path $script:Root "dist\fixtures\uninstall-$Kind.exe"
+    if (-not (Test-Path $path)) { throw "dist\fixtures\uninstall-$Kind.exe missing: run tests/fixtures/legacy/build.ps1" }
+    $path
+}
+
+function New-LegacyFixture {
+    <# Registers a fake legacy install and points the installer under test at it. #>
+    param(
+        [Parameter(Mandatory)] [string] $InstallDir,
+        [string] $DisplayName = 'Old ABCD',
+        # Defaults to a missing file, which exercises the dead-key branch.
+        [string] $Uninstaller = ''
+    )
+    $key = Get-LegacyKeyPath
+    New-Item -Path $key -Force | Out-Null
+    New-ItemProperty -Path $key -Name DisplayName -Value $DisplayName -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $key -Name InstallLocation -Value $InstallDir -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $key -Name UninstallString -Value ('"' + $Uninstaller + '"') -PropertyType String -Force | Out-Null
+    $env:ABCD_LEGACY_UNINST_KEY = $script:LegacyKeyRel
+    $env:ABCD_FIXTURE_KEY = $script:LegacyKeyRel
+    $key
+}
+
+function Remove-LegacyFixture {
+    Remove-Item -Recurse -Force $script:LegacyKeyRoot -ErrorAction SilentlyContinue
+    Remove-Item Env:\ABCD_LEGACY_UNINST_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:\ABCD_FIXTURE_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:\ABCD_FIXTURE_MARKER -ErrorAction SilentlyContinue
+}
+
 function Start-Installer {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Arguments = @(), [hashtable] $Environment = @{ DUI_AUTOMATION = '1' })
     $Environment = $Environment.Clone()
@@ -85,4 +127,4 @@ function Start-Installer {
 
 Export-ModuleMember -Function Get-TestInstaller, New-TestTarget, Get-StartMenuShortcut, Get-DesktopShortcut,
     Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, New-FlagDir, Clear-HookRecord, Read-HookRecord,
-    Get-HookLogPath
+    Get-HookLogPath, Get-LegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller, New-LegacyFixture, Remove-LegacyFixture

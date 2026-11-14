@@ -5,12 +5,16 @@
 .EXAMPLE
   ./scripts/test.ps1                 # everything
   ./scripts/test.ps1 -Skip smoke     # unit + contract only
+  ./scripts/test.ps1 -Sign           # sign the test installers (self-signed, see scripts/Signing.psm1)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('unit', 'contract', 'smoke')] [string[]] $Skip = @(),
     [ValidateSet('Release', 'Debug')] [string] $Config = 'Release',
-    [switch] $Rebuild
+    [switch] $Rebuild,
+    # Signing keeps Windows from putting a modal "unknown publisher" prompt in front of every run,
+    # which would otherwise stall any test that waits on the installer.
+    [switch] $Sign
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Toolchain.psm1') -Force
@@ -21,7 +25,7 @@ function Step($name) { Write-Host "==> $name" -ForegroundColor Cyan }
 
 if ($Rebuild -or -not (Test-Path (Join-Path $root "build\win32-$($Config.ToLower())\ui\$Config\DuiInstaller.dll"))) {
     Step 'Building'
-    & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallMode user -NoBaseline
+    & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -NoBaseline -Sign:$Sign
     if ($LASTEXITCODE) { throw 'build failed' }
 }
 
@@ -38,10 +42,10 @@ if ('smoke' -notin $Skip) {
     $hooksCfg = Join-Path $root 'installer\hooks\test-hooks.nsh'
     # Hashtables, not string arrays: array splatting passes '-TestHooks' as a positional value (the payload path).
     foreach ($flags in @(@{ TestHooks = $true }, @{ TestHooks = $true; Slow = $true }, @{ TestHooks = $true; Hooks = $hooksCfg })) {
-        $name = if ($flags.Slow) { 'setup-user-hooks-slow.exe' } elseif ($flags.Hooks) { 'setup-user-hooks-withhooks.exe' } else { 'setup-user-hooks.exe' }
+        $name = if ($flags.Slow) { 'setup-hooks-slow.exe' } elseif ($flags.Hooks) { 'setup-hooks-withhooks.exe' } else { 'setup-hooks.exe' }
         if ($Rebuild -or -not (Test-Path (Join-Path $root "dist\$name"))) {
             Step "Building $name"
-            & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallMode user -InstallerOnly -NoBaseline -SkipTests @flags
+            & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallerOnly -NoBaseline -SkipTests -Sign:$Sign @flags
             if ($LASTEXITCODE) { throw "build of $name failed" }
         }
     }

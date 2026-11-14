@@ -17,3 +17,6 @@ EXPORTS
     ShowUninstallDone
     SetBusy
     HookDialog
+    SetInstallPathLocked
+    SetScopeSelector
+    GetInstallScope

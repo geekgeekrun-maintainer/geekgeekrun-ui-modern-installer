@@ -10,6 +10,10 @@
   <Text id="welcome.shortcut" value="创建桌面快捷方式(&amp;D)" />
   <Text id="welcome.install" value="开始安装(&amp;I)" />
 
+  <!-- 安装范围（插件契约 2.2.0）：只有 NSIS 要求时才显示这个选择行。 -->
+  <Text id="scope.all" value="为所有用户安装" />
+  <Text id="scope.current" value="仅为当前用户安装" />
+
   <Text id="path.err.empty" value="请输入安装路径" />
   <Text id="path.err.not_absolute" value="请输入完整路径，例如 C:\Program Files\{product}" />
   <Text id="path.err.illegal_char" value="路径包含非法字符或保留名称" />

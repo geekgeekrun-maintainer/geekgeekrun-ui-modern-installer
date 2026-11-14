@@ -142,10 +142,29 @@ bool App::AgreementRequired() {
     return _wcsicmp(r.c_str(), L"skip") != 0;
 }
 
+void App::SetInstallPathLocked(bool locked, const std::wstring& reason) {
+    pathLocked_ = locked;
+    pathLockReason_ = locked ? reason : L"";
+}
+
+void App::SetScopeSelector(bool visible, const std::wstring& current) {
+    scopeVisible_ = visible;
+    scopeDefault_ = (current == L"all") ? L"all" : L"current";
+}
+
+std::wstring App::GetInstallScope() const {
+    if (!welcome_) return scopeDefault_;
+    return welcome_->ScopeSelection();
+}
+
 std::wstring App::ShowWelcome(bool& shortcut) {
     shortcut = true;
     if (!initialized_ || !window_) return L"next";
     window_->Reveal();
+    if (welcome_) {
+        welcome_->SetPathLocked(pathLocked_, pathLockReason_);
+        welcome_->SetScopeSelector(scopeVisible_, scopeDefault_);
+    }
     welcome_->Enter(nsis::GetVar(INST_INSTDIR));
     window_->BringToFront();
     const auto result = welcome_->Run();

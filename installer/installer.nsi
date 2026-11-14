@@ -26,6 +26,11 @@ Target x86-unicode
 !ifndef OUTFILE
   !define OUTFILE "setup.exe"
 !endif
+; Authenticode signing (scripts/build.ps1 -Sign). NSIS builds the uninstaller at compile time and
+; embeds it, so it has to be signed here; the installer itself is signed after makensis returns.
+!ifdef SIGNTOOL
+  !uninstfinalize '"${SIGNTOOL}" sign /fd sha256 /sha1 ${SIGN_SHA1} "%1"'
+!endif
 !ifndef UNINSTALL_DONE_URL
   ; Opened after the uninstall finished (spec FR-041), with ?os=..&version=..&product=.. appended (un.SurveyUrl).
   !define UNINSTALL_DONE_URL "http://example.com/uninstall-survey"
@@ -57,15 +62,14 @@ VIAddVersionKey /LANG=0 "FileVersion" "${PRODUCT_VERSION}"
 VIAddVersionKey /LANG=0 "ProductVersion" "${PRODUCT_VERSION}"
 VIAddVersionKey /LANG=0 "LegalCopyright" "${PRODUCT_PUBLISHER}"
 
-!if "${INSTALL_MODE}" == "user"
-  RequestExecutionLevel user
-  InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_DIR}"
-  !define UNINST_ROOT HKCU
-!else
-  RequestExecutionLevel admin
-  InstallDir "$PROGRAMFILES64\${PRODUCT_DIR}"
-  !define UNINST_ROOT HKLM
+; One package, both scopes (specs/006-legacy-upgrade-cleanup). The manifest stays asInvoker so a
+; per-user install never sees UAC; a machine-level target re-launches itself elevated in DuiScopeInit.
+; Any $INSTDIR other than this default at .onInit means the caller passed /D=.
+!ifndef SCOPE_COMPILE_DIR
+  !define SCOPE_COMPILE_DIR "$LOCALAPPDATA\Programs\${PRODUCT_DIR}"
 !endif
+RequestExecutionLevel user
+InstallDir "${SCOPE_COMPILE_DIR}"
 
 ; --- HiDPI: Per-Monitor v2 manifest (research R2 / T009) -------------------------------------------
 ManifestDPIAware true
@@ -96,6 +100,10 @@ ManifestSupportedOS all
 !ifdef HOOKRUNNER_DIR
   !addplugindir /x86-unicode "${HOOKRUNNER_DIR}"
 !endif
+
+; Scope and legacy handling call the plug-in for stage text, so they come after addplugindir.
+!include "include\Legacy.nsh"
+!include "include\InstallScope.nsh"
 
 ; --- Pages & languages -------------------------------------------------------------------------------
 ; English is loaded first so it is the fallback for every other system language (FR-053, research R7).
@@ -153,19 +161,17 @@ Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
 
 ; --- Callbacks ---------------------------------------------------------------------------------------
 Function .onInit
-  !if "${INSTALL_MODE}" == "user"
-    SetShellVarContext current
-  !else
-    SetShellVarContext all
-  !endif
-  SetRegView 64
   ; Test-only language override: /LANG=1033 or /LANG=2052 (tests/smoke/Language.Tests.ps1).
+  ; Must run before DuiScopeInit, which passes the resolved $LANGUAGE on to the elevated child.
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/LANG=" $1
   ${IfNot} ${Errors}
     StrCpy $LANGUAGE $1
   ${EndIf}
+  ; Scope, elevation, legacy detection and the locked-path check. May Quit (FR-004, FR-032).
+  ; Sets $InstallScope, $UninstRoot and the shell context, so nothing below needs a compile-time mode.
+  Call DuiScopeInit
   ; System requirements (specs/005-preflight-checks), before the hooks run and before the UI plug-in is loaded.
   ; With a UI the check runs at the start of .onGUIInit instead: NSIS only switches to the language chosen here
   ; ($LANGUAGE, /LANG=) after .onInit returns, and the native box must be in that language. Silent installs never
@@ -195,6 +201,12 @@ Function DuiAgreementCheck
   Push $4
   Push $5
   StrCpy $R9 "show"
+  ; An upgrade is not a fresh install: the user accepted the terms when they installed the old
+  ; version, and the old flag file may never have existed for the early package (FR-023).
+  ${If} $LegacyFound == "1"
+    StrCpy $R9 "skip"
+    Goto done
+  ${EndIf}
   StrLen $4 "${INSTALLED_FLAG_TOKEN}"
   ClearErrors
   FileOpen $0 "$InstalledFlag" r
@@ -219,6 +231,7 @@ Function DuiAgreementCheck
     ${LoopUntil} $R9 == "skip"
     FileClose $0
   ${EndIf}
+done:
   Pop $5
   Pop $4
   Pop $3
@@ -249,6 +262,24 @@ FunctionEnd
 
 Function WelcomeCreate
   ${Do}
+    ; Tell the page what it may offer before it is built (plugin contract 2.2.0).
+    !ifndef BASELINE
+      ${If} $LegacyFound == "1"
+        DuiInstaller::SetInstallPathLocked 1 "$(legacy.note)"
+      ${Else}
+        DuiInstaller::SetInstallPathLocked 0 ""
+      ${EndIf}
+      ${If} $LegacyFound != "1"
+      ${AndIf} $InstallScopeUi == "1"
+        ${If} $InstallScope == "machine"
+          DuiInstaller::SetScopeSelector 1 "all"
+        ${Else}
+          DuiInstaller::SetScopeSelector 1 "current"
+        ${EndIf}
+      ${Else}
+        DuiInstaller::SetScopeSelector 0 "current"
+      ${EndIf}
+    !endif
     DuiInstaller::ShowWelcome
     Pop $0                ; next | cancel
     Pop $DesktopShortcut  ; 1 | 0
@@ -257,6 +288,20 @@ Function WelcomeCreate
       DuiInstaller::Close
       Quit
     ${EndIf}
+    ; The selector may have changed the range; an existing install always wins (FR-006).
+    !ifndef BASELINE
+      ${If} $InstallScopeUi == "1"
+      ${AndIf} $LegacyFound != "1"
+        DuiInstaller::GetInstallScope
+        Pop $R8
+        ${If} $R8 == "all"
+          StrCpy $InstallScope "machine"
+        ${Else}
+          StrCpy $InstallScope "user"
+        ${EndIf}
+        Call DuiScopeApply   ; HKLM vs HKCU, all-users vs current-user shortcuts
+      ${EndIf}
+    !endif
     ; Hook point 1: aborting keeps the user on the welcome page (FR-017).
     !insertmacro DuiHookPoint before_progress $1
   ${LoopWhile} $1 == "abort"
@@ -291,13 +336,13 @@ Function FinishCreate
     FileClose $9
   !else
     ${If} $1 == "1"
-      !if "${INSTALL_MODE}" == "user"
-        Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
-      !else
+      ${If} $InstallScope == "machine"
         ; Elevated: Explorer cannot pass arguments to Notepad, so the readme opens in the default .txt editor
         ; (Notepad unless the user changed it), with the user's normal token.
         Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
-      !endif
+      ${Else}
+        Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
+      ${EndIf}
     ${EndIf}
     ${If} $2 == "1"
       Exec '"$WINDIR\explorer.exe" "${FINISH_WEBSITE_URL}"'
@@ -337,7 +382,7 @@ Function .onInstFailed
   Delete "$INSTDIR\uninstall.exe"
   ${If} $DuiWroteKey == "1"
     SetRegView 64
-    DeleteRegKey ${UNINST_ROOT} "${UNINST_KEY}"
+    ${DuiDelUninstKey}
   ${EndIf}
   ${If} $DuiWroteShortcut == "1"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
@@ -358,6 +403,10 @@ Function .onInstFailed
   !ifndef BASELINE
     ${IfNot} ${Silent}
       DuiInstaller::Close
+      ; The old version is gone and the new one is not: say so instead of leaving a mystery (FR-043).
+      ${If} $LegacyFound == "1"
+        MessageBox MB_OK|MB_ICONSTOP "$(err.legacy)" /SD IDOK
+      ${EndIf}
     ${EndIf}
   !endif
   Quit
@@ -482,16 +531,33 @@ Section "Install" SEC_INSTALL
   ${EndIf}
   ${DuiHook} before_extract      ; hook point 2
   ${DuiStage} stage.prepare
-  StrCpy $CreatedInstDir "0"
   StrCpy $DuiWroteKey "0"
   StrCpy $DuiWroteShortcut "0"
   StrCpy $DuiWroteDesktop "0"
+
+  ; Remove the old version before anything is written (FR-020). Done here rather than earlier because
+  ; the log file lives in $INSTDIR - which is usually where the old version is - so cleanup has to
+  ; come before the log is created (research R7). Failures only land in $LegacyLog (FR-040).
+  ${If} $LegacyFound == "1"
+    ; Only the cleanup needs a plug-in folder (it copies the old uninstaller there). Creating one is
+    ; not free: NSIS writes into %TEMP%, and a plain install must keep working on a machine where that
+    ; fails (it would otherwise pop the native "Error writing temporary file" box).
+    InitPluginsDir
+    ${DuiStage} stage.legacy
+    Call DuiLegacyCleanup
+  ${EndIf}
+
+  ; Must be recomputed after cleanup: the old version may have emptied $INSTDIR.
+  StrCpy $CreatedInstDir "0"
   ${IfNot} ${FileExists} "$INSTDIR\*.*"
     StrCpy $CreatedInstDir "1"
   ${EndIf}
   SetOutPath "$INSTDIR"
   FileOpen $DuiLog "$INSTDIR\dui-install.log" w
   FileWrite $DuiLog "; ${PRODUCT_NAME} ${PRODUCT_VERSION} install log - used by the uninstaller$\r$\n"
+  ${If} $LegacyLog != ""
+    FileWrite $DuiLog "$LegacyLog"   ; "; legacy ..." comment lines, ignored by the uninstaller
+  ${EndIf}
   ${If} $CreatedInstDir == "1"
     FileWrite $DuiLog "D|.$\r$\n"
   ${EndIf}
@@ -510,17 +576,25 @@ Section "Install" SEC_INSTALL
   WriteUninstaller "$INSTDIR\uninstall.exe"
   SetRegView 64
   StrCpy $DuiWroteKey "1"
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "DisplayName" "${PRODUCT_NAME}"
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${PRODUCT_EXE}"
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
-  WriteRegStr ${UNINST_ROOT} "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
-  WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "NoModify" 1
-  WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "NoRepair" 1
+  ; The uninstaller works out its range from this value, not from how it was launched (FR-005).
+  Call DuiScopeWriteRecord
+  ${DuiRegWriteStr} "DisplayName" "${PRODUCT_NAME}"
+  ${DuiRegWriteStr} "DisplayVersion" "${PRODUCT_VERSION}"
+  ${DuiRegWriteStr} "Publisher" "${PRODUCT_PUBLISHER}"
+  ${DuiRegWriteStr} "InstallLocation" "$INSTDIR"
+  ${DuiRegWriteStr} "DisplayIcon" "$INSTDIR\${PRODUCT_EXE}"
+  ; Quoted values with spaces cannot go through the macro above ("/S" would become a fifth argument).
+  ${If} $InstallScope == "machine"
+    WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+    WriteRegStr HKLM "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  ${Else}
+    WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+    WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+  ${EndIf}
+  ${DuiRegWriteDWORD} "NoModify" 1
+  ${DuiRegWriteDWORD} "NoRepair" 1
   SectionGetSize ${SEC_INSTALL} $0
-  WriteRegDWORD ${UNINST_ROOT} "${UNINST_KEY}" "EstimatedSize" $0
+  ${DuiRegWriteDWORD} "EstimatedSize" $0
   ${DuiHook} after_registry      ; hook point 4
   !ifdef DUIHOOKS_ANY
     ${DuiHookSaveState}
@@ -548,12 +622,11 @@ SectionEnd
 
 ; --- Uninstall ---------------------------------------------------------------------------------------
 Function un.onInit
-  !if "${INSTALL_MODE}" == "user"
-    SetShellVarContext current
-  !else
-    SetShellVarContext all
-  !endif
   SetRegView 64
+  ; The range comes from the record written at install time, never from the launch arguments (FR-005).
+  Call un.DuiScopeRead
+  Call un.DuiScopeEnsureElevated   ; machine-level only; may Quit (exit code 4)
+  Call un.DuiScopeApply
   StrCpy $KeepConfig "1"
   !insertmacro DuiInitFlagPath
   ${DuiHookInit}
@@ -694,7 +767,7 @@ Section "Uninstall"
   ${DuiUnStage} un.stage.registry
   ${DuiUnProgress} 90
   SetRegView 64
-  DeleteRegKey ${UNINST_ROOT} "${UNINST_KEY}"
+  ${DuiDelUninstKey}
   ${DuiHook} un_after_registry      ; hook point 10
 
   ${DuiUnStage} un.stage.config

@@ -6,6 +6,14 @@
   <HorizontalLayout height="130" bkcolor="#FFF5F5F5">
     <!-- Wider than the path box (393) so a longer translation of the checkbox row can use the free space. -->
     <VerticalLayout width="520" padding="45,0,0,0">
+      <!-- Install range selector: hidden unless NSIS asks for it (plugin contract 2.2.0). -->
+      <HorizontalLayout name="scope_row" height="34" visible="false" childvalign="vcenter">
+        <OptionUI name="radio_scope_current" group="scope" theme="light" boxsize="22" gap="10" font="0"
+                  textcolor="#FF333333" selected="true" resourcetext="true" text="scope.current" accname="@text" />
+        <Control width="24" />
+        <OptionUI name="radio_scope_all" group="scope" theme="light" boxsize="22" gap="10" font="0"
+                  textcolor="#FF333333" resourcetext="true" text="scope.all" accname="@text" />
+      </HorizontalLayout>
       <HorizontalLayout height="34">
         <GText name="lbl_path" resourcetext="true" text="welcome.path_label" font="0" textcolor="#FF333333"
                valign="bottom" textpadding="1,0,0,6" autocalcwidth="true" />
@@ -20,6 +28,9 @@
         <GradientButton name="btn_browse" style="flat" width="68" radius="6" font="0" textcolor="#FF222222"
                         resourcetext="true" text="welcome.browse" accname="@text" />
       </RoundBox>
+      <!-- Why the path cannot be changed: shown only during an upgrade (plugin contract 2.2.0). -->
+      <GText name="lbl_path_locked" visible="false" height="34" font="4" textcolor="#FF666666"
+             endellipsis="true" textpadding="0,0,0,4" accname="@text" />
       <HorizontalLayout height="50" childvalign="vcenter">
         <VectorCheckBox name="chk_shortcut" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
                         selected="true" resourcetext="true" text="welcome.shortcut" accname="@text" />
