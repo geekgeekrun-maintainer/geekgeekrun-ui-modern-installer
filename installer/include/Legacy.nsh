@@ -350,14 +350,20 @@ Function DuiLegacyCleanOne
   ; A folder of our own rather than $PLUGINSDIR: asking NSIS for its plug-in directory extracts
   ; plug-ins into %TEMP% and pops a native "Error writing temporary file" box when that fails, and
   ; the cleanup runs before any plug-in is needed anyway.
+  ; The name is unique per attempt. With a fixed one, a copy left by an earlier run is still on
+  ; disk; if that copy is also still running it cannot be overwritten, the copy silently fails, the
+  ; file exists anyway, and the stale binary is what runs next - which is how a hung fixture from an
+  ; earlier test made a later upgrade wait out two 60 s caps.
+  System::Call 'kernel32::GetTickCount() i .r4'
+  StrCpy $R4 "$TEMP\abcd-legacy\old-$4.exe"
   StrCpy $5 "$TEMP\abcd-legacy"
   CreateDirectory "$5"
   ClearErrors
-  CopyFiles /SILENT "$3" "$5\old-uninstaller.exe"
+  CopyFiles /SILENT "$3" "$R4"
   ; Decide by what is on disk, not by the error flag: a false negative here means running the
   ; original in place, which is not what the rest of this function expects.
-  ${If} ${FileExists} "$5\old-uninstaller.exe"
-    StrCpy $3 "$5\old-uninstaller.exe"
+  ${If} ${FileExists} "$R4"
+    StrCpy $3 "$R4"
   ${EndIf}
 
   ; Windows asks "do you want to run this file?" for anything that still carries the zone marker it
@@ -379,7 +385,7 @@ Function DuiLegacyCleanOne
     StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 still present$\r$\n"
     Goto done
   ${EndIf}
-  Delete "$TEMP\abcd-legacy\old-uninstaller.exe"
+  Delete "$R4"
   RMDir "$TEMP\abcd-legacy"
   StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 cleaned$\r$\n"
 

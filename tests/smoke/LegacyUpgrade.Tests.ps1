@@ -122,6 +122,11 @@ Describe 'US6 - cleanup failures are silent and never block the install' {
             Join-Path $dir 'abcd.exe' | Should -Exist
             (Get-Content (Join-Path $dir 'dui-install.log')) -join "`n" | Should -Match 'timeout'
         } finally {
+            # The fixture sleeps for 90 s and the installer gave up at 60, so it is still running and
+            # still holding its copy in %TEMP%. Left alone it outlives the test and interferes with
+            # whatever runs next.
+            Get-Process uninstall-hang -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Remove-Item (Join-Path $env:TEMP 'abcd-legacy') -Recurse -Force -ErrorAction SilentlyContinue
             Remove-TestInstall $dir
             Remove-Item (Split-Path $dir -Parent) -Recurse -Force -ErrorAction SilentlyContinue
         }
