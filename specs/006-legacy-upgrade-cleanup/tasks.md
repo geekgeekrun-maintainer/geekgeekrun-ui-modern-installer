@@ -106,7 +106,8 @@
 - [X] T036 [US3] `installer/include/InstallScope.nsh`：实现 `DuiScopeElevate`——`IsUserAnAdmin` 检测、`${GetParameters}` 重建命令行（抽出 `/D=` 重新放末尾）、`ExecShell "runas"`、失败 `SetErrorLevel 4` + `Quit`；`TEST_HOOKS` 支持 `ABCD_SCOPE_TEST=all|current`（伪造已提权）与 `ABCD_SCOPE_TEST=deny`（伪造用户拒绝提权）
 - [X] T037 [US3] `installer/installer.nsi`：`.onInit` 第一句 `Call DuiScopeInit`（内部按需 `DuiScopeElevate`），保证在 `DuiPreflight` 之前——依赖 T035、T036
 - [X] T038 [US3] `installer/installer.nsi`：`un.onInit` 在 `$InstallScope == machine` 且未提权时调用 `un.DuiScopeElevate`
-- [X] T039 [P] [US3] `ui/skin/welcome.xml`：新增 `scope_row`（`HorizontalLayout`，`visible="false"`）内含 `radio_scope_all` / `radio_scope_current` 两个 `OptionUI`，置于路径区上方
+- [X] T039 [P] [US3] `ui/skin/welcome.xml`：新增 `scope_row`（`HorizontalLayout`，`visible="false"`）内含 `radio_scope_all` / `radio_scope_current` 两个单选，置于路径区上方。
+  单选用的是新增的 `VectorOption` 控件——`OptionUI` 不是注册标签，解析器会静默跳过（有高度、没内容）
 - [X] T040 [US3] `ui/src/app/WelcomePage.cpp`：范围单选逻辑——默认选中项、切换时按「当前值 == 上次写入的默认值」判定是否覆盖路径（FR-031）、`ScopeSelection()` 访问器
 - [X] T041 [US3] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.{h,cpp}`：新增 `SetScopeSelector <1|0> <all|current>` 导出；`GetInstallScope` 改为返回真实选择——依赖 T040
 - [X] T042 [US3] `installer/installer.nsi`：`WelcomeCreate` 在 `ShowWelcome` 之前按需调用 `DuiInstaller::SetScopeSelector`——依赖 T041
@@ -141,7 +142,8 @@
 - [X] T049 [US5] `installer/installer.nsi`：`WelcomeCreate` 把 `$(legacy.note)` 作为 `SetInstallPathLocked` 的第二个参数传入——依赖 T030
 - [X] T050 [US5] `ui/src/app/WelcomePage.cpp` + `ui/src/a11y/AccessibleWindow.cpp`：路径锁定时 `edit_path` 的 `Description` 暴露原因、`btn_browse` 暴露 `STATE_UNAVAILABLE`
 - [X] T051 [P] [US5] `tests/smoke/UiFlow.Tests.ps1`：升级包下断言 `lbl_path_locked` 可见且文本匹配、`edit_path` 不可编辑（发送按键后文本不变）
-- [X] T052 [US5] `tests/smoke/LegacyUpgrade.Tests.ps1`：断言升级过程中 `SetStage` 收到 `stage.legacy` 文本，双旧版时含 `(1/2)`/`(2/2)`（测试构建可写入 `%TEMP%` 记录文件）
+- [X] T052 [US5] `tests/smoke/LegacyUpgrade.Tests.ps1`：断言 `stage.legacy` 在 `.nsi` 源码里先于 `stage.extract`
+  —— **只覆盖了源码顺序**。`SetStage` 实收的文案与双旧版的 `(n/m)` 仍未断言，由 T064 补上
 
 **Checkpoint**: 升级路径在界面上是「可解释的」，不是一段无声的卡顿。
 
@@ -156,7 +158,8 @@
 - [X] T053 [P] [US6] `tests/smoke/LegacyUpgrade.Tests.ps1` 四个失败用例：`uninstall-fail.exe`（返回 1）、`uninstall-hang.exe`（60 秒超时，用 `-Skip` 标记慢用例）、`UninstallString` 指向不存在的文件（`dead-key`）、旧版主程序进程占位无法结束
 - [X] T054 [US6] `installer/include/Legacy.nsh`：审查全部失败分支——不得 `Abort`、不得 `SetErrorLevel`、不得 `MessageBox`；每个分支都要 `StrCpy $LegacyLog "$LegacyLog; legacy <source> <hive> <reason>$\r$\n"` 并 `DetailPrint`
 - [X] T055 [US6] `installer/installer.nsi`：`.onInstFailed` 在 `$LegacyFound == "1"` 时改用 `$(err.legacy)` 文案（FR-043）；静默模式只设退出码不弹框
-- [X] T056 [P] [US6] `tests/smoke/Silent.Tests.ps1`：新增静默升级用例——`/S` 且清理失败时退出码 0、无窗口、日志有 `; legacy` 行
+- [X] T056 [P] [US6] 静默升级用例——`/S` 且清理失败时退出码 0、无窗口、日志有 `; legacy` 行。
+  实际落在 `tests/smoke/LegacyUpgrade.Tests.ps1`（该文件整组都以 `/S` 运行），`Silent.Tests.ps1` 只覆盖全新安装
 
 **Checkpoint**: 升级成功率优先于清理彻底性的策略被自动化验证。
 
@@ -173,6 +176,9 @@
 - [ ] T061 DPI 截图：100% / 150% / 200% / 250% 下的路径锁定态与范围单选行，附跨显示器拖动验证（宪法原则 VI 门禁）
 - [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
 - [ ] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查，修正与实际行为不符的描述
+- [ ] T064 [US5] 给 `SetStage` 加测试期记录（`TEST_HOOKS` 下把每次阶段文字追加到 `%TEMP%\abcd-stage.txt`），
+  并在 `LegacyUpgrade.Tests.ps1` 断言：单旧版时出现 `stage.legacy`；双旧版时依次出现 `(1/2)`、`(2/2)`（FR-026）。
+  T052 目前只断言了 `.nsi` 里的源码顺序，文案本身没有回归保护
 
 > `/speckit-analyze` **不是**本阶段的任务：它在 `/speckit-tasks` 之后、`/speckit-implement` **之前**执行
 > （见宪法「开发流程与质量门禁」）。本 feature 已于 2026-11-13 跑过一次，发现的问题已修入本清单。

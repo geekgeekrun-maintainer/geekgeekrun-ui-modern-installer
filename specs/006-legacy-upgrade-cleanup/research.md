@@ -87,45 +87,35 @@ ${GetParameters} $0          ; 去掉程序名之后的部分
 
 ## R4. 旧版本清理如何同时拿到「退出码」和「超时」
 
-**决定**：用内建 `System` 插件调 `ShellExecuteExW`（`SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI`）
-拿到 `hProcess`，再 `WaitForSingleObject(h, 60000)`，最后 `GetExitCodeProcess`。
+**决定**：用内建 `System` 插件调 `kernel32::CreateProcessW` 拿到 `hProcess`，再
+`WaitForSingleObject(h, 60000)`，最后 `GetExitCodeProcess`。
 
-实现分五步（结构体布局与具体 `System::Call` 字符串在实现时定稿，不在此处写死）：
+**为什么不是 `ShellExecuteExW`**：shell 会把调用交给附着管理器，旧卸载器的副本如果带着网络来源标记，
+就停在一个无人应答的「你想运行此文件吗」上——进程根本没启动，60 秒上限照常耗尽，整个升级看起来像卡死
+（实测 88 秒 vs 1 秒）。`CreateProcessW` 不经过 shell，不会出现这个框。全局约定见
+[`docs/engineering-rules.md`](../../../docs/engineering-rules.md)。
 
-1. `System::Alloc 60` 分配 `SHELLEXECUTEINFO`（x86 下 60 字节；字段依次为 `cbSize, fMask, hwnd, lpVerb, lpFile,
-   lpParameters, lpDirectory, nShow, hInstApp, lpIDList, lpClass, hkeyClass, dwHotKey, hIcon(union), hProcess`）。
-2. 填 `cbSize=60`、`fMask=0x540`（`NOCLOSEPROCESS|NOASYNC|FLAG_NO_UI`）、`lpFile`=旧卸载器副本、
-   `lpParameters`=静默参数、`nShow=SW_HIDE`。
-3. `shell32::ShellExecuteExW` → 失败即 `open-failed`。
-4. 从结构体读回 `hProcess`，`kernel32::WaitForSingleObject(h, 60000)`：返回 `258`（`WAIT_TIMEOUT`）即「超时」。
-5. `kernel32::GetExitCodeProcess(h)` 取退出码，`CloseHandle(h)` 收尾。
+实现要点：
 
-注意：`System::Alloc` 分配的内存必须 `System::Free`，且 `lpFile`/`lpParameters` 要用 `p` 类型传入 NSIS 字符串缓冲区
-（Unicode 构建下 `W` 后缀函数由 `System` 插件按 `w` 自动转换，实现时按 001 已有的 `System::Call` 写法对齐）。
-
-**理由**：
-
-- NSIS 的 `ExecWait` 完整但**没有超时**，一个挂起的旧卸载器会把新安装永久卡住（违反 FR-027）。
-- `nsExec::Exec`/`ExecToStack` 同样没有超时参数。
-- `ShellExecuteEx` + `WaitForSingleObject` 是 NSIS 社区处理「子进程超时」的标准做法，且 `WAIT_TIMEOUT`(258)
-  与退出码天然区分，正好对应 FR-020 的「超时」与「返回非零」两种失败原因。
-
-**超时后的处理**：不强行 `TerminateProcess` 旧卸载器（它可能正在删文件，强杀会留下半删状态），
-只记为失败并继续安装；文件被占用时的替换由 `DuiFile` 的重试对话框兜底。
-
-**放弃的替代方案**：
-
-| 方案 | 为什么不选 |
-|------|-----------|
-| `ExecWait` | 无超时，挂起即卡死 |
-| `Exec` + 轮询注册项作为哨兵 | 拿不到退出码，把「失败」与「成功但慢」混为一谈 |
-| 起一个看门狗进程 | 需要额外的可执行文件，违背原则 III |
+1. `System::Alloc 68` 分配 `STARTUPINFO`（x86 下 68 字节，首字段 `cbSize`），只填 `cbSize=68`。
+2. `System::Alloc 16` 分配 `PROCESS_INFORMATION`。**注意 `p r3` 指的是 `$3`，不是 `$R3`**——把指针放进
+   `$R3` 却用 `p r3` 传参，传过去的是 `$3` 当时的字符串，`CreateProcess` 直接失败。
+3. `kernel32::CreateProcessW(lpApplicationName, lpCommandLine, …, CREATE_NO_WINDOW, …)`；
+   `lpApplicationName` 给带引号的路径，`lpCommandLine` 再重复一次以保证参数解析。
+4. 成功后从 `PROCESS_INFORMATION` 读 `hProcess` / `hThread`，关掉线程句柄，等待进程：
+   返回 `258`（`WAIT_TIMEOUT`）即「超时」。
 
 ---
 
 ## R5. 旧版本主程序如何终止
 
-**决定**：清理前执行 `nsExec::Exec 'taskkill /F /IM "<exe>" /FI "USERNAME eq <当前用户>"'`；失败不影响流程（继续清理）。
+**决定**：清理前执行 `Exec '"$SYSDIR\taskkill.exe" /F /IM "<exe>" /FI "USERNAME eq <当前用户>"'`；
+不等待、不检查返回码，失败不影响流程（继续清理）。
+
+**为什么是 `Exec`**：`Exec` 走 `CreateProcess`；`ExecShell` 走 shell，会经由附着管理器，带网络来源标记的
+文件会弹出「你想运行此文件吗」，静默运行里无人应答。同一类问题在旧卸载器上已经踩过（见
+[`docs/engineering-rules.md`](../../../docs/engineering-rules.md)），这里从一开始就用 `Exec`。
+这里也不需要 `nsExec::*`：它的价值在于捕获输出，而这次输出没有用处。
 
 **理由**：spec FR-024 要求「直接终止，不询问用户」。旧脚本用的正是 `tasklist` / `taskkill` 组合，
 但它的 `tasklist` 轮询 + `MessageBox` 重试与我们「完全静默」的结论冲突，因此只保留 `taskkill` 一次调用。

@@ -6,6 +6,11 @@
 
 ## 1. 新增导出函数
 
+**参数读取顺序**：NSIS 的插件栈是后进先出，导出实现里的 `nsis::Pop*` 成对调用必须和脚本里的书写顺序一致——
+`SetInstallPathLocked <locked> <reason>` 先读 `locked` 再读 `reason`，`SetScopeSelector <visible> <current>`
+同理。这一条不是废话：实现期两个函数曾经把顺序写反，症状是路径没有被锁定、选择行不出现，且**没有任何报错**。
+改动这两处时，导出实现与 `.nsi` 调用必须一起改。
+
 ### `SetInstallPathLocked <locked> <reason>`
 
 - **时机**：UI 线程，`ShowWelcome` **之前**。未调用时路径可编辑（现有行为）。
@@ -37,10 +42,19 @@
 
 | 控件名 | 类型 | 默认状态 | 说明 |
 |--------|------|----------|------|
+| `welcome_panel` | `HorizontalLayout` | — | 路径区容器（原有控件，本 feature 加名以便运行时调整高度） |
 | `lbl_path_locked` | `GText` | `visible="false"` | 路径框下方的说明文字，`SetInstallPathLocked` 显示 |
 | `scope_row` | `HorizontalLayout` | `visible="false"` | 范围单选行容器，`SetScopeSelector` 显示 |
-| `radio_scope_all` | `OptionUI`（radio） | 未选中 | 「为所有用户安装」 |
-| `radio_scope_current` | `OptionUI`（radio） | 默认选中 | 「仅为当前用户安装」 |
+| `radio_scope_all` | `VectorOption`（radio） | 未选中 | 「为所有用户安装」 |
+| `radio_scope_current` | `VectorOption`（radio） | 默认选中 | 「仅为当前用户安装」 |
+
+**标签必须已注册。** Duilib 的解析器遇到不认识的标签**不报错，直接跳过**，于是控件行有高度、内容是空的。
+`OptionUI` 就是这样漏掉的（内建单选叫 `Option`）；本项目统一用 `Vector*` 命名，单选是
+`VectorOption`（`ui/src/controls/ControlFactory.cpp` 注册），与 `VectorCheckBox` 同一套矢量绘制。
+
+**隐藏行不占高度。** `SetVisible(false)` 只隐藏、布局仍保留固定高度，所以 `lbl_path_locked` 与
+`scope_row` 隐藏时同时把高宽设为 0，`hero` 与 `welcome_panel` 按显示行数各让出/收回 34 px，
+窗口始终是 760×490（见 001 设计契约）。否则面板内容会溢出窗口底部，最后一行画在窗口之外。
 
 新增控件名纳入 [001 contracts/skin-resources.md](../../001-modern-installer-ui/contracts/skin-resources.md) 的控件名清单，
 供契约测试断言。

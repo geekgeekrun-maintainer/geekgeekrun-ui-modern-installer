@@ -11,7 +11,7 @@
    删掉 `INSTALL_MODE` 这个编译期 `!define` 及其 5 处编译期分支（[installer.nsi](../../installer/installer.nsi)）。
 2. **旧版本检测与清理**：新增 `installer/include/Legacy.nsh`，探测「早期安装包（electron-builder）」与
    「本安装包上一版」两类卸载记录；命中即锁定范围与安装路径，并在钩子点 2 之后、
-   `dui-install.log` 打开之前静默清理（`ShellExecuteEx` + `WaitForSingleObject 60s` + `GetExitCodeProcess`）。
+   `dui-install.log` 打开之前静默清理（`CreateProcessW` + `WaitForSingleObject 60s` + `GetExitCodeProcess`）。
    失败**只落日志**，不弹框、不改退出码。
 3. **界面增量**：插件契约 2.1.0 → 2.2.0，新增 `SetInstallPathLocked`、`SetScopeSelector`、`GetInstallScope`；
    皮肤新增锁定说明文字与范围单选行，默认不可见。
@@ -24,8 +24,9 @@
 C++17（插件增量）；PowerShell 7（测试）
 
 **Primary Dependencies**: 无新增。提权用内建 `ExecShell "runas"`；子进程等待用 `System::Call` 调
-`shell32::ShellExecuteExW` / `kernel32::WaitForSingleObject` / `GetExitCodeProcess`（research R4）；
-终止旧主程序用 `nsExec::Exec taskkill`（R5）。本机 NSIS 3.13 **没有** `UAC.dll`，也不使用 `MultiUser.nsh`。
+`kernel32::CreateProcessW` / `kernel32::WaitForSingleObject` / `GetExitCodeProcess`（research R4）；
+终止旧主程序用 `Exec taskkill`（R5）。启动进程一律走 `CreateProcess`，不经 shell——原因见
+[`docs/engineering-rules.md`](../../docs/engineering-rules.md）。本机 NSIS 3.13 **没有** `UAC.dll`，也不使用 `MultiUser.nsh`。
 
 **Storage**: 注册表。新增一个值 `InstallScope`（`all` / `current`），写进本次范围对应的卸载注册项（data-model §5）。
 
@@ -61,7 +62,7 @@ C++17（插件增量）；PowerShell 7（测试）
 | VII. 简单优先 | 提权用内建 `ExecShell`，不引 `UAC.dll` / `MultiUser.nsh`；旧版本来源用两张可配置表而不是通用扫描器 | ✅ |
 
 **Phase 1 设计后复核**：`research.md`（R1–R11）、`data-model.md`、三份契约与 `quickstart.md` 完成后重跑一次，
-七条原则结论不变。唯一的实现层新增依赖是 `ShellExecuteExW` / `WaitForSingleObject` / `GetExitCodeProcess`
+七条原则结论不变。唯一的实现层新增依赖是 `CreateProcessW` / `WaitForSingleObject` / `GetExitCodeProcess`
 （全部经 `System::Call` 调用 **系统 API**，不引入 DLL），原则 III 仍满足。
 
 **对既有 feature 的契约修订（必须记录，不算违规）**
