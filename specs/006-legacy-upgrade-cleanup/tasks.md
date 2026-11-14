@@ -288,3 +288,9 @@ Task: "T033 LegacyUpgrade.Tests.ps1 成功路径用例"
   「提权被拒」（退出码 4）与「锁定路径校验失败」（退出码 5）是另外两条显式中止路径，不属于清理失败。
 - 测试绝不允许触碰真实卸载注册项：一律通过 `ABCD_LEGACY_*` 环境变量指向 `HKCU\Software\ABCDTest\Legacy`。
 - 每次提交遵循 Conventional Commits；涉及界面的提交附 DPI 截图说明。
+- [X] T067 [F2] `DuiValidateLockedPath` 拒绝盘符根与系统目录（`$WINDIR`/`$SYSDIR`/`$PROGRAMFILES*`/`$COMMONFILES*`
+  及 Windows 目录子树）。此前只有用户键入的路径受 `DriveRootOnly` 约束，锁定路径没有
+- [X] T068 [F1] `DuiLegacyCleanOne` 先 `taskkill`（不带 `/F`）再强制，符合 FR-024「先尝试正常关闭」
+- [X] T069 [F3] `Rollback.Tests.ps1` 新增升级回滚用例：`TEST_HOOKS` 记录 `.onInstFailed` 选用的文案，
+  断言为 `err.legacy`（FR-043）。`Remove-TestInstall` 同时清 HKLM 卸载项，`Remove-ScratchKey`
+  带 `reg.exe` 后备（PowerShell 偶尔拒绝删除这些键）

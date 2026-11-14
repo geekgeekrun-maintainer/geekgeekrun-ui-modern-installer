@@ -270,8 +270,40 @@ Function DuiValidateLockedPath
   Push $0
   Push $1
   Push $2
+  Push $3
 
   StrCpy $R9 "ok"
+
+  ; FR-032: a drive root or a system directory is never a usable install location, whatever the
+  ; legacy record claims. A typed path goes through the UI's own rules, but a locked one does not -
+  ; without this a record pointing at C:\ would be accepted and the product installed into it.
+  ${GetRoot} "$INSTDIR" $1
+  ${If} $INSTDIR == $1
+    StrCpy $R9 "invalid"
+    Goto done
+  ${EndIf}
+  StrCpy $0 "$INSTDIR"
+  StrCpy $2 "$0" 1 -1
+  ${If} $2 == "\"
+    StrCpy $0 "$0" -1
+  ${EndIf}
+  ${If} $0 == "$WINDIR"
+  ${OrIf} $0 == "$SYSDIR"
+  ${OrIf} $0 == "$PROGRAMFILES"
+  ${OrIf} $0 == "$PROGRAMFILES64"
+  ${OrIf} $0 == "$COMMONFILES"
+  ${OrIf} $0 == "$COMMONFILES64"
+    StrCpy $R9 "invalid"
+    Goto done
+  ${EndIf}
+  ; Anything inside the Windows directory is off limits too (C:\Windows\abcd is not an install target).
+  StrCpy $1 "$WINDIR\"
+  StrLen $2 $1
+  StrCpy $3 "$0\" $2
+  ${If} $3 == $1
+    StrCpy $R9 "invalid"
+    Goto done
+  ${EndIf}
 
   ${GetRoot} "$INSTDIR" $0
   ${IfNot} ${FileExists} "$0\*.*"
@@ -319,6 +351,7 @@ Function DuiValidateLockedPath
   ${EndIf}
 
 done:
+  Pop $3
   Pop $2
   Pop $1
   Pop $0

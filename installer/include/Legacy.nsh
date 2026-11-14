@@ -340,8 +340,11 @@ Function DuiLegacyCleanOne
   ${If} $5 != ""
     ; Fire and forget: waiting on a task that may take seconds buys nothing here, and the silent
     ; uninstaller below fails predictably if the process is still holding its files.
-    ; Exec (CreateProcess), not ExecShell: the shell is what puts blocking prompts in front of files,
-    ; and this runs before anything can be answered in a silent upgrade.
+    ; FR-024: ask it to close first, and force only what is still running. Both calls go through
+    ; Exec (CreateProcess) - the shell is what puts blocking prompts in front of files, and this runs
+    ; before anything could be answered in a silent upgrade.
+    Exec '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq %USERNAME%"'
+    Sleep 1500
     Exec '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq %USERNAME%"'
     Sleep 700
   ${EndIf}

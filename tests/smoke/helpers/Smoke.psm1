@@ -78,6 +78,11 @@ function Remove-TestInstall {
         Start-Sleep -Milliseconds 300
     }
     Get-Process abcd -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Target*" } | Stop-Process -Force
+    # A per-machine install records itself in HKLM; leaving that behind makes the next install in this
+    # process look like a machine-level upgrade, with the range and path taken from a folder that is
+    # about to be deleted.
+    Remove-Item 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD' -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD' -Recurse -Force -ErrorAction SilentlyContinue
     $base = Split-Path $Target -Parent
     if ($base -like '*abcd-*' -and [IO.Directory]::Exists($base)) { [IO.Directory]::Delete($base, $true) }
 }
@@ -100,6 +105,19 @@ function Get-FixtureUninstaller {
     $path = Join-Path $script:Root "dist\fixtures\uninstall-$Kind.exe"
     if (-not (Test-Path $path)) { throw "dist\fixtures\uninstall-$Kind.exe missing: run tests/fixtures/legacy/build.ps1" }
     $path
+}
+
+function Remove-ScratchKey([string] $Path) {
+    <#
+      Removes a scratch registry tree. Remove-Item can fail on these with "Requested registry access
+      is not allowed" even in an elevated session, and silently leaving one behind turns the next
+      install into an upgrade - so reg.exe gets a second try.
+    #>
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $native = $Path -replace '^HKLM:', 'HKLM' -replace '^HKCU:', 'HKCU'
+    & reg.exe delete $native /f 2>&1 | Out-Null
 }
 
 function New-LegacyFixture {
@@ -138,11 +156,11 @@ function New-LegacyFixture {
 
 function Remove-LegacyFixture {
     # Removes both scratch subtrees (Legacy and Legacy2) in one go; neither is a real uninstall key.
-    Remove-Item -Recurse -Force 'HKCU:\Software\ABCDTest' -ErrorAction SilentlyContinue
+    Remove-ScratchKey 'HKCU:\Software\ABCDTest'
     # Fails silently without elevation, which is fine: a machine record only exists when one was created.
     # Removes the whole scratch root, not just the leaf - an empty leftover root is invisible in a diff
     # but still gets scanned by the next run's detection.
-    Remove-Item -Recurse -Force 'HKLM:\Software\ABCDTest' -ErrorAction SilentlyContinue
+    Remove-ScratchKey 'HKLM:\Software\ABCDTest'
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_HKLM -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_2 -ErrorAction SilentlyContinue
@@ -228,8 +246,8 @@ function Start-Installer {
     # types into it hangs with the installer still on screen. A caller that wants a fixture says so
     # through these variables - set by New-LegacyFixture just before the call.
     if (-not ($env:ABCD_LEGACY_UNINST_KEY -or $env:ABCD_LEGACY_UNINST_KEY_HKLM -or $env:ABCD_LEGACY_UNINST_KEY_2)) {
-        Remove-Item 'HKCU:\Software\ABCDTest' -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item 'HKLM:\Software\ABCDTest' -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-ScratchKey 'HKCU:\Software\ABCDTest'
+        Remove-ScratchKey 'HKLM:\Software\ABCDTest'
     }
     $Environment = $Environment.Clone()
     if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
@@ -238,6 +256,6 @@ function Start-Installer {
 
 Export-ModuleMember -Function Get-TestInstaller, New-TestTarget, Get-StartMenuShortcut, Get-DesktopShortcut,
     Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, New-FlagDir, Clear-HookRecord, Read-HookRecord,
-    Get-HookLogPath, Get-LegacyKeyPath, Get-MachineLegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller,
+    Get-HookLogPath, Get-LegacyKeyPath, Get-MachineLegacyKeyPath, Remove-ScratchKey, Test-LegacyKey, Get-FixtureUninstaller,
     New-LegacyFixture, Remove-LegacyFixture,
     Start-ProcessDirect, Stop-TestProcesses

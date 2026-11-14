@@ -398,9 +398,19 @@ Function .onInstFailed
     Call WritePluginsDirListing
   !endif
   !ifndef BASELINE
+    ; FR-043: the old version is gone and the new one is not. What the user is told depends on that,
+    ; and in a silent run the message is never seen - the hook records which one was chosen.
+    !ifdef TEST_HOOKS
+      ${If} $LegacyFound == "1"
+        ; The key name, not the text: FileWrite uses the ANSI code page, and a test that reads the
+        ; file as UTF-8 would only see noise. The name says which message was chosen.
+        FileOpen $9 "$TEMP\abcd-install-failed.txt" w
+        FileWrite $9 "err.legacy"
+        FileClose $9
+      ${EndIf}
+    !endif
     ${IfNot} ${Silent}
       DuiInstaller::Close
-      ; The old version is gone and the new one is not: say so instead of leaving a mystery (FR-043).
       ${If} $LegacyFound == "1"
         MessageBox MB_OK|MB_ICONSTOP "$(err.legacy)" /SD IDOK
       ${EndIf}
