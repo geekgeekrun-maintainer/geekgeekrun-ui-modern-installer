@@ -23,6 +23,10 @@
 !ifndef LEGACY_EXE
   !define LEGACY_EXE "geekgeekrun.exe"
 !endif
+; FR-027: one legacy cleanup must never block the install for longer than this.
+!ifndef LEGACY_WAIT_MS
+  !define LEGACY_WAIT_MS 60000
+!endif
 
 Var LegacyFound        ; "1" when at least one legacy install was detected
 Var LegacyCount        ; how many were detected (drives the "(n/m)" stage text)
@@ -318,13 +322,21 @@ done:
   Pop $0
 FunctionEnd
 
-; Runs $3 with /S and waits for it to finish. A silent uninstaller only ever takes seconds, so a
-; plain ExecWait is used: it is the one construct here that cannot get stuck in a poll loop.
+; Runs the copy with /S and waits for it, capped at LEGACY_WAIT_MS (FR-027): a hung legacy
+; uninstaller must not block the install. ShellExecuteEx + WaitForSingleObject is used rather than
+; ExecWait because ExecWait has no timeout, and rather than a poll loop because the exit code is
+; worth having in the log.
+; Only $0 / $4 / $5 and $R1..$R3 are touched: $1 and $2 belong to the caller (source and hive), and
+; writing a System::Call result into them used to scramble this record's log line.
 ; In: $1 = source ("early" also needs /KEEP_APP_DATA), $3 = executable.
-; Out: $R2 = ok | open-failed, and the uninstall entry is verified separately below.
+; Out: $R1 = exit code, $R2 = ok | exit=<n> | timeout | open-failed.
 Function DuiLegacyRun
+  Push $0
+  Push $4
   Push $5
 
+  StrCpy $4 "$3"                        ; the executable
+  StrCpy $R1 -1
   StrCpy $R2 "open-failed"
 
   ; The early installer deletes the user data unless told otherwise; our own uninstaller keeps it
@@ -335,21 +347,39 @@ Function DuiLegacyRun
     StrCpy $5 "/S"
   ${EndIf}
 
-  ; ExecWait also raises the error flag for a non-zero exit code, so the code itself decides here.
-  StrCpy $R1 -1
-  ExecWait '"$3" $5' $R1
-  ; 0 = success; 3010 / 1641 = success, reboot required.
-  ${If} $R1 == 0
-  ${OrIf} $R1 == 3010
-  ${OrIf} $R1 == 1641
-    StrCpy $R2 "ok"
-  ${ElseIf} $R1 == -1
-    StrCpy $R2 "open-failed"
-  ${Else}
-    StrCpy $R2 "exit=$R1"
+  ; SHELLEXECUTEINFO is 60 bytes on x86: cbSize, fMask, hwnd, lpVerb, lpFile, lpParameters,
+  ; lpDirectory, nShow, hInstApp, lpIDList, lpClass, hkeyClass, dwHotKey, hIcon, hProcess.
+  ; fMask = NOCLOSEPROCESS (0x40) | NOASYNC (0x100) | FLAG_NO_UI (0x400).
+  System::Alloc 60
+  Pop $0
+  System::Call '*$0(i 60, i 0x540, i 0, w "", w "$4", w "$5", w "", i 0)'
+  ClearErrors
+  System::Call 'shell32::ShellExecuteExW(p r0) i .r4'
+  ${If} $4 != 0
+    System::Call '*$0(i, i, i, i, i, i, i, i, i, i, i, i, i, i, p .r4)'
+    ${If} $4 != 0
+      System::Call 'kernel32::WaitForSingleObject(p r4, i ${LEGACY_WAIT_MS}) i .R3'
+      ${If} $R3 == 258
+        StrCpy $R2 "timeout"
+      ${Else}
+        System::Call 'kernel32::GetExitCodeProcess(p r4, *i .R1) i .R3'
+        ; 0 = success; 3010 / 1641 = success, reboot required.
+        ${If} $R1 == 0
+        ${OrIf} $R1 == 3010
+        ${OrIf} $R1 == 1641
+          StrCpy $R2 "ok"
+        ${Else}
+          StrCpy $R2 "exit=$R1"
+        ${EndIf}
+      ${EndIf}
+      System::Call 'kernel32::CloseHandle(p r4)'
+    ${EndIf}
   ${EndIf}
+  System::Free $0
 
   Pop $5
+  Pop $4
+  Pop $0
 FunctionEnd
 
 !endif
