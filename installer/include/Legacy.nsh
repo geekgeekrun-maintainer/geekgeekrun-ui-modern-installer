@@ -277,7 +277,9 @@ Function DuiLegacyCleanOne
   ${If} $5 != ""
     ; Fire and forget: waiting on a task that may take seconds buys nothing here, and the silent
     ; uninstaller below fails predictably if the process is still holding its files.
-    ExecShell "open" 'taskkill /F /IM "$5" /FI "USERNAME eq %USERNAME%"' SW_HIDE
+    ; Exec (CreateProcess), not ExecShell: the shell is what puts blocking prompts in front of files,
+    ; and this runs before anything can be answered in a silent upgrade.
+    Exec '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq %USERNAME%"'
     Sleep 700
   ${EndIf}
 
@@ -289,9 +291,16 @@ Function DuiLegacyCleanOne
   CreateDirectory "$5"
   ClearErrors
   CopyFiles /SILENT "$3" "$5\old-uninstaller.exe"
-  ${IfNot} ${Errors}
+  ; Decide by what is on disk, not by the error flag: a false negative here means running the
+  ; original in place, which is not what the rest of this function expects.
+  ${If} ${FileExists} "$5\old-uninstaller.exe"
     StrCpy $3 "$5\old-uninstaller.exe"
   ${EndIf}
+
+  ; Windows asks "do you want to run this file?" for anything that still carries the zone marker it
+  ; copied along with the file, and that prompt has nobody to answer it in a silent run - the
+  ; install simply stops. Dropping the marker is what keeps this step unattended.
+  Delete "$3:Zone.Identifier"
 
   Call DuiLegacyRun                    ; -> $R2 = ok | exit=<code> | open-failed
 
@@ -326,8 +335,9 @@ FunctionEnd
 ; uninstaller must not block the install. ShellExecuteEx + WaitForSingleObject is used rather than
 ; ExecWait because ExecWait has no timeout, and rather than a poll loop because the exit code is
 ; worth having in the log.
-; Only $0 / $4 / $5 and $R1..$R3 are touched: $1 and $2 belong to the caller (source and hive), and
-; writing a System::Call result into them used to scramble this record's log line.
+; Only $0 / $3..$5 and $R1..$R3 are touched: $1 and $2 belong to the caller (source and hive), and
+; writing a System::Call result into them used to scramble this record's log line. The caller keeps
+; $3 on its own stack and does not read it again after this returns.
 ; In: $1 = source ("early" also needs /KEEP_APP_DATA), $3 = executable.
 ; Out: $R1 = exit code, $R2 = ok | exit=<n> | timeout | open-failed.
 Function DuiLegacyRun
@@ -347,33 +357,41 @@ Function DuiLegacyRun
     StrCpy $5 "/S"
   ${EndIf}
 
-  ; SHELLEXECUTEINFO is 60 bytes on x86: cbSize, fMask, hwnd, lpVerb, lpFile, lpParameters,
-  ; lpDirectory, nShow, hInstApp, lpIDList, lpClass, hkeyClass, dwHotKey, hIcon, hProcess.
-  ; fMask = NOCLOSEPROCESS (0x40) | NOASYNC (0x100) | FLAG_NO_UI (0x400).
-  System::Alloc 60
+  ; CreateProcess, never ShellExecute. The shell hands the file to the attachment manager, which puts
+  ; a "do you want to run this file?" prompt in front of anything still carrying the zone marker; in
+  ; a silent run nobody answers it, so the install stops until the cap expires and the whole upgrade
+  ; looks hung. CreateProcess starts the image directly and shows nothing.
+  ; STARTUPINFO is 68 bytes on x86 (cbSize first); PROCESS_INFORMATION is 16 (hProcess, hThread, ids).
+  System::Alloc 68
   Pop $0
-  System::Call '*$0(i 60, i 0x540, i 0, w "", w "$4", w "$5", w "", i 0)'
+  System::Call '*$0(i 68)'
+  System::Alloc 16
+  Pop $3                              ; PROCESS_INFORMATION; p r3 is $3, not $R3
+  StrCpy $5 '"$4" $5'                 ; command line: quoted image, then the silent switch
   ClearErrors
-  System::Call 'shell32::ShellExecuteExW(p r0) i .r4'
-  ${If} $4 != 0
-    System::Call '*$0(i, i, i, i, i, i, i, i, i, i, i, i, i, i, p .r4)'
-    ${If} $4 != 0
-      System::Call 'kernel32::WaitForSingleObject(p r4, i ${LEGACY_WAIT_MS}) i .R3'
-      ${If} $R3 == 258
-        StrCpy $R2 "timeout"
+  ; CREATE_NO_WINDOW (134217728): no console window for a console-shaped uninstaller.
+  System::Call 'kernel32::CreateProcessW(w r4, w r5, i 0, i 0, i 0, i 134217728, i 0, p 0, p r0, p r3) i .R3'
+  ${If} $R3 != 0
+    System::Call '*$3(p .r4, p .r5)'                ; hProcess, hThread
+    System::Free $3
+    System::Call 'kernel32::CloseHandle(p r5)'      ; the thread handle is of no use
+    System::Call 'kernel32::WaitForSingleObject(p r4, i ${LEGACY_WAIT_MS}) i .R3'
+    ${If} $R3 == 258
+      StrCpy $R2 "timeout"
+    ${Else}
+      System::Call 'kernel32::GetExitCodeProcess(p r4, *i .R1) i .R3'
+      ; 0 = success; 3010 / 1641 = success, reboot required.
+      ${If} $R1 == 0
+      ${OrIf} $R1 == 3010
+      ${OrIf} $R1 == 1641
+        StrCpy $R2 "ok"
       ${Else}
-        System::Call 'kernel32::GetExitCodeProcess(p r4, *i .R1) i .R3'
-        ; 0 = success; 3010 / 1641 = success, reboot required.
-        ${If} $R1 == 0
-        ${OrIf} $R1 == 3010
-        ${OrIf} $R1 == 1641
-          StrCpy $R2 "ok"
-        ${Else}
-          StrCpy $R2 "exit=$R1"
-        ${EndIf}
+        StrCpy $R2 "exit=$R1"
       ${EndIf}
-      System::Call 'kernel32::CloseHandle(p r4)'
     ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r4)'
+  ${Else}
+    System::Free $3
   ${EndIf}
   System::Free $0
 
