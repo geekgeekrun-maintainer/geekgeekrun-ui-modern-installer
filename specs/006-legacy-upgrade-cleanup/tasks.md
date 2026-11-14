@@ -171,7 +171,7 @@
 - [X] T059 [P] `README.md`：删掉 `-InstallMode` 的所有示例，补「单包 + `/allusers`」用法
 - [X] T060 [P] `tests/smoke/run-in-sandbox.ps1`：把 `InstallScope.Tests.ps1`、`LegacyUpgrade.Tests.ps1` 加入沙箱运行清单（慢用例除外）
 - [ ] T061 DPI 截图：100% / 150% / 200% / 250% 下的路径锁定态与范围单选行，附跨显示器拖动验证（宪法原则 VI 门禁）
-- [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的 review 说明
+- [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
 - [ ] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查，修正与实际行为不符的描述
 
 > `/speckit-analyze` **不是**本阶段的任务：它在 `/speckit-tasks` 之后、`/speckit-implement` **之前**执行

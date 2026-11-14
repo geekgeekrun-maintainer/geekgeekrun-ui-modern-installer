@@ -86,7 +86,6 @@ specs/004-agreement-dialog/
 │   ├── agreement-page.md         # 网页 ↔ 原生接口、占位符、样式约定
 │   ├── plugin-contract-delta.md  # 插件契约 2.1.0：agreement 回调
 │   └── skin-resources-delta.md   # 001 皮肤资源契约的删改
-├── review/              # DPI 截图与完整测试记录
 ├── assets/              # 设计图 1–3
 ├── checklists/requirements.md
 └── tasks.md
