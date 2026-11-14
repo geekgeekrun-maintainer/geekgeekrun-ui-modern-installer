@@ -177,12 +177,10 @@
   [dpi-result.md](dpi-result.md)。截图不入库；跨显示器拖动仍需人工验证，本机单屏未覆盖
 - [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
 - [X] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查：改了测试命令（`-Tag Scope` 与 `ABCD_NO_ELEVATION_TESTS` 都不存在）、补了 PowerShell 7 要求、`/choose-install-scope` 的提权前置、两个新测试钩子与三条退出码排障
-- [ ] T064 [US5] 给 `SetStage` 加测试期记录（`TEST_HOOKS` 下把每次阶段文字追加到 `%TEMP%\abcd-stage.txt`），
-  并在 `LegacyUpgrade.Tests.ps1` 断言：单旧版时出现 `stage.legacy`；双旧版时依次出现 `(1/2)`、`(2/2)`（FR-026）。
-  T052 目前只断言了 `.nsi` 里的源码顺序，文案本身没有回归保护
+- [X] T064 [US5] `ABCD_STAGE_LOG` 记录钩子（`App::SetStage` 追加 UTF-8 行），`LegacyUpgrade.Tests.ps1` 用两条用户级记录（`New-LegacyFixture -Second`）在 UI 模式下断言阶段文字含 `(1/2)`、`(2/2)`（FR-026）。单条记录按设计不带计数
 - [X] T066 [US1] FR-007 覆盖：`ABCD_LEGACY_UNINST_KEY_HKLM` 测试钩子 + `New-LegacyFixture -Machine`，
   用例造「机器级旧版 + 用户级旧版」两份记录，断言机器级安装把两份都清掉、用户级目录不再有产品。
-  **需要提权会话**：本机非提权，用例处于 Skip，未实跑
+  提权会话下实跑通过；这轮还借此发现检测读的是 32 位注册表视图，已改为 `SetRegView 64`
 - [X] T065 [US2] `tests/smoke/Agreement.Tests.ps1`：命中旧版本时点「开始安装」直接进入进度页，
   协议窗口全程不出现（SC-006）。此前只有「安装标志存在时跳过协议」的用例，升级路径没有覆盖
 
