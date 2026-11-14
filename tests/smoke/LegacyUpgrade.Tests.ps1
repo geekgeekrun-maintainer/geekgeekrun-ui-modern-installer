@@ -146,3 +146,29 @@ Describe 'US4 - nothing is touched before the user says yes' {
         }
     }
 }
+
+Describe 'FR-007 - a per-machine install also clears a leftover per-user copy' {
+    # Both records live in scratch keys (ABCD_LEGACY_UNINST_KEY*), but the machine-side one really is
+    # under HKLM, so creating it needs an elevated session - as does the install it drives.
+    It 'removes both records and leaves one install' -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $base = Join-Path $env:TEMP ('abcd-fr007-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $machineDir = Join-Path $base 'machine'
+        $userDir = Join-Path $base 'user'
+        New-Item -ItemType Directory -Force $machineDir, $userDir | Out-Null
+        New-LegacyFixture -Machine -InstallDir $machineDir -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        New-LegacyFixture -InstallDir $userDir -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        try {
+            # No /allusers: the machine record decides the range (FR-006), and both records go.
+            $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S') -TimeoutMs 120000
+            $p.ExitCode | Should -Be 0
+            Test-Path "HKLM:\$script:LegacyKeyRel" | Should -BeFalse
+            Test-Path (Get-LegacyKeyPath) | Should -BeFalse
+            Join-Path $machineDir 'abcd.exe' | Should -Exist
+            Join-Path $userDir 'abcd.exe' | Should -Not -Exist
+        } finally {
+            Remove-LegacyFixture
+            Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item (Get-UninstallKeyPath) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

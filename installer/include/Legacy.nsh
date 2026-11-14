@@ -108,6 +108,7 @@ Function DuiLegacyDetect
   Push $R1
   Push $R2
   Push $R3
+  Push $R4
 
   StrCpy $LegacyFound "0"
   StrCpy $LegacyCount "0"
@@ -117,16 +118,30 @@ Function DuiLegacyDetect
   StrCpy $LegacyLog ""
 
   !ifdef TEST_HOOKS
-    ; Tests must never touch the real uninstall keys: point the scan at a scratch key instead.
+    ; Tests must never touch the real uninstall keys: point the scan at scratch keys instead.
+    ; Two hooks: FR-007 is the case where a machine install also finds a user-level copy, and that
+    ; needs a machine-side record the test could never create in the real HKLM uninstall list.
+    ReadEnvStr $R4 ABCD_LEGACY_UNINST_KEY_HKLM
     ReadEnvStr $R3 ABCD_LEGACY_UNINST_KEY
   !else
+    StrCpy $R4 ""
     StrCpy $R3 ""
   !endif
-  ${If} $R3 != ""
-    StrCpy $R0 "HKCU"
-    StrCpy $R1 "user"
-    StrCpy $R2 "$R3"
-    Call DuiLegacyRecord
+  ${If} $R4 != ""
+  ${OrIf} $R3 != ""
+    ; Same order as production: the machine record comes first and decides the range (FR-006).
+    ${If} $R4 != ""
+      StrCpy $R0 "HKLM"
+      StrCpy $R1 "machine"
+      StrCpy $R2 "$R4"
+      Call DuiLegacyRecord
+    ${EndIf}
+    ${If} $R3 != ""
+      StrCpy $R0 "HKCU"
+      StrCpy $R1 "user"
+      StrCpy $R2 "$R3"
+      Call DuiLegacyRecord
+    ${EndIf}
   ${Else}
     ; Machine range first: when both exist, the machine record decides the scope (FR-006).
     StrCpy $R0 "HKLM"
@@ -137,6 +152,7 @@ Function DuiLegacyDetect
     Call DuiLegacyScanHive
   ${EndIf}
 
+  Pop $R4
   Pop $R3
   Pop $R2
   Pop $R1

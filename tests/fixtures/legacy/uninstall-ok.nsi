@@ -11,9 +11,12 @@ RequestExecutionLevel user
 SilentInstall silent
 
 Function .onInit
+  ; Both hives: a per-machine upgrade may have to clean a machine record and a leftover user one, and
+  ; deleting a key that is not there costs nothing.
   ReadEnvStr $0 ABCD_FIXTURE_KEY
   ${If} $0 != ""
     DeleteRegKey HKCU "$0"
+    DeleteRegKey HKLM "$0"
   ${EndIf}
   ReadEnvStr $1 ABCD_FIXTURE_MARKER
   ${If} $1 != ""
