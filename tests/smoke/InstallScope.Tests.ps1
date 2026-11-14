@@ -85,7 +85,7 @@ Describe 'US3 - explicit range parameters' {
         }
     }
 
-    It 'installs per-machine with /allusers in an elevated session' -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    It 'installs per-machine with /allusers in an elevated session' -Tag Elevation -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         $target = New-TestTarget 'scope-all'
         $key = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD'
         try {

@@ -242,7 +242,7 @@ Describe 'Silent uninstall' {
 Describe 'Machine-level uninstall (specs/006 FR-005)' {
     # The range comes from the record written at install time, never from the command line, so this
     # uninstall has to find HKLM on its own - the silent path gives it nothing but /S.
-    It 'removes the machine entry and the files, leaving the per-user side alone' -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    It 'removes the machine entry and the files, leaving the per-user side alone' -Tag Elevation -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         $target = New-TestTarget 'un-all'
         $hklm = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD'
         try {

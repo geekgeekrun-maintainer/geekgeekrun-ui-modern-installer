@@ -34,7 +34,9 @@ BeforeAll {
     function script:Toast($s) { (Find-UiaElement $s.A '您还有*' -Like -TimeoutSec 5).Current.Name }
 }
 
-Describe 'Agreement window (WebView2)' {
+# WebView2 does not come up in an elevated process here; the engine falls back to IE and these
+# assertions are about the WebView2 page. Everything else in this file runs in both modes.
+Describe 'Agreement window (WebView2)' -Tag NonElevated {
     BeforeAll { $script:target = New-TestTarget 'agree-wv2' }
     AfterAll { Remove-TestInstall $script:target }
 

@@ -150,7 +150,7 @@ Describe 'US4 - nothing is touched before the user says yes' {
 Describe 'FR-007 - a per-machine install also clears a leftover per-user copy' {
     # Both records live in scratch keys (ABCD_LEGACY_UNINST_KEY*), but the machine-side one really is
     # under HKLM, so creating it needs an elevated session - as does the install it drives.
-    It 'removes both records and leaves one install' -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    It 'removes both records and leaves one install' -Tag Elevation -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         $base = Join-Path $env:TEMP ('abcd-fr007-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
         $machineDir = Join-Path $base 'machine'
         $userDir = Join-Path $base 'user'

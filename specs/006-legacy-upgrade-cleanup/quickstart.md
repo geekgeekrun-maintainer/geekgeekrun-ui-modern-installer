@@ -94,14 +94,20 @@ $env:ABCD_LEGACY_UNINST_KEY = 'Software\ABCDTest\Legacy\Uninstall'
 会按 ANSI 解码、中文串吃掉引号，报「字符串缺少终止符」。
 
 ```powershell
-# 只跑受影响的范围（不要跑全套）
-pwsh -NoProfile -Command "Invoke-Pester -Path tests/smoke/LegacyUpgrade.Tests.ps1"
-pwsh -NoProfile -Command "Invoke-Pester -Path tests/smoke/InstallScope.Tests.ps1"
-pwsh -NoProfile -Command "Invoke-Pester -Path tests/contract/Contract.Tests.ps1"
+./scripts/test.ps1 -Explain        # 这次会跑哪一组
+./scripts/test.ps1                 # 跑本会话能跑的全部
 ```
 
-需要写 HKLM 的用例（机器级范围、FR-007）在非提权会话里自动跳过——它们用
-`-Skip:(-not (…IsInRole(Administrator)))` 判断，不需要额外开关。
+**按权限分两组跑**，脚本自己判断：
+
+| 分组 | 标记 | 说明 |
+|---|---|---|
+| 公共 | 无标签 | 两种会话都跑 |
+| 需要提权 | `-Tag Elevation` | 3 条：机器级安装、FR-007 双记录、机器级卸载 |
+| 不能提权 | `-Tag NonElevated` | 4 条：WebView2 协议页 ×3、Enter 启动安装 ×1（提权后引擎回落 IE） |
+
+结果分开存：`dist/test-results/elevated/`、`dist/test-results/standard/`。
+需要写 HKLM 的用例本身就带 `-Skip:(-not …IsInRole(Administrator))`，就算被选中也会在非提权下跳过。
 
 **首次跑之前**建议执行一次 `./scripts/dev-trust.ps1 -SkipDefender`：它解除 `dist\` 与仓库脚本上的
 「来自 Internet」标记。带标记的文件会被系统拦在「你想运行此文件吗」上，而自动化运行里没人回答，

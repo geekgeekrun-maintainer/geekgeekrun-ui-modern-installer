@@ -93,8 +93,20 @@ HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完
 
 ## 测试
 
+**测试按终端权限自动分两组跑**（详见 `scripts/test.ps1 -Explain`）：
+
+| 分组 | 标记 | 何时跑 |
+|---|---|---|
+| 公共 | 无标签 | 总会跑 |
+| 需要提权 | `-Tag Elevation` | **提权**终端：写 HKLM、机器级安装/卸载 |
+| 不能提权 | `-Tag NonElevated` | **非提权**终端：提权后 WebView2 回落 IE，相关断言不成立 |
+
+结果按模式分开存放：`dist/test-results/elevated/` 与 `dist/test-results/standard/`（每次一份带时间戳的
+XML，外加一行 `summary.txt`）。两边的用例合起来才是全集。
+
 ```powershell
-./scripts/test.ps1                 # doctest 单元测试 + 插件契约测试 + 冒烟测试
+./scripts/test.ps1                 # 跑本会话能跑的全部（自动判断提权与否）
+./scripts/test.ps1 -Explain        # 只打印这次会跑哪一组
 ./scripts/test.ps1 -Skip smoke     # 只跑单元 + 契约
 ./scripts/dpi-screens.ps1          # 100–250% 截图矩阵 -> dist/screens/index.html
 ./scripts/perf-check.ps1           # 250% 下的帧间隔与 CPU（SC-004）
