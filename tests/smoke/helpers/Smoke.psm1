@@ -163,6 +163,9 @@ function Start-ProcessDirect {
         [int] $TimeoutMs = 0
     )
     $psi = New-Object System.Diagnostics.ProcessStartInfo
+    # CreateProcess from here on: with UseShellExecute still true, the EnvironmentVariables we set
+    # below are ignored and the child only sees the parent's environment.
+    $psi.UseShellExecute = $false
     $resolved = Resolve-Path -LiteralPath $FilePath -ErrorAction SilentlyContinue
     if (-not $resolved) { throw "Executable not found: $FilePath" }
     $psi.FileName = @($resolved)[0].Path

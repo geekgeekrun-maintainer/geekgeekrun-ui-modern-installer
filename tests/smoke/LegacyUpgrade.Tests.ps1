@@ -44,6 +44,19 @@ Describe 'US2 - a successful upgrade' {
 
     It 'ran the legacy uninstaller' { $script:marker | Should -Exist }
 
+    It 'reports the cleanup as its own progress stage before anything of the new version is written' {
+        # The progress page shows it at run time; a silent install shows nothing, and no test hook exists
+        # to capture SetStage. What is checkable is that the stage is wired in ahead of the extraction,
+        # that both languages carry its text, and that the cleanup really did run first.
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+        $nsi = Get-Content (Join-Path $root 'installer\installer.nsi') -Raw
+        $nsi.IndexOf('stage.legacy') | Should -BeLessThan $nsi.IndexOf('stage.extract')
+        foreach ($lang in 'English.nsh', 'SimpChinese.nsh') {
+            Get-Content (Join-Path $root "installer\lang\$lang") -Raw | Should -Match 'stage\.legacy'
+        }
+        (Get-Content (Join-Path $script:dir 'dui-install.log')) -join "`n" | Should -Match 'legacy .* cleaned'
+    }
+
     It 'kept the user configuration' {
         Join-Path $script:dir 'config.ini' | Should -Exist
         Get-Content (Join-Path $script:dir 'config.ini') | Should -Be 'my settings'

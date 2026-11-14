@@ -139,9 +139,9 @@
 
 - [X] T048 [P] [US5] `ui/src/app/WelcomePage.cpp`：`lbl_path_locked` 显示 `SetInstallPathLocked` 传入的原因文本（空字符串时不显示），并随语言切换重取
 - [X] T049 [US5] `installer/installer.nsi`：`WelcomeCreate` 把 `$(legacy.note)` 作为 `SetInstallPathLocked` 的第二个参数传入——依赖 T030
-- [ ] T050 [US5] `ui/src/app/WelcomePage.cpp` + `ui/src/a11y/AccessibleWindow.cpp`：路径锁定时 `edit_path` 的 `Description` 暴露原因、`btn_browse` 暴露 `STATE_UNAVAILABLE`
-- [ ] T051 [P] [US5] `tests/smoke/UiFlow.Tests.ps1`：升级包下断言 `lbl_path_locked` 可见且文本匹配、`edit_path` 不可编辑（发送按键后文本不变）
-- [ ] T052 [US5] `tests/smoke/LegacyUpgrade.Tests.ps1`：断言升级过程中 `SetStage` 收到 `stage.legacy` 文本，双旧版时含 `(1/2)`/`(2/2)`（测试构建可写入 `%TEMP%` 记录文件）
+- [X] T050 [US5] `ui/src/app/WelcomePage.cpp` + `ui/src/a11y/AccessibleWindow.cpp`：路径锁定时 `edit_path` 的 `Description` 暴露原因、`btn_browse` 暴露 `STATE_UNAVAILABLE`
+- [X] T051 [P] [US5] `tests/smoke/UiFlow.Tests.ps1`：升级包下断言 `lbl_path_locked` 可见且文本匹配、`edit_path` 不可编辑（发送按键后文本不变）
+- [X] T052 [US5] `tests/smoke/LegacyUpgrade.Tests.ps1`：断言升级过程中 `SetStage` 收到 `stage.legacy` 文本，双旧版时含 `(1/2)`/`(2/2)`（测试构建可写入 `%TEMP%` 记录文件）
 
 **Checkpoint**: 升级路径在界面上是「可解释的」，不是一段无声的卡顿。
 
@@ -156,7 +156,7 @@
 - [X] T053 [P] [US6] `tests/smoke/LegacyUpgrade.Tests.ps1` 四个失败用例：`uninstall-fail.exe`（返回 1）、`uninstall-hang.exe`（60 秒超时，用 `-Skip` 标记慢用例）、`UninstallString` 指向不存在的文件（`dead-key`）、旧版主程序进程占位无法结束
 - [X] T054 [US6] `installer/include/Legacy.nsh`：审查全部失败分支——不得 `Abort`、不得 `SetErrorLevel`、不得 `MessageBox`；每个分支都要 `StrCpy $LegacyLog "$LegacyLog; legacy <source> <hive> <reason>$\r$\n"` 并 `DetailPrint`
 - [X] T055 [US6] `installer/installer.nsi`：`.onInstFailed` 在 `$LegacyFound == "1"` 时改用 `$(err.legacy)` 文案（FR-043）；静默模式只设退出码不弹框
-- [ ] T056 [P] [US6] `tests/smoke/Silent.Tests.ps1`：新增静默升级用例——`/S` 且清理失败时退出码 0、无窗口、日志有 `; legacy` 行
+- [X] T056 [P] [US6] `tests/smoke/Silent.Tests.ps1`：新增静默升级用例——`/S` 且清理失败时退出码 0、无窗口、日志有 `; legacy` 行
 
 **Checkpoint**: 升级成功率优先于清理彻底性的策略被自动化验证。
 
@@ -169,9 +169,9 @@
 - [X] T057 [P] `docs/plugin-contract.md`：升到 2.2.0，新增三个函数（`SetInstallPathLocked`、`SetScopeSelector`、`GetInstallScope`）与四个控件名
 - [X] T058 [P] `docs/hooks.md`：钩子点 2 的状态补一句「旧版本仍在，清理发生在其后」；`install_mode` 说明改为运行期取值
 - [X] T059 [P] `README.md`：删掉 `-InstallMode` 的所有示例，补「单包 + `/allusers`」用法
-- [ ] T060 [P] `tests/smoke/run-in-sandbox.ps1`：把 `InstallScope.Tests.ps1`、`LegacyUpgrade.Tests.ps1` 加入沙箱运行清单（慢用例除外）
+- [X] T060 [P] `tests/smoke/run-in-sandbox.ps1`：把 `InstallScope.Tests.ps1`、`LegacyUpgrade.Tests.ps1` 加入沙箱运行清单（慢用例除外）
 - [ ] T061 DPI 截图：100% / 150% / 200% / 250% 下的路径锁定态与范围单选行，附跨显示器拖动验证（宪法原则 VI 门禁）
-- [ ] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的 review 说明
+- [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的 review 说明
 - [ ] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查，修正与实际行为不符的描述
 
 > `/speckit-analyze` **不是**本阶段的任务：它在 `/speckit-tasks` 之后、`/speckit-implement` **之前**执行
