@@ -47,6 +47,10 @@ function Get-HookLogPath([ValidateSet('setup', 'uninstall')] [string] $Flow) {
 
 function New-TestTarget {
     param([string] $Name = 'smoke')
+    # Every scenario starts from "nothing installed": a leftover entry turns the install into an
+    # upgrade, which takes its range and location from the old version and skips the agreement
+    # (specs/006 FR-006 / FR-023).
+    Remove-Item $script:UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
     $base = Join-Path ([IO.Path]::GetTempPath()) ("abcd-$Name-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     [IO.Directory]::CreateDirectory($base) | Out-Null
     Join-Path $base 'abcd'
@@ -158,6 +162,9 @@ function Start-ProcessDirect {
 
 function Start-Installer {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Arguments = @(), [hashtable] $Environment = @{ DUI_AUTOMATION = '1' })
+    # Each UI scenario is a fresh install: with an entry left behind it becomes an upgrade, which
+    # locks the path and skips the agreement (specs/006 FR-006 / FR-023).
+    Remove-Item $script:UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
     $Environment = $Environment.Clone()
     if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
     Start-ProcessDirect -FilePath $Path -Arguments $Arguments -Environment $Environment -PassThru

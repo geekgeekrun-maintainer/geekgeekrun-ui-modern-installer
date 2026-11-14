@@ -167,7 +167,11 @@ Function DuiScopeInit
     StrCpy $ScopeUserDir "$INSTDIR"
   ${EndIf}
 
-  Call DuiScopeIsElevated
+  ; Asking whether we are elevated means calling into the System plug-in, and that makes NSIS extract
+  ; it into %TEMP% at the very start. A plain per-user install never needs the answer, and a machine
+  ; that cannot write the plug-in there would fail with a native "Error writing temporary file" box
+  ; before doing anything at all, so the check is deferred to the only branch that uses it.
+  StrCpy $ScopeElevated "0"
 
   ${GetParameters} $0
   ${GetOptions} $0 "/INSTSCOPE=" $1
@@ -218,6 +222,7 @@ Function DuiScopeInit
     ; A machine target needs admin rights; the selector may still choose one, so elevate for it too.
     ${If} $InstallScope == "machine"
     ${OrIf} $InstallScopeUi == "1"
+      Call DuiScopeIsElevated
       ${If} $ScopeElevated != "1"
         Call DuiScopeElevate         ; does not return
       ${EndIf}

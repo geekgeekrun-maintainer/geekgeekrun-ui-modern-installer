@@ -277,12 +277,16 @@ Function DuiLegacyCleanOne
     Sleep 700
   ${EndIf}
 
-  ; --- run it silently from a copy, so it can delete itself afterwards
-  CreateDirectory "$PLUGINSDIR"
+  ; --- run it silently from a copy, so it can delete itself afterwards.
+  ; A folder of our own rather than $PLUGINSDIR: asking NSIS for its plug-in directory extracts
+  ; plug-ins into %TEMP% and pops a native "Error writing temporary file" box when that fails, and
+  ; the cleanup runs before any plug-in is needed anyway.
+  StrCpy $5 "$TEMP\abcd-legacy"
+  CreateDirectory "$5"
   ClearErrors
-  CopyFiles /SILENT "$3" "$PLUGINSDIR\old-uninstaller.exe"
+  CopyFiles /SILENT "$3" "$5\old-uninstaller.exe"
   ${IfNot} ${Errors}
-    StrCpy $3 "$PLUGINSDIR\old-uninstaller.exe"
+    StrCpy $3 "$5\old-uninstaller.exe"
   ${EndIf}
 
   Call DuiLegacyRun                    ; -> $R2 = ok | exit=<code> | open-failed
@@ -299,6 +303,8 @@ Function DuiLegacyCleanOne
     StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 still present$\r$\n"
     Goto done
   ${EndIf}
+  Delete "$TEMP\abcd-legacy\old-uninstaller.exe"
+  RMDir "$TEMP\abcd-legacy"
   StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 cleaned$\r$\n"
 
 done:

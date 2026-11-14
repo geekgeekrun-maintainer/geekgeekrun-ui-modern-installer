@@ -536,10 +536,9 @@ Section "Install" SEC_INSTALL
   ; the log file lives in $INSTDIR - which is usually where the old version is - so cleanup has to
   ; come before the log is created (research R7). Failures only land in $LegacyLog (FR-040).
   ${If} $LegacyFound == "1"
-    ; Only the cleanup needs a plug-in folder (it copies the old uninstaller there). Creating one is
-    ; not free: NSIS writes into %TEMP%, and a plain install must keep working on a machine where that
-    ; fails (it would otherwise pop the native "Error writing temporary file" box).
-    InitPluginsDir
+    ; No plug-in folder here: DuiLegacyCleanup uses a folder of its own, because asking NSIS for
+    ; $PLUGINSDIR makes it extract plug-ins into %TEMP% and pop a native "Error writing temporary
+    ; file" box when that fails - before the install has done anything.
     ${DuiStage} stage.legacy
     Call DuiLegacyCleanup
   ${EndIf}
