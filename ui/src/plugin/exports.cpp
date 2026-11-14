@@ -37,8 +37,9 @@ DUI_NSIS_EXPORT(DuiGetVersion) {
 // SetInstallPathLocked <0|1> <reason>   (UI thread, before ShowWelcome)
 DUI_NSIS_EXPORT(SetInstallPathLocked) {
     DUI_ENTER();
-    const std::wstring reason = nsis::Pop();
+    // Parameters are popped in the order the script pushes them: <locked> first, <reason> second.
     const int locked = nsis::PopInt(0);
+    const std::wstring reason = nsis::Pop();
     if (nsis::IsSilent()) return;
     App::Get().SetInstallPathLocked(locked != 0, reason);
 }
@@ -46,8 +47,8 @@ DUI_NSIS_EXPORT(SetInstallPathLocked) {
 // SetScopeSelector <0|1> <all|current>  (UI thread, before ShowWelcome)
 DUI_NSIS_EXPORT(SetScopeSelector) {
     DUI_ENTER();
-    const std::wstring current = nsis::Pop();
     const int visible = nsis::PopInt(0);
+    const std::wstring current = nsis::Pop();
     if (nsis::IsSilent()) return;
     App::Get().SetScopeSelector(visible != 0, current);
 }

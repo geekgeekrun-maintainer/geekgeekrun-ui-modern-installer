@@ -92,6 +92,9 @@ void WelcomePage::ApplyState() {
     if (auto* edit = w_.Find<CEditUI>(L"edit_path")) {
         edit->SetReadOnly(pathLocked_);
         edit->SetEnabled(!pathLocked_);
+        // FR-030: a screen reader has to learn why the field accepts nothing, not just that it looks
+        // grey. The reason only exists at run time, so it rides on the accessible description.
+        a11y::SetControlDescription(edit, pathLocked_ ? pathLockReason_ : L"");
     }
     // The two optional rows are hidden by default, so the hero gives back exactly the room they take
     // (the window size is fixed at 760x490, design contract 001).

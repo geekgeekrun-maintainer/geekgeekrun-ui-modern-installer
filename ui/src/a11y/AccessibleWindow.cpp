@@ -1,5 +1,7 @@
 #include "a11y/AccessibleWindow.h"
 
+#include <map>
+
 #include <uiautomation.h>
 
 #include "controls/Gfx.h"
@@ -59,6 +61,23 @@ bool AccessibleWindow::HandleGetObject(WPARAM wParam, LPARAM lParam, LRESULT* re
     return false;
 }
 
+namespace {
+// Set from the page when an explanation only exists at run time, e.g. "this path is fixed because an
+// old version is installed". Keyed by control; cleared by passing an empty string.
+std::map<CControlUI*, std::wstring> g_descriptions;
+
+std::wstring DescriptionFor(CControlUI* c) {
+    const auto it = g_descriptions.find(c);
+    return it == g_descriptions.end() ? std::wstring() : it->second;
+}
+}  // namespace
+
+void SetControlDescription(CControlUI* control, const std::wstring& text) {
+    if (!control) return;
+    if (text.empty()) g_descriptions.erase(control);
+    else g_descriptions[control] = text;
+}
+
 void AccessibleWindow::Describe(CControlUI* c, std::vector<AccItem>& out) {
     if (auto* provider = static_cast<IAccProvider*>(c->GetInterface(kAccProvider))) {
         provider->CollectAccItems(out);
@@ -71,6 +90,7 @@ void AccessibleWindow::Describe(CControlUI* c, std::vector<AccItem>& out) {
     item.rc = c->GetPos();
     const std::wstring text = gfx::StripPrefix(c->GetText().GetData());
     item.name = (_tcsicmp(key, L"@text") == 0) ? text : LangText(key);
+    item.description = DescriptionFor(c);
     if (c->GetShortcut()) item.shortcut = std::wstring(L"Alt+") + c->GetShortcut();
     if (!c->IsEnabled()) item.state |= STATE_SYSTEM_UNAVAILABLE;
     if (IsTabStop(c)) item.state |= STATE_SYSTEM_FOCUSABLE;
@@ -219,9 +239,16 @@ HRESULT AccessibleWindow::get_accValue(VARIANT varChild, BSTR* pszValue) {
     return S_OK;
 }
 
-HRESULT AccessibleWindow::get_accDescription(VARIANT, BSTR* pszDescription) {
+HRESULT AccessibleWindow::get_accDescription(VARIANT varChild, BSTR* pszDescription) {
+    if (!pszDescription) return E_INVALIDARG;
     *pszDescription = nullptr;
-    return S_FALSE;
+    AccItem item;
+    bool self = false;
+    HRESULT hr = Lookup(varChild, &item, &self);
+    if (FAILED(hr)) return hr;
+    if (self || item.description.empty()) return S_FALSE;
+    *pszDescription = ToBstr(item.description);
+    return S_OK;
 }
 
 HRESULT AccessibleWindow::get_accRole(VARIANT varChild, VARIANT* pvarRole) {

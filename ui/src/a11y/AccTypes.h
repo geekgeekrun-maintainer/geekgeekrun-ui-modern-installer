@@ -11,10 +11,14 @@
 // One MSAA element exposed by AccessibleWindow (research R11). Coordinates are client pixels.
 namespace dui::a11y {
 
+// A runtime description for one control (the skin cannot carry text that is only known at run time).
+void SetControlDescription(CControlUI* control, const std::wstring& text);
+
 struct AccItem {
     CControlUI* control = nullptr;
     int part = 0;  // for controls exposing several virtual elements (carousel)
     std::wstring name;
+    std::wstring description;  // MSAA Description: why the control is what it is
     std::wstring value;
     std::wstring defaultAction;
     std::wstring shortcut;  // e.g. "Alt+B"
