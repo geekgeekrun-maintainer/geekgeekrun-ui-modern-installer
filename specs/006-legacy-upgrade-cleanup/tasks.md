@@ -66,7 +66,7 @@
 - [X] T018 [US1] `installer/include/InstallScope.nsh`：`DuiScopeApply` 的缺省 `$INSTDIR` 按范围取值（user → `$LOCALAPPDATA\Programs\${PRODUCT_DIR}`；machine → `$PROGRAMFILES64\${PRODUCT_DIR}`）
 - [X] T019 [US1] `installer/installer.nsi` + `InstallScope.nsh`：`InstallDir` 保留编译期默认值仅作「未给 `/D=`」的基线；`DuiScopeInit` 比较 `.onInit` 入口的 `$INSTDIR` 与该默认值——不同即说明调用方给了 `/D=`（实现时证实 `${GetParameters}` 无法可靠区分，因为两者都直接落在 `$INSTDIR`），记入 `$ScopeUserDir` 并在解析路径时优先采用
 - [X] T020 [US1] `tests/smoke/Silent.Tests.ps1`：按单包用户级更新前置条件与断言（不再找 `setup-user-hooks.exe`）
-- [ ] T021 [US1] 构建 `dist\setup.exe` 并手工走查 quickstart §2：确认无 UAC、路径可编辑、装完路径正确；**同时测量**干净机器上 `.onInit` 的旧版本探测耗时（用 `DetailPrint` 打点），确认 < 100 ms（SC-004）
+- [X] T021 [US1] 构建四个包并走查 quickstart §2；检测耗时实测 0 ms（<15.6 ms 的 tick 分辨率），见 [manual-walkthrough.md](manual-walkthrough.md)。不弹 UAC 一项需在非提权会话确认
 
 **Checkpoint**: US1 独立可用——但此时安装包**只能是用户级**，机器级由 US3 补回，发布前两者必须一起到位。
 

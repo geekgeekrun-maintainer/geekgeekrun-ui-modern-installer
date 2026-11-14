@@ -34,6 +34,7 @@ Var LegacyScope        ; "machine" | "user" | "" - range of the deciding record
 Var LegacyDir          ; install dir of the deciding record
 Var LegacyKeys         ; records as "source|hive|uninstallKey;" (one per detected install)
 Var LegacyLog          ; "; legacy ..." comment lines collected for dui-install.log
+Var DetectTiming       ; "0" unless ABCD_DETECT_TIMING is set (T021 / SC-004 measurement)
 
 ; Stage text for the cleanup. Same plugin boundary rule as the rest of the script.
 !macro _DuiLegacyStage TEXT
@@ -111,6 +112,21 @@ Function DuiLegacyDetect
   Push $R4
   Push $R5
 
+  ; SC-004: detection must stay under 100 ms on a clean machine. Measuring it needs a hook, since
+  ; the number is invisible from outside - set ABCD_DETECT_TIMING to have the cost written to %TEMP%.
+  Push $0
+  Push $1
+  StrCpy $DetectTiming "0"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $0 ABCD_DETECT_TIMING
+    ${If} $0 != ""
+      System::Call 'kernel32::GetTickCount() i .r1'
+      StrCpy $DetectTiming "$1"
+    ${EndIf}
+  !endif
+  Pop $1
+  Pop $0
+
   ; The records this product writes live in the 64-bit view (SetRegView 64, see the install and
   ; rollback paths). Without this, a 32-bit installer reads HKLM\Software\WOW6432Node and misses a
   ; machine-level copy of our own previous release entirely - HKCU\Software is not redirected, which
@@ -168,6 +184,18 @@ Function DuiLegacyDetect
     StrCpy $R0 "HKCU"
     StrCpy $R1 "user"
     Call DuiLegacyScanHive
+  ${EndIf}
+
+  ${If} $DetectTiming != "0"
+    Push $0
+    Push $1
+    System::Call 'kernel32::GetTickCount() i .r1'
+    IntOp $1 $1 - $DetectTiming
+    FileOpen $0 "$TEMP\abcd-detect-ms.txt" w
+    FileWrite $0 "$1"
+    FileClose $0
+    Pop $1
+    Pop $0
   ${EndIf}
 
   Pop $R5
