@@ -247,3 +247,34 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
 }
 
 AfterAll { Stop-TestProcesses }
+
+Describe 'Upgrade (specs/006 SC-006)' {
+    AfterEach { Remove-LegacyFixture }
+
+    It 'installs without ever showing the agreement window' {
+        $old = Join-Path (Split-Path (New-TestTarget 'agree-upgrade') -Parent) 'old'
+        New-Item -ItemType Directory -Force $old | Out-Null
+        New-LegacyFixture -InstallDir $old -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        $p = Start-Installer $script:installer
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false   # decided here, not on the finish page
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+
+            # The agreement was accepted when the old version was installed; asking again on upgrade is
+            # what SC-006 forbids. Reaching the progress page is the assertion - the agreement window is
+            # modal, so an install that showed it could not have got here.
+            Find-UiaElement $w '产品介绍' -TimeoutSec 30 | Should -Not -BeNullOrEmpty
+            Get-AgreementWindow $w -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+
+            $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 90
+            Invoke-UiaElement $finish
+            $p.WaitForExit(15000) | Should -BeTrue
+            Join-Path $old 'abcd.exe' | Should -Exist
+        } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            Remove-TestInstall $old
+        }
+    }
+}

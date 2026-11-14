@@ -179,6 +179,8 @@
 - [ ] T064 [US5] 给 `SetStage` 加测试期记录（`TEST_HOOKS` 下把每次阶段文字追加到 `%TEMP%\abcd-stage.txt`），
   并在 `LegacyUpgrade.Tests.ps1` 断言：单旧版时出现 `stage.legacy`；双旧版时依次出现 `(1/2)`、`(2/2)`（FR-026）。
   T052 目前只断言了 `.nsi` 里的源码顺序，文案本身没有回归保护
+- [X] T065 [US2] `tests/smoke/Agreement.Tests.ps1`：命中旧版本时点「开始安装」直接进入进度页，
+  协议窗口全程不出现（SC-006）。此前只有「安装标志存在时跳过协议」的用例，升级路径没有覆盖
 
 > `/speckit-analyze` **不是**本阶段的任务：它在 `/speckit-tasks` 之后、`/speckit-implement` **之前**执行
 > （见宪法「开发流程与质量门禁」）。本 feature 已于 2026-11-13 跑过一次，发现的问题已修入本清单。
