@@ -96,21 +96,29 @@ void WelcomePage::ApplyState() {
         // grey. The reason only exists at run time, so it rides on the accessible description.
         a11y::SetControlDescription(edit, pathLocked_ ? pathLockReason_ : L"");
     }
-    // The two optional rows are hidden by default, so the hero gives back exactly the room they take
-    // (the window size is fixed at 760x490, design contract 001).
-    if (auto* hero = w_.Find<CControlUI>(L"hero")) {
-        int extra = 0;
-        if (scopeVisible_) extra += 34;
-        if (pathLocked_ && !pathLockReason_.empty()) extra += 34;
-        hero->SetFixedHeight(360 - extra);
-    }
+    // The two optional rows are not there most of the time. SetVisible hides a control but the layout
+    // still reserves its fixed height, which pushed the panel past the bottom of the window and left
+    // the last row unpainted. So a hidden row collapses to zero height, and the hero and panel take
+    // back the room a shown row needs - the window stays 760x490 (design contract 001).
     if (auto* browse = w_.Find<CControlUI>(L"btn_browse")) browse->SetEnabled(!pathLocked_);
+
+    const bool showNote = pathLocked_ && !pathLockReason_.empty();
+    int rows = 0;
+    if (showNote) ++rows;
+    if (scopeVisible_) ++rows;
+
+    if (auto* hero = w_.Find<CControlUI>(L"hero")) hero->SetFixedHeight(360 - rows * 34);
+    if (auto* panel = w_.Find<CControlUI>(L"welcome_panel")) panel->SetFixedHeight(130 + rows * 34);
+
     if (auto* note = w_.Find<CControlUI>(L"lbl_path_locked")) {
-        const bool show = pathLocked_ && !pathLockReason_.empty();
         note->SetText(pathLockReason_.c_str());
-        note->SetVisible(show);
+        note->SetVisible(showNote);
+        note->SetFixedHeight(showNote ? 34 : 0);
     }
-    if (auto* row = w_.Find<CControlUI>(L"scope_row")) row->SetVisible(scopeVisible_);
+    if (auto* row = w_.Find<CControlUI>(L"scope_row")) {
+        row->SetVisible(scopeVisible_);
+        row->SetFixedHeight(scopeVisible_ ? 34 : 0);
+    }
     if (scopeVisible_) {
         if (auto* cur = w_.Find<COptionUI>(L"radio_scope_current")) cur->Selected(scopeDefault_ != L"all");
         if (auto* all = w_.Find<COptionUI>(L"radio_scope_all")) all->Selected(scopeDefault_ == L"all");
