@@ -98,11 +98,8 @@ BeforeAll {
         [pscustomobject]@{ Samples = $n; Slow = $slow }
     }
     # A failed test must not leave its installer / uninstaller window running into the next test.
-    function script:Stop-TestProcesses {
-        Get-Process 'setup-hooks-withhooks', 'Un' -ErrorAction SilentlyContinue |
-            Where-Object { $_.StartTime -ge $script:testStart } | Stop-Process -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 300
-    }
+    # The module helper, limited to what this test started (it also covers stray installer windows).
+    function script:Stop-TestProcesses { Smoke\Stop-TestProcesses -Since $script:testStart }
     function script:Get-HookPowerShell {
         @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*record-hook.ps1*' })
     }

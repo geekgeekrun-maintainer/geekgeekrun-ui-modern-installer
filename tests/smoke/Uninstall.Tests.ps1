@@ -77,7 +77,10 @@ public static class UnTestMouse {
     }
 }
 
-AfterAll { Remove-Item $script:cfgDir -Recurse -Force -ErrorAction SilentlyContinue }
+AfterAll {
+    Stop-TestProcesses
+    Remove-Item $script:cfgDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 Describe 'Confirm page' {
     BeforeEach { $script:target = Install-Target }

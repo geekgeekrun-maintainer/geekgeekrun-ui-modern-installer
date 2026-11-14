@@ -43,6 +43,7 @@ BeforeAll {
 
 AfterAll {
     if ($script:p -and -not $script:p.HasExited) { $script:p.Kill(); $script:p.WaitForExit(5000) | Out-Null }
+    Stop-TestProcesses
     Remove-TestInstall $script:target
 }
 

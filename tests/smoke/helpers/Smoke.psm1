@@ -119,6 +119,29 @@ function Remove-LegacyFixture {
     Remove-Item Env:\ABCD_FIXTURE_MARKER -ErrorAction SilentlyContinue
 }
 
+function Stop-TestProcesses {
+    <#
+      Ends installers and products left behind by a UI case. A failed assertion can leave an
+      installer window open; it then holds dist\setup*.exe and shows up in the next run, which is
+      how three of them accumulated unnoticed.
+    #>
+    param([datetime] $Since = [datetime]::MinValue)
+
+    foreach ($name in 'setup', 'setup-hooks', 'setup-hooks-slow', 'setup-hooks-withhooks', 'abcd', 'Un') {
+        Get-Process $name -ErrorAction SilentlyContinue |
+            Where-Object { $_.StartTime -ge $Since } |
+            ForEach-Object {
+                $path = ''
+                try { $path = $_.Path } catch { }   # other-user / elevated processes have no Path
+                $isOurs = ($path -like (Join-Path $script:Root 'dist\*')) -or
+                          ($name -in 'Un', 'abcd' -and $path -like (Join-Path ([IO.Path]::GetTempPath()) 'abcd-*'))
+                if ($path -eq '' -and $name -in 'Un', 'abcd') { $isOurs = $true }
+                if ($isOurs) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+            }
+    }
+    Start-Sleep -Milliseconds 300
+}
+
 function Start-ProcessDirect {
     <#
       Starts a program with CreateProcess instead of ShellExecute.
@@ -173,4 +196,4 @@ function Start-Installer {
 Export-ModuleMember -Function Get-TestInstaller, New-TestTarget, Get-StartMenuShortcut, Get-DesktopShortcut,
     Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, New-FlagDir, Clear-HookRecord, Read-HookRecord,
     Get-HookLogPath, Get-LegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller, New-LegacyFixture, Remove-LegacyFixture,
-    Start-ProcessDirect
+    Start-ProcessDirect, Stop-TestProcesses

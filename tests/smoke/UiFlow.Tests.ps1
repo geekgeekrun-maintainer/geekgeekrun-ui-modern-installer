@@ -81,3 +81,5 @@ Describe 'Start-up time (SC-007)' {
         $median | Should -BeLessOrEqual 1500
     }
 }
+
+AfterAll { Stop-TestProcesses }

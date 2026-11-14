@@ -240,3 +240,5 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
         Get-Content $script:flag -Raw | Should -Match '1234'
     }
 }
+
+AfterAll { Stop-TestProcesses }
