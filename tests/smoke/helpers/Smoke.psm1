@@ -87,6 +87,7 @@ function Remove-TestInstall {
 # ABCD_LEGACY_UNINST_KEY and never touch the real uninstall keys.
 $script:LegacyKeyRoot = 'HKCU:\Software\ABCDTest\Legacy'
 $script:LegacyKeyRel = 'Software\ABCDTest\Legacy\Uninstall'
+$script:LegacyKeyRel2 = 'Software\ABCDTest\Legacy2\Uninstall'
 
 function Get-LegacyKeyPath { Join-Path $script:LegacyKeyRoot 'Uninstall' }
 function Test-LegacyKey { Test-Path (Get-LegacyKeyPath) }
@@ -104,9 +105,16 @@ function New-LegacyFixture {
         [Parameter(Mandatory)] [string] $InstallDir,
         [string] $DisplayName = 'Old ABCD',
         # Defaults to a missing file, which exercises the dead-key branch.
-        [string] $Uninstaller = ''
+        [string] $Uninstaller = '',
+        # A machine-range record. Needs an elevated session; FR-007 is about a per-machine install
+        # that also has to clear a leftover per-user copy.
+        [switch] $Machine,
+        # A second user-level record in its own key, which is what production sees when the early
+        # package and this one were both installed.
+        [switch] $Second
     )
-    $key = Get-LegacyKeyPath
+    $rel = if ($Second) { $script:LegacyKeyRel2 } else { $script:LegacyKeyRel }
+    $key = if ($Machine) { "HKLM:\$rel" } elseif ($Second) { "HKCU:\$rel" } else { Get-LegacyKeyPath }
     # The installer copies this file to %TEMP% and runs the copy. A zone marker travels with the copy,
     # and the resulting "do you want to run this file?" prompt has nobody to answer it - the run then
     # dies on a 120 s timeout. Clearing it here covers fixtures built before the build script did.
@@ -117,15 +125,24 @@ function New-LegacyFixture {
     New-ItemProperty -Path $key -Name DisplayName -Value $DisplayName -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $key -Name InstallLocation -Value $InstallDir -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $key -Name UninstallString -Value ('"' + $Uninstaller + '"') -PropertyType String -Force | Out-Null
-    $env:ABCD_LEGACY_UNINST_KEY = $script:LegacyKeyRel
-    $env:ABCD_FIXTURE_KEY = $script:LegacyKeyRel
+    if ($Machine) { $env:ABCD_LEGACY_UNINST_KEY_HKLM = $rel }
+    elseif ($Second) { $env:ABCD_LEGACY_UNINST_KEY_2 = $rel }
+    else { $env:ABCD_LEGACY_UNINST_KEY = $rel }
+    # The fixture deletes what it is told to; a second record needs a second name.
+    if ($env:ABCD_FIXTURE_KEY) { $env:ABCD_FIXTURE_KEY_2 = $rel } else { $env:ABCD_FIXTURE_KEY = $rel }
     $key
 }
 
 function Remove-LegacyFixture {
-    Remove-Item -Recurse -Force $script:LegacyKeyRoot -ErrorAction SilentlyContinue
+    # Removes both scratch subtrees (Legacy and Legacy2) in one go; neither is a real uninstall key.
+    Remove-Item -Recurse -Force 'HKCU:\Software\ABCDTest' -ErrorAction SilentlyContinue
+    # Fails silently without elevation, which is fine: a machine record only exists when one was created.
+    Remove-Item -Recurse -Force "HKLM:\$script:LegacyKeyRel" -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_HKLM -ErrorAction SilentlyContinue
+    Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_2 -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_FIXTURE_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:\ABCD_FIXTURE_KEY_2 -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_FIXTURE_MARKER -ErrorAction SilentlyContinue
 }
 

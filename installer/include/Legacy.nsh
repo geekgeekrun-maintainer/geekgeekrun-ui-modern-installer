@@ -109,6 +109,7 @@ Function DuiLegacyDetect
   Push $R2
   Push $R3
   Push $R4
+  Push $R5
 
   StrCpy $LegacyFound "0"
   StrCpy $LegacyCount "0"
@@ -123,12 +124,15 @@ Function DuiLegacyDetect
     ; needs a machine-side record the test could never create in the real HKLM uninstall list.
     ReadEnvStr $R4 ABCD_LEGACY_UNINST_KEY_HKLM
     ReadEnvStr $R3 ABCD_LEGACY_UNINST_KEY
+    ReadEnvStr $R5 ABCD_LEGACY_UNINST_KEY_2
   !else
     StrCpy $R4 ""
     StrCpy $R3 ""
+    StrCpy $R5 ""
   !endif
   ${If} $R4 != ""
   ${OrIf} $R3 != ""
+  ${OrIf} $R5 != ""
     ; Same order as production: the machine record comes first and decides the range (FR-006).
     ${If} $R4 != ""
       StrCpy $R0 "HKLM"
@@ -142,6 +146,14 @@ Function DuiLegacyDetect
       StrCpy $R2 "$R3"
       Call DuiLegacyRecord
     ${EndIf}
+    ; A second key in the same hive: production finds two there (the early package and ours), and a
+    ; test needs two records to reach the "(n/m)" form of the stage text.
+    ${If} $R5 != ""
+      StrCpy $R0 "HKCU"
+      StrCpy $R1 "user"
+      StrCpy $R2 "$R5"
+      Call DuiLegacyRecord
+    ${EndIf}
   ${Else}
     ; Machine range first: when both exist, the machine record decides the scope (FR-006).
     StrCpy $R0 "HKLM"
@@ -152,6 +164,7 @@ Function DuiLegacyDetect
     Call DuiLegacyScanHive
   ${EndIf}
 
+  Pop $R5
   Pop $R4
   Pop $R3
   Pop $R2

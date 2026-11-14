@@ -180,6 +180,22 @@ void App::AttachProgress() {
 }
 
 void App::SetStage(const std::wstring& text) {
+    // Test hook: ABCD_STAGE_LOG names a file that receives every stage text as it is set. Those
+    // strings carry FR-026 - "Removing the old version (1/2)" - and are otherwise invisible to a run.
+    if (wchar_t envPath[1024] = L""; GetEnvironmentVariableW(L"ABCD_STAGE_LOG", envPath, 1024) > 0) {
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, envPath, L"ab") == 0 && f) {
+            const int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            if (n > 1) {
+                std::string utf8(static_cast<size_t>(n), '\0');
+                WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, utf8.data(), n, nullptr, nullptr);
+                utf8.resize(static_cast<size_t>(n - 1));
+                utf8.push_back('\n');
+                fwrite(utf8.data(), 1, utf8.size(), f);
+            }
+            fclose(f);
+        }
+    }
     if (!initialized_) return;
     if (!uninstall_ && !dispatcher_.IsUiThread()) {
         // First call from the NSIS install thread: catch native write-error boxes there (R8).

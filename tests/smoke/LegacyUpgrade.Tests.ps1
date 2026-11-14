@@ -172,3 +172,38 @@ Describe 'FR-007 - a per-machine install also clears a leftover per-user copy' {
         }
     }
 }
+
+Describe 'FR-026 - the cleanup stage says which record it is working on' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot 'helpers\Uia.psm1') -Force }
+    AfterEach { Remove-LegacyFixture }
+
+    It 'numbers the stage when more than one old version was found' {
+        $base = Join-Path $env:TEMP ('abcd-stage-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $first = Join-Path $base 'first'
+        $second = Join-Path $base 'second'
+        New-Item -ItemType Directory -Force $first, $second | Out-Null
+        # Two user-level records, which is what an early-package install next to ours looks like.
+        New-LegacyFixture -InstallDir $first -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        New-LegacyFixture -Second -InstallDir $second -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        $log = Join-Path $env:TEMP ('abcd-stage-' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.txt')
+        Remove-Item $log -ErrorAction SilentlyContinue
+        $p = Start-Installer $script:installer -Environment @{ ABCD_STAGE_LOG = $log }
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            Find-UiaElement $w '完成安装(F)' -TimeoutSec 90 | Should -Not -BeNullOrEmpty
+            # The log has no BOM; the default decoding would turn the Chinese into noise.
+            $text = [IO.File]::ReadAllText($log, [Text.Encoding]::UTF8)
+            $text | Should -Match '\(1/2\)'
+            $text | Should -Match '\(2/2\)'
+        } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            Remove-Item $log -ErrorAction SilentlyContinue
+            Remove-TestInstall $first
+            Remove-TestInstall $second
+            Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
