@@ -223,6 +223,14 @@ function Start-Installer {
     # Each UI scenario is a fresh install: with an entry left behind it becomes an upgrade, which
     # locks the path and skips the agreement (specs/006 FR-006 / FR-023).
     Remove-Item $script:UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
+    # Same for a legacy fixture left behind by an earlier case: it turns this run into an upgrade
+    # against a directory that no longer exists, the path box turns read-only, and a UI test that
+    # types into it hangs with the installer still on screen. A caller that wants a fixture says so
+    # through these variables - set by New-LegacyFixture just before the call.
+    if (-not ($env:ABCD_LEGACY_UNINST_KEY -or $env:ABCD_LEGACY_UNINST_KEY_HKLM -or $env:ABCD_LEGACY_UNINST_KEY_2)) {
+        Remove-Item 'HKCU:\Software\ABCDTest' -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item 'HKLM:\Software\ABCDTest' -Recurse -Force -ErrorAction SilentlyContinue
+    }
     $Environment = $Environment.Clone()
     if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
     Start-ProcessDirect -FilePath $Path -Arguments $Arguments -Environment $Environment -PassThru
