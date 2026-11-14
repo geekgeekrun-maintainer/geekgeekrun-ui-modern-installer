@@ -90,6 +90,9 @@ $script:LegacyKeyRel = 'Software\ABCDTest\Legacy\Uninstall'
 $script:LegacyKeyRel2 = 'Software\ABCDTest\Legacy2\Uninstall'
 
 function Get-LegacyKeyPath { Join-Path $script:LegacyKeyRoot 'Uninstall' }
+# The module-scoped path is not visible to tests, and "$script:LegacyKeyRel" there silently evaluates
+# to an empty string - which turns Test-Path into a check on HKLM:\ itself.
+function Get-MachineLegacyKeyPath { "HKLM:\$script:LegacyKeyRel" }
 function Test-LegacyKey { Test-Path (Get-LegacyKeyPath) }
 
 function Get-FixtureUninstaller {
@@ -137,7 +140,9 @@ function Remove-LegacyFixture {
     # Removes both scratch subtrees (Legacy and Legacy2) in one go; neither is a real uninstall key.
     Remove-Item -Recurse -Force 'HKCU:\Software\ABCDTest' -ErrorAction SilentlyContinue
     # Fails silently without elevation, which is fine: a machine record only exists when one was created.
-    Remove-Item -Recurse -Force "HKLM:\$script:LegacyKeyRel" -ErrorAction SilentlyContinue
+    # Removes the whole scratch root, not just the leaf - an empty leftover root is invisible in a diff
+    # but still gets scanned by the next run's detection.
+    Remove-Item -Recurse -Force 'HKLM:\Software\ABCDTest' -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_HKLM -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_2 -ErrorAction SilentlyContinue
@@ -225,5 +230,6 @@ function Start-Installer {
 
 Export-ModuleMember -Function Get-TestInstaller, New-TestTarget, Get-StartMenuShortcut, Get-DesktopShortcut,
     Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, New-FlagDir, Clear-HookRecord, Read-HookRecord,
-    Get-HookLogPath, Get-LegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller, New-LegacyFixture, Remove-LegacyFixture,
+    Get-HookLogPath, Get-LegacyKeyPath, Get-MachineLegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller,
+    New-LegacyFixture, Remove-LegacyFixture,
     Start-ProcessDirect, Stop-TestProcesses

@@ -12,6 +12,8 @@ Function .onInit
   Sleep 90000
   ; Both hives: a per-machine upgrade may have to clean a machine record and a leftover user one, and
   ; deleting a key that is not there costs nothing.
+  ; The installer writes its records in the 64-bit view; a 32-bit fixture would delete the wrong one.
+  SetRegView 64
   ReadEnvStr $0 ABCD_FIXTURE_KEY
   ReadEnvStr $4 ABCD_FIXTURE_KEY_2
   ${If} $0 != ""

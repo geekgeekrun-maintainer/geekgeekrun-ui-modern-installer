@@ -161,7 +161,7 @@ Describe 'FR-007 - a per-machine install also clears a leftover per-user copy' {
             # No /allusers: the machine record decides the range (FR-006), and both records go.
             $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S') -TimeoutMs 120000
             $p.ExitCode | Should -Be 0
-            Test-Path "HKLM:\$script:LegacyKeyRel" | Should -BeFalse
+            Test-Path (Get-MachineLegacyKeyPath) | Should -BeFalse
             Test-Path (Get-LegacyKeyPath) | Should -BeFalse
             Join-Path $machineDir 'abcd.exe' | Should -Exist
             Join-Path $userDir 'abcd.exe' | Should -Not -Exist

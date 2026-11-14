@@ -111,6 +111,12 @@ Function DuiLegacyDetect
   Push $R4
   Push $R5
 
+  ; The records this product writes live in the 64-bit view (SetRegView 64, see the install and
+  ; rollback paths). Without this, a 32-bit installer reads HKLM\Software\WOW6432Node and misses a
+  ; machine-level copy of our own previous release entirely - HKCU\Software is not redirected, which
+  ; is why only the HKCU half ever worked.
+  SetRegView 64
+
   StrCpy $LegacyFound "0"
   StrCpy $LegacyCount "0"
   StrCpy $LegacyScope ""
