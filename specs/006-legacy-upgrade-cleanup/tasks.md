@@ -174,7 +174,7 @@
 - [X] T059 [P] `README.md`：删掉 `-InstallMode` 的所有示例，补「单包 + `/allusers`」用法
 - [X] T060 [P] `tests/smoke/run-in-sandbox.ps1`：把 `InstallScope.Tests.ps1`、`LegacyUpgrade.Tests.ps1` 加入沙箱运行清单（慢用例除外）
 - [X] T061 DPI 检查：路径锁定态与范围单选行在**真实 200%**（系统 DPI 192）下各一张，结论见
-  [dpi-result.md](dpi-result.md)。截图不入库；跨显示器拖动仍需人工验证，本机单屏未覆盖
+  [dpi-result.md](dpi-result.md)。另实测运行中改缩放 200%→150%→200%，`WM_DPICHANGED` 两个方向都正确重排；截图不入库，多显示器拓扑本身未覆盖
 - [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
 - [X] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查：改了测试命令（`-Tag Scope` 与 `ABCD_NO_ELEVATION_TESTS` 都不存在）、补了 PowerShell 7 要求、`/choose-install-scope` 的提权前置、两个新测试钩子与三条退出码排障
 - [X] T064 [US5] `ABCD_STAGE_LOG` 记录钩子（`App::SetStage` 追加 UTF-8 行），`LegacyUpgrade.Tests.ps1` 用两条用户级记录（`New-LegacyFixture -Second`）在 UI 模式下断言阶段文字含 `(1/2)`、`(2/2)`（FR-026）。单条记录按设计不带计数
