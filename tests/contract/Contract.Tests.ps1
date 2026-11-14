@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (contracts/plugin-contract.md v2.1.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (docs/plugin-contract.md v2.3.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,9 +8,9 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 2.2.0' {
+    It 'returns the contract version 2.3.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '2.2.0'
+        $r.version | Should -Be '2.3.0'
     }
 }
 
@@ -19,7 +19,35 @@ Describe 'Install scope and path lock (contract 2.2.0)' {
         $r = Invoke-ContractNsi (Build-ContractNsi scope) -Arguments '/S'
         $r.default_scope | Should -Be 'current'
         $r.after_select | Should -Be 'current'
-        $r.version | Should -Be '2.2.0'
+        $r.version | Should -Be '2.3.0'
+    }
+}
+
+Describe 'Running-product check (contract 2.3.0)' {
+    BeforeAll {
+        # A process that certainly runs in this session: the PowerShell host of this test run.
+        $script:runningExe = [IO.Path]::GetFileName((Get-Process -Id $PID).Path)
+        $script:defines = @("/DEXE_NAME=$script:runningExe", '/DABSENT_EXE=definitely-not-running.exe')
+        $script:silentBuilt = Build-ContractNsi running -Defines $script:defines -Tag silent
+        $script:uiBuilt = Build-ContractNsi running -Defines $script:defines -Tag ui
+    }
+
+    It 'tells a running process from an absent one; silent calls return at once' {
+        $r = Invoke-ContractNsi $script:silentBuilt -Arguments '/S'
+        $r.present | Should -Be 'running'
+        $r.absent | Should -Be 'gone'
+        $r.result | Should -Be 'cancel'
+    }
+
+    It 'shows the dialog in the installer window and returns cancel from 取消' {
+        $r = Invoke-ContractNsi $script:uiBuilt -Environment @{ DUI_AUTOMATION = '1' } -Driver {
+            param($p)
+            $w = Get-InstallerWindowElement -Process $p
+            # Button order left to right: 取消、终止进程、关闭程序、重试 (重试 is the default).
+            foreach ($name in '取消*', '终止进程*', '关闭程序*', '重试*') { Find-UiaElement $w $name -Like | Out-Null }
+            Invoke-UiaElement (Find-UiaElement $w '取消*' -Like)
+        }
+        $r.result | Should -Be 'cancel'
     }
 }
 

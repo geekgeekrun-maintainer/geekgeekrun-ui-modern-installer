@@ -1,6 +1,7 @@
 #include "plugin/App.h"
 
 #include <objbase.h>
+#include <tlhelp32.h>
 
 #include "app/InstallerWindow.h"
 #include "app/Log.h"
@@ -16,6 +17,30 @@
 namespace dui {
 
 void Defer(std::function<void()> fn) { App::Get().Dispatcher().Defer(std::move(fn)); }
+
+// True when an image with this file name runs in our session. Session-scoped so another user's (or another
+// RDP session's) instance - whose files we cannot touch anyway - does not block this one.
+bool IsImageRunning(const std::wstring& exeName) {
+    DWORD session = 0;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session)) return false;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    bool found = false;
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            if (_wcsicmp(entry.szExeFile, exeName.c_str()) != 0) continue;
+            DWORD entrySession = 0;
+            if (ProcessIdToSessionId(entry.th32ProcessID, &entrySession) && entrySession == session) {
+                found = true;
+                break;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return found;
+}
 
 namespace {
 constexpr UINT_PTR kFailureCloseTimer = 0xD0F;
@@ -116,6 +141,8 @@ void App::RegisterCallback(const std::wstring& name, int address) {
     else if (_wcsicmp(name.c_str(), L"agreement") == 0) agreementAddress_ = address;
     else if (_wcsicmp(name.c_str(), L"finish_shown") == 0) finishShownAddress_ = address;
     else if (_wcsicmp(name.c_str(), L"un_done_shown") == 0) unDoneShownAddress_ = address;
+    else if (_wcsicmp(name.c_str(), L"running_quit") == 0) runningQuitAddress_ = address;
+    else if (_wcsicmp(name.c_str(), L"running_kill") == 0) runningKillAddress_ = address;
     Log(L"callback %s = %d", name.c_str(), address);
 }
 
@@ -155,6 +182,40 @@ void App::SetScopeSelector(bool visible, const std::wstring& current) {
 std::wstring App::GetInstallScope() const {
     if (!welcome_) return scopeDefault_;
     return welcome_->ScopeSelection();
+}
+
+std::wstring App::ShowRunningApp(const std::wstring& exeName) {
+    if (!initialized_ || !window_) return L"cancel";
+    std::wstring result = L"cancel";
+    const std::wstring exe = exeName;
+    const auto fillProduct = [this](const wchar_t* key) { return ReplaceAll(LangText(key), L"{product}", productName_); };
+    dispatcher_.Send([&] {
+        DialogSpec spec;
+        spec.title = fillProduct(L"product.running.title");
+        // "installer needs the program files" / "uninstaller needs to remove them".
+        spec.body = fillProduct(uninstall_ ? L"product.running.un.body" : L"product.running.body");
+        spec.buttons = {LangText(L"running.btn.cancel"), LangText(L"running.btn.kill"), LangText(L"running.btn.quit"),
+                        LangText(L"running.btn.retry")};
+        spec.defaultIndex = 3;  // Retry is the primary button
+        spec.cancelIndex = 0;   // Esc, the dialog's close button (and the window's close button)
+        spec.poll = [exe] { return !IsImageRunning(exe); };  // closes by itself within a second of the product exiting
+        spec.onButton = [this, exe, fillProduct](int index) {
+            if (index == 3) return !IsImageRunning(exe);  // Retry: continue at once if it has already gone
+            if (index != 1 && index != 2) return true;    // Cancel
+            const int address = index == 1 ? runningKillAddress_ : runningQuitAddress_;
+            if (address) {
+                nsis::StateGuard guard;  // the callback may call this plug-in again
+                nsis::CallFunction(address);
+            }
+            window_->SetDialogBody(fillProduct(L"product.running.waiting"));
+            return false;  // the script is working on it; the poll closes the dialog once the product is gone
+        };
+        const int chosen = window_->ShowDialog(spec);
+        // Retry only closes the dialog once the product is gone, so button 3 means the same as the poll.
+        result = (chosen == InstallerWindow::DialogClosedByPoll || chosen == 3) ? L"gone" : L"cancel";
+    });
+    Log(L"ShowRunningApp(%s) -> %s", exeName.c_str(), result.c_str());
+    return result;
 }
 
 std::wstring App::ShowWelcome(bool& shortcut) {

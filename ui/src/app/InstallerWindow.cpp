@@ -12,7 +12,9 @@
 
 namespace dui {
 namespace {
-constexpr int kDialogButtons = 3;
+constexpr int kDialogButtons = 4;
+constexpr UINT_PTR kDialogPollTimer = 0xD1A1;
+constexpr UINT kDialogPollMs = 1000;
 
 void CollectFocusable(CControlUI* c, std::vector<CControlUI*>& out) {
     if (!c || !c->IsVisible()) return;
@@ -266,7 +268,7 @@ void InstallerWindow::Notify(TNotifyUI& msg) {
             return;
         }
         if (dialogOpen_ && name.Left(8) == L"dlg_btn_") {
-            dialogResult_ = static_cast<int>(msg.pSender->GetTag());  // spec index (see LayoutDialog)
+            ActivateDialogButton(static_cast<int>(msg.pSender->GetTag()));  // spec index (see LayoutDialog)
             return;
         }
         if (dialogOpen_ && name == L"dlg_close") {
@@ -382,13 +384,10 @@ LRESULT InstallerWindow::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam,
             }
             if (wParam == VK_RETURN) {
                 CControlUI* focus = m_pm.GetFocus();
-                if (focus && focus->GetName().Left(8) == L"dlg_btn_") {
-                    dialogResult_ = static_cast<int>(focus->GetTag());  // Enter on a focused dialog button
-                } else {
-                    dialogResult_ = dialogSpec_ && dialogSpec_->defaultIndex >= 0
-                                        ? dialogSpec_->defaultIndex
-                                        : static_cast<int>(dialogSpec_ ? dialogSpec_->buttons.size() : 1) - 1;
-                }
+                int index = static_cast<int>(dialogSpec_ ? dialogSpec_->buttons.size() : 1) - 1;  // the primary button
+                if (focus && focus->GetName().Left(8) == L"dlg_btn_") index = static_cast<int>(focus->GetTag());
+                else if (dialogSpec_ && dialogSpec_->defaultIndex >= 0) index = dialogSpec_->defaultIndex;
+                ActivateDialogButton(index);
                 bHandled = true;
                 return 0;
             }
@@ -447,6 +446,14 @@ LRESULT InstallerWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
         if (LOWORD(wParam) == WA_INACTIVE) break;
         m_pm.Invalidate();
         break;
+    case WM_TIMER:
+        // The product-still-running dialog closes itself as soon as its poll sees the product gone.
+        if (dialogOpen_ && wParam == kDialogPollTimer && dialogPoll_ && dialogPoll_()) {
+            dialogResult_ = DialogClosedByPoll;
+            bHandled = TRUE;
+            return 0;
+        }
+        break;
     default:
         break;
     }
@@ -475,10 +482,11 @@ LRESULT InstallerWindow::OnNcHitTest(UINT, WPARAM, LPARAM lParam, BOOL& bHandled
 }
 
 void InstallerWindow::LayoutDialog(const DialogSpec& spec) {
+    const int count = static_cast<int>(spec.buttons.size());
     if (auto* t = Find<CControlUI>(L"dlg_title")) t->SetText(spec.title.c_str());
     if (auto* b = Find<CControlUI>(L"dlg_text")) b->SetText(spec.body.c_str());
     if (auto* card = Find<CControlUI>(L"dlg_card")) {
-        card->SetFixedWidth(spec.wide ? 600 : 420);
+        card->SetFixedWidth(spec.wide ? 600 : (count > 3 ? 520 : 420));
         card->SetFixedHeight(spec.wide ? 400 : 210);
     }
     if (auto* scroll = Find<CVerticalLayoutUI>(L"dlg_scroll")) {
@@ -487,7 +495,6 @@ void InstallerWindow::LayoutDialog(const DialogSpec& spec) {
     }
     if (auto* row = Find<CControlUI>(L"dlg_row")) row->SetFixedHeight(spec.wide ? 400 : 210);
     if (auto* close = Find<CControlUI>(L"dlg_close")) close->SetVisible(spec.cancelIndex >= 0);
-    const int count = static_cast<int>(spec.buttons.size());
     const int def = spec.defaultIndex >= 0 ? spec.defaultIndex : count - 1;
     for (int i = 0; i < kDialogButtons; ++i) {
         auto* btn = Find<CControlUI>((L"dlg_btn_" + std::to_wstring(i)).c_str());
@@ -516,6 +523,8 @@ int InstallerWindow::ShowDialog(const DialogSpec& spec) {
     CControlUI* previousFocus = m_pm.GetFocus();
     dialogSpec_ = &spec;
     dialogResult_ = -2;
+    dialogPoll_ = spec.poll;
+    dialogOnButton_ = spec.onButton;
     dialogOpen_ = true;
     overlay->SetVisible(true);
     m_pm.NeedUpdate();
@@ -523,17 +532,31 @@ int InstallerWindow::ShowDialog(const DialogSpec& spec) {
     const int def = spec.defaultIndex >= 0 ? spec.defaultIndex : count - 1;
     if (auto* btn = Find<CControlUI>((L"dlg_btn_" + std::to_wstring(kDialogButtons - count + def)).c_str())) btn->SetFocus();
     if (auto* text = Find<CControlUI>(L"dlg_text")) a11y::NotifyFocus(text);
+    if (dialogPoll_) SetTimer(m_hWnd, kDialogPollTimer, kDialogPollMs, nullptr);
     Log(L"dialog: %s", spec.title.c_str());
 
     modal::Run([&] { return dialogResult_ != -2 || !IsWindow(m_hWnd); });
-    const int result = dialogResult_ == -2 ? spec.cancelIndex : dialogResult_;  // always a spec index
+    if (dialogPoll_) KillTimer(m_hWnd, kDialogPollTimer);
+    const int result = dialogResult_ == -2 ? spec.cancelIndex : dialogResult_;  // a spec index, or DialogClosedByPoll
     dialogOpen_ = false;
     dialogSpec_ = nullptr;
+    dialogPoll_ = nullptr;
+    dialogOnButton_ = nullptr;
     overlay->SetVisible(false);
     m_pm.NeedUpdate();
     if (previousFocus && previousFocus->IsVisible()) previousFocus->SetFocus();
     Log(L"dialog result: %d", result);
     return result;
+}
+
+void InstallerWindow::SetDialogBody(const std::wstring& text) {
+    if (!dialogOpen_) return;
+    if (auto* body = Find<CControlUI>(L"dlg_text")) body->SetText(text.c_str());  // autocalcheight: relayouts itself
+}
+
+void InstallerWindow::ActivateDialogButton(int index) {
+    if (dialogOnButton_ && !dialogOnButton_(index)) return;  // the click started an action; the poll closes the dialog
+    dialogResult_ = index;
 }
 
 // ---- in-window drop-down list --------------------------------------------------------------------------------

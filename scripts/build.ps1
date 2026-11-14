@@ -87,6 +87,9 @@ if ($Hooks) {
 }
 
 Step 'Generating payload script'
+# Arguments that make the product quit by itself (PRODUCT_QUIT_ARGS, installer/include/RunningApp.nsh). Only the
+# demo payload implements the flag; other payloads are stopped with taskkill alone.
+$productQuitArgs = ''
 switch ($Payload) {
     'demo' {
         $payloadDir = Join-Path $buildDir ($(if ($Slow) { 'payload\demo-slow' } else { 'payload\demo' }))
@@ -104,6 +107,7 @@ switch ($Payload) {
             }
         }
         $productExe = 'abcd.exe'
+        $productQuitArgs = '--installer-request-quit'
     }
     'firefox' {
         $payloadDir = 'C:\Program Files\Mozilla Firefox'
@@ -133,6 +137,7 @@ $defines = @(
     "/DMT_EXE=$($tc.MtExe)", "/DPLUGIN_DIR=$pluginDir", "/DPAYLOAD_NSH=$payloadNsh",
     "/DOUTFILE=$outFile"
 )
+if ($productQuitArgs) { $defines += "/DPRODUCT_QUIT_ARGS=$productQuitArgs" }
 if ($TestHooks) { $defines += '/DTEST_HOOKS' }
 if ($Hooks) { $defines += "/DHOOKRUNNER_DIR=$hookRunnerDir", "/DHOOKS_FILE=$hooksFile" }
 if ($Slow) { $defines += '/DSLOW_PAYLOAD' }

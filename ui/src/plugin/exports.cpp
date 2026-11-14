@@ -1,4 +1,4 @@
-// NSIS plug-in exports (docs/plugin-contract.md v2.1.0).
+// NSIS plug-in exports (docs/plugin-contract.md v2.3.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include "app/Log.h"
 #include "plugin/App.h"
@@ -26,7 +26,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "2.2.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "2.3.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -57,6 +57,32 @@ DUI_NSIS_EXPORT(SetScopeSelector) {
 DUI_NSIS_EXPORT(GetInstallScope) {
     DUI_ENTER();
     nsis::Push(App::Get().GetInstallScope());
+}
+
+// ---- Running-product check (contract 2.3.0) --------------------------------------------------------
+
+// IsProductRunning <exeName> -> running | gone   (any thread, any time; no UI state is touched)
+DUI_NSIS_EXPORT(IsProductRunning) {
+    DUI_ENTER();
+    const std::wstring exe = nsis::Pop();
+    nsis::Push(dui::IsImageRunning(exe) ? L"running" : L"gone");
+}
+
+// ShowRunningApp <exeName> -> gone | cancel   (UI thread; blocks until the product exits or the user cancels)
+// The "running_quit" / "running_kill" callbacks run while the dialog is open; the dialog polls every second
+// and closes itself once the product is gone.
+DUI_NSIS_EXPORT(ShowRunningApp) {
+    DUI_ENTER();
+    const std::wstring exe = nsis::Pop();
+    std::wstring result = L"cancel";
+    if (!nsis::IsSilent()) {
+        try {
+            result = App::Get().ShowRunningApp(exe);
+        } catch (...) {
+            dui::Log(L"ShowRunningApp: exception");
+        }
+    }
+    nsis::Push(result);
 }
 
 // Init <langId> <productName> <productDir> -> ok | error:<reason>

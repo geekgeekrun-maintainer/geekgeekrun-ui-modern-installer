@@ -30,6 +30,8 @@
           <GradientButton name="dlg_btn_0" width="96" radius="6" font="0" accname="@text" />
           <GradientButton name="dlg_btn_1" width="96" radius="6" font="0" accname="@text" />
           <GradientButton name="dlg_btn_2" width="96" radius="6" font="0" accname="@text" />
+          <!-- Hidden unless the spec has four buttons (product still running, contract 2.3.0); the card widens to fit. -->
+          <GradientButton name="dlg_btn_3" width="96" radius="6" font="0" accname="@text" />
         </HorizontalLayout>
       </VerticalLayout>
     </RoundBox>

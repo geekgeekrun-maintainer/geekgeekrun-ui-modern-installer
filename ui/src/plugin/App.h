@@ -27,12 +27,16 @@ struct ValidationResult {
 // technology / UIA client is never blocked by a modal page loop.
 void Defer(std::function<void()> fn);
 
+// True when a process with this image name runs in this session (contract 2.3.0). Touches no UI state,
+// so silent installs and uninstalls can use it before Init / InitUninstaller.
+bool IsImageRunning(const std::wstring& exeName);
+
 // Implements contracts/plugin-contract.md v1.0.0. All methods except SetStage / AskRetry / ShowError
 // must be called on the UI (NSIS main) thread.
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"2.2.0";
+    static constexpr const wchar_t* kVersion = L"2.3.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -63,6 +67,10 @@ public:
     void SetInstallPathLocked(bool locked, const std::wstring& reason);
     void SetScopeSelector(bool visible, const std::wstring& current);
     std::wstring GetInstallScope() const;
+
+    // Running-product check (contract 2.3.0). Blocks until the product has exited ("gone") or the user
+    // cancelled the install ("cancel"); calls the "running_quit" / "running_kill" callbacks for those buttons.
+    std::wstring ShowRunningApp(const std::wstring& exeName);
 
     ValidationResult Validate(const std::wstring& path);
     bool AgreementRequired();  // callback "agreement" (2.1.0): false when NSIS answers "skip"
@@ -96,6 +104,8 @@ private:
     int agreementAddress_ = 0;
     int finishShownAddress_ = 0;
     int unDoneShownAddress_ = 0;
+    int runningQuitAddress_ = 0;
+    int runningKillAddress_ = 0;
     UiThreadDispatcher dispatcher_;
     NsisWindowHider hider_;
     std::unique_ptr<InstallerWindow> window_;

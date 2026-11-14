@@ -15,6 +15,12 @@ struct DialogSpec {
     int defaultIndex = -1;              // Enter; -1 = last button
     int cancelIndex = -1;               // Esc / caption close; -1 = Esc ignored
     bool wide = false;                  // licence text: wider card, scrollable body
+    // Product-still-running dialog (contract 2.3.0): runs once a second while the dialog is open; true
+    // closes it with InstallerWindow::DialogClosedByPoll.
+    std::function<bool()> poll;
+    // Button activation. Return true to close the dialog with that button index; false when the click only
+    // started an action and the dialog must stay open (the poll decides when it closes).
+    std::function<bool(int)> onButton;
 };
 
 // The single layered DuiLib window hosting all pages (research R3, R5).
@@ -33,7 +39,9 @@ public:
     void FadeOutAndDestroy();
 
     // Modal in-window dialog (overlay layer). Returns the button index, or cancelIndex on Esc / close.
+    static constexpr int DialogClosedByPoll = -3;  // ShowDialog: the spec's poll reported done
     int ShowDialog(const DialogSpec& spec);
+    void SetDialogBody(const std::wstring& text);  // replaces dlg_text while a dialog is open
     bool IsDialogOpen() const { return dialogOpen_; }
 
     // Modal in-window list under `anchor` (drop-down boxes). Returns the chosen index, or -1 when dismissed.
@@ -74,6 +82,7 @@ private:
     bool IsDraggableAt(POINT pt);
     bool HandleShortcut(wchar_t ch);
     void CycleDialogFocus(bool backwards);
+    void ActivateDialogButton(int index);
     void Fade(BYTE from, BYTE to, DWORD ms);
     void RequestClose();
     void LayoutDialog(const DialogSpec& spec);
@@ -93,6 +102,8 @@ private:
     int menuCount_ = 0;
     int dialogResult_ = -2;
     const DialogSpec* dialogSpec_ = nullptr;
+    std::function<bool()> dialogPoll_;
+    std::function<bool(int)> dialogOnButton_;
     a11y::AccessibleWindow* acc_ = nullptr;
     std::function<void()> onClose_;
     std::function<bool(WPARAM)> onKey_;

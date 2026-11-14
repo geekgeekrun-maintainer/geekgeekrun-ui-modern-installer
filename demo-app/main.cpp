@@ -6,6 +6,10 @@ namespace {
 
 constexpr wchar_t kClassName[] = L"AbcdDemoWindow";
 
+// --ignore-installer-request-quit: test-only, the window refuses WM_CLOSE, so both the "关闭程序" path and
+// taskkill without /F leave the product running and the installer has to fall through to /F (or report failure).
+bool g_ignoreClose = false;
+
 int Scale(HWND hwnd, int px96) {
     return MulDiv(px96, static_cast<int>(GetDpiForWindow(hwnd)), USER_DEFAULT_SCREEN_DPI);
 }
@@ -50,6 +54,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         EndPaint(hwnd, &ps);
         return 0;
     }
+    case WM_CLOSE:
+        if (g_ignoreClose) return 0;
+        return DefWindowProcW(hwnd, msg, wParam, lParam);  // destroy the window: the graceful quit path
     case WM_DESTROY:
         if (font) DeleteObject(font);
         PostQuitMessage(0);
@@ -91,6 +98,19 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
         const int code = RunHook(argv[2], argv[3]);
         LocalFree(argv);
         return code;
+    }
+    // `abcd.exe --installer-request-quit`: asked by the installer (PRODUCT_QUIT_ARGS) to quit so its files can be
+    // replaced. A running instance gets WM_CLOSE - the same graceful path as a click on the close button - and this
+    // second process only delivers it and exits. No window is created here.
+    bool quitRequested = false;
+    for (int i = 1; argv && i < argc; ++i) {
+        if (lstrcmpiW(argv[i], L"--installer-request-quit") == 0) quitRequested = true;
+        if (lstrcmpiW(argv[i], L"--ignore-installer-request-quit") == 0) g_ignoreClose = true;
+    }
+    if (quitRequested) {
+        if (HWND running = FindWindowW(kClassName, nullptr)) PostMessageW(running, WM_CLOSE, 0, 0);
+        LocalFree(argv);
+        return 0;
     }
     if (argv) LocalFree(argv);
     WNDCLASSEXW wc{sizeof(wc)};

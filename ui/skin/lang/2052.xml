@@ -45,6 +45,16 @@
   <Text id="error.title" value="安装失败" />
   <Text id="error.ok" value="退出(&amp;X)" />
 
+  <!-- 产品正在运行（契约 2.3.0）；{product} 会替换成产品名。 -->
+  <Text id="product.running.title" value="{product} 正在运行" />
+  <Text id="product.running.body" value="安装程序需要更新 {product} 的程序文件。请关闭正在运行的程序，然后点击“重试”。" />
+  <Text id="product.running.un.body" value="卸载程序需要删除 {product} 的程序文件。请关闭正在运行的程序，然后点击“重试”。" />
+  <Text id="product.running.waiting" value="正在等待 {product} 关闭……" />
+  <Text id="running.btn.cancel" value="取消(&amp;C)" />
+  <Text id="running.btn.kill" value="终止进程(&amp;T)" />
+  <Text id="running.btn.quit" value="关闭程序(&amp;Q)" />
+  <Text id="running.btn.retry" value="重试(&amp;R)" />
+
   <Text id="license.title" value="用户协议" />
   <Text id="agreement.disagree" value="我不同意上方协议" />
   <Text id="agreement.agree" value="我已经阅读，并同意上方协议全部内容" />

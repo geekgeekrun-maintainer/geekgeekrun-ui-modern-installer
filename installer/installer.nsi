@@ -101,6 +101,7 @@ ManifestSupportedOS all
 ; Scope and legacy handling call the plug-in for stage text, so they come after addplugindir.
 !include "include\Legacy.nsh"
 !include "include\InstallScope.nsh"
+!include "include\RunningApp.nsh"
 
 ; --- Pages & languages -------------------------------------------------------------------------------
 ; English is loaded first so it is the fallback for every other system language (FR-053, research R7).
@@ -178,6 +179,9 @@ Function .onInit
   !else
     ${If} ${Silent}
       Call DuiPreflight
+      ; A silent run has no welcome page to come back to: stop the product now, then tell the caller that it
+      ; could not be stopped (exit code 6). Nothing has been written at this point.
+      !insertmacro DuiRunningAppEnsureSilent
     ${EndIf}
   !endif
   StrCpy $DesktopShortcut "1"
@@ -251,10 +255,31 @@ Function .onGUIInit
   DuiInstaller::RegisterCallback "validate" $0
   GetFunctionAddress $0 DuiAgreementCheck
   DuiInstaller::RegisterCallback "agreement" $0
+  GetFunctionAddress $0 DuiRunningAppQuit
+  DuiInstaller::RegisterCallback "running_quit" $0
+  GetFunctionAddress $0 DuiRunningAppKill
+  DuiInstaller::RegisterCallback "running_kill" $0
   !ifdef HOOK_finish_shown_CMD
     GetFunctionAddress $0 DuiHookOnFinishShown
     DuiInstaller::RegisterCallback "finish_shown" $0
   !endif
+FunctionEnd
+
+; Callbacks "running_quit" / "running_kill" (contract 2.3.0): the plug-in calls them when 关闭程序 / 终止进程 is
+; pressed on the product-still-running dialog. They act and return; the dialog's 1 s poll closes it once the
+; product is gone - or keeps it open when the action did not work (access denied, the product ignores WM_CLOSE).
+Function DuiRunningAppQuit
+  !ifdef PRODUCT_QUIT_ARGS
+    ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
+      Exec '"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}'
+    ${EndIf}
+  !endif
+  ; Products that do not implement the flag: closing their windows is the graceful part.
+  Exec '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+FunctionEnd
+
+Function DuiRunningAppKill
+  Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
 FunctionEnd
 
 Function WelcomeCreate
@@ -298,6 +323,11 @@ Function WelcomeCreate
         ${EndIf}
         Call DuiScopeApply   ; HKLM vs HKCU, all-users vs current-user shortcuts
       ${EndIf}
+    !endif
+    ; The product must not be running when its files are replaced. The dialog stays up until it has exited;
+    ; "cancel" closes the installer here, before anything is written (exit code 6 for silent runs).
+    !ifndef BASELINE
+      !insertmacro DuiRunningAppPrompt
     !endif
     ; Hook point 1: aborting keeps the user on the welcome page (FR-017).
     !insertmacro DuiHookPoint before_progress $1
@@ -535,6 +565,11 @@ FunctionEnd
 Section "Install" SEC_INSTALL
   ${If} ${Silent}
     ${DuiHook} before_progress   ; hook point 1 in silent mode (FR-023): nothing written yet
+  !ifndef BASELINE
+  ${Else}
+    ; It may have been started again while the welcome page was up.
+    !insertmacro DuiRunningAppPrompt
+  !endif
   ${EndIf}
   ${DuiHook} before_extract      ; hook point 2
   ${DuiStage} stage.prepare
@@ -633,6 +668,12 @@ Function un.onInit
   Call un.DuiScopeRead
   Call un.DuiScopeEnsureElevated   ; machine-level only; may Quit (exit code 4)
   Call un.DuiScopeApply
+  ; Silent uninstall: delete nothing while the product runs (exit code 6 when it cannot be stopped).
+  !ifndef BASELINE
+    ${If} ${Silent}
+      !insertmacro DuiRunningAppEnsureSilent
+    ${EndIf}
+  !endif
   StrCpy $KeepConfig "1"
   !insertmacro DuiInitFlagPath
   ${DuiHookInit}
@@ -646,10 +687,28 @@ Function un.onGUIInit
     MessageBox MB_ICONSTOP "$(un.err.uifail) $0"
     Abort
   ${EndIf}
+  GetFunctionAddress $0 un.DuiRunningAppQuit
+  DuiInstaller::RegisterCallback "running_quit" $0
+  GetFunctionAddress $0 un.DuiRunningAppKill
+  DuiInstaller::RegisterCallback "running_kill" $0
   !ifdef HOOK_un_done_shown_CMD
     GetFunctionAddress $0 un.DuiHookOnDoneShown
     DuiInstaller::RegisterCallback "un_done_shown" $0
   !endif
+FunctionEnd
+
+; Same as DuiRunningAppQuit / DuiRunningAppKill, for the uninstaller (contract 2.3.0).
+Function un.DuiRunningAppQuit
+  !ifdef PRODUCT_QUIT_ARGS
+    ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
+      Exec '"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}'
+    ${EndIf}
+  !endif
+  Exec '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+FunctionEnd
+
+Function un.DuiRunningAppKill
+  Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
 FunctionEnd
 
 Function un.ConfirmCreate
@@ -662,6 +721,8 @@ Function un.ConfirmCreate
       DuiInstaller::Close
       Quit
     ${EndIf}
+    ; Deleting the files of a running product fails halfway: wait for it to exit before going on.
+    !insertmacro DuiRunningAppPrompt
     ; Hook point 7: aborting keeps the user on the confirm page (FR-017).
     !insertmacro DuiHookPoint un_before_progress $1
   ${LoopWhile} $1 == "abort"
@@ -765,6 +826,11 @@ FunctionEnd
 Section "Uninstall"
   ${If} ${Silent}
     ${DuiHook} un_before_progress   ; hook point 7 in silent mode (FR-023): nothing deleted yet
+  !ifndef BASELINE
+  ${Else}
+    ; It may have been started again while the confirm page was up.
+    !insertmacro DuiRunningAppPrompt
+  !endif
   ${EndIf}
   ${DuiHook} un_before_delete       ; hook point 8: the product is still complete
   ${DuiUnStage} un.stage.delete

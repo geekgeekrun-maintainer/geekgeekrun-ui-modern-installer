@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, and the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page). Implemented by DuiInstaller.dll 2.0.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v2.0.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, and the 2.3.0 running-product check. Implemented by DuiInstaller.dll 2.3.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v2.3.0）
 
-**Status**: Implemented (DuiInstaller.dll 2.0.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 2.3.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `2.2.0`（变更见文末“v2.0.0”与“v2.2.0”）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `2.3.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -32,6 +32,7 @@
 |------|----------|------|------|
 | `validate` | 首页点击“开始安装”、插件路径规则检查通过后 | `$INSTDIR` = 用户输入路径 | `$R9` = 结果码，`$R8` = 附加数据（见 data-model §2） |
 | `agreement`（2.1.0） | `validate` 通过（含覆盖确认）之后、显示用户协议窗口之前；每次点击都调用 | `$INSTDIR` | `$R9` = `skip`（不显示协议，直接继续）\| 其它（显示协议）；未注册时总是显示 |
+| `running_quit` / `running_kill`（2.3.0） | 运行中对话框上按下“关闭程序” / “终止进程” | — | —（回调自行停止产品；对话框的 1 s 轮询负责关闭） |
 
 - 插件通过 `extra->ExecuteCodeSegment(funcAddress - 1, hwndParent)` 在 UI 线程同步调用。
 - 无返回值。
@@ -255,3 +256,40 @@ specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户�
 - 范围选择行可见时切换范围，会把路径框更新为新范围的默认目录，**但用户手动改过路径后不再覆盖**（FR-031）。
 - 新增控件名：`lbl_path_locked`、`scope_row`、`radio_scope_all`、`radio_scope_current`；新增语言键 `scope.all` / `scope.current`。
 - `GetVersion` 返回 `2.2.0`。
+
+## v2.3.0：产品运行检查（只新增）
+
+安装、重装、卸载会替换或删除产品的程序文件，因此产品运行时不能开始。检测由插件内的进程快照完成
+（`CreateToolhelp32Snapshot` + `ProcessIdToSessionId`：同名且同会话的进程即视为运行中），不解析 `tasklist` 的本地化输出。
+调用方是 `installer/include/RunningApp.nsh`。已有函数签名、返回值与压栈顺序不变。
+
+| 函数 | 时机 | 输入 | 输出 |
+|------|------|------|------|
+| `IsProductRunning <exeName>` | 任意线程、任意时刻（不触碰 UI 状态，可在 `Init` / `InitUninstaller` 之前调用） | 映像名，如 `abcd.exe` | `running` \| `gone` |
+| `ShowRunningApp <exeName>` | UI 线程；`ShowWelcome` 返回 `next` 之后 / `ShowUninstallConfirm` 返回 `start` 之后 | 映像名 | `gone` \| `cancel` |
+
+### 运行中对话框
+
+- 窗口内对话框（与安装器同一套皮肤），标题 “{产品} 正在运行”，按钮左 → 右：**取消、终止进程、关闭程序、重试**；
+  **重试为默认按钮**；Esc / 对话框关闭按钮等同“取消”。
+- 对话框每 1 s 检测一次，产品退出后自动关闭并返回 `gone`。
+- 重试：立即重新检测；产品仍在运行时对话框保持打开。
+- 关闭程序：调用回调 `running_quit`，之后继续等待（对话框保持打开，由 1 s 轮询关闭）。本项目的回调先执行
+  `"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}`（产品自己退出，例如 `abcd.exe --installer-request-quit`），再执行
+  `taskkill /IM`（不带 `/F`，向进程窗口发送 WM_CLOSE）。`PRODUCT_QUIT_ARGS` 只由 `scripts/build.ps1` 为 demo 载荷定义。
+- 终止进程：调用回调 `running_kill`（`taskkill /F /IM`），随后等待轮询关闭。
+- 脚本收到 `cancel` 时关闭安装器；两个调用点都在写入任何文件之前。
+
+### 静默模式
+
+`ShowRunningApp` 不显示任何界面，立即返回 `cancel`。静默安装 / 卸载改用 `RunningApp.nsh` 的
+`DuiRunningAppEnsureSilent`：`PRODUCT_QUIT_ARGS` → `taskkill /IM` → `taskkill /F /IM`，仍无法停止时以退出码 **6** 结束，
+且不写入任何内容（退出码表见 nsis-integration.md）。
+
+### 皮肤与语言
+
+- `dialogs.xml` 增加第 4 个按钮槽 `dlg_btn_3`；对话框有 4 个按钮时卡片宽度为 520。
+- 新增语言键：`product.running.title`、`product.running.body`、`product.running.un.body`、`product.running.waiting`、
+  `running.btn.cancel`、`running.btn.kill`、`running.btn.quit`、`running.btn.retry`。
+- 契约测试：`tests/contract/running.nsi`；冒烟测试：`tests/smoke/RunningApp.Tests.ps1`。
+- `GetVersion` 返回 `2.3.0`。
