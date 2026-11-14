@@ -109,16 +109,17 @@ ${GetParameters} $0          ; 去掉程序名之后的部分
 
 ## R5. 旧版本主程序如何终止
 
-**决定**：清理前执行 `Exec '"$SYSDIR\taskkill.exe" /F /IM "<exe>" /FI "USERNAME eq <当前用户>"'`；
-不等待、不检查返回码，失败不影响流程（继续清理）。
+**决定**：清理前先 `Exec` 一次**不带 `/F`** 的 `taskkill`（请求正常关闭），`Sleep 1500`，再执行一次
+带 `/F` 的；两次都不等待、不检查返回码，失败不影响流程（继续清理）。
 
 **为什么是 `Exec`**：`Exec` 走 `CreateProcess`；`ExecShell` 走 shell，会经由附着管理器，带网络来源标记的
 文件会弹出「你想运行此文件吗」，静默运行里无人应答。同一类问题在旧卸载器上已经踩过（见
 [`docs/engineering-rules.md`](../../../docs/engineering-rules.md)），这里从一开始就用 `Exec`。
 这里也不需要 `nsExec::*`：它的价值在于捕获输出，而这次输出没有用处。
 
-**理由**：spec FR-024 要求「直接终止，不询问用户」。旧脚本用的正是 `tasklist` / `taskkill` 组合，
-但它的 `tasklist` 轮询 + `MessageBox` 重试与我们「完全静默」的结论冲突，因此只保留 `taskkill` 一次调用。
+**理由**：FR-024 要求「先尝试正常关闭，必要时强制结束」，两次调用正是这句话的字面实现；1.5 秒是
+「给正常关闭留一点时间」与「不让每次升级都白等」之间的折中。旧脚本的 `tasklist` 轮询 + `MessageBox`
+重试仍然被否决——那会让静默安装依赖人工点击，与「完全静默」的结论冲突。
 
 `/FI "USERNAME eq ..."` 保留旧脚本的意图：机器级安装（提权进程）不应把**其他已登录用户**正在运行的产品杀掉。
 
@@ -232,7 +233,7 @@ ${GetParameters} $0          ; 去掉程序名之后的部分
 - 旧版本夹具：`tests/fixtures/legacy/` 下用最小 `.nsi` 编出三个「假旧卸载器」——
   正常（删自己的键 + 写标记文件）、返回 1、挂起 90 秒；第四种「文件缺失」不需要编造，
   直接把测试注册项的 `UninstallString` 指向一个不存在的路径即可。测试构建通过
-  `ABCD_LEGACY_UNINST_KEY` 把探测点指向 `HKCU\Software\ABCDTest\Legacy`，绝不触碰真实注册项。
+  `ABCD_LEGACY_UNINST_KEY` 把探测点指向 `HKCU\Software\ABCDTest2\Legacy`，绝不触碰真实注册项。
 
 **理由**：原则 V 要求「一键构建 + 自动化冒烟」。四个夹具正好对应 spec SC-005 的四种失败情况。
 

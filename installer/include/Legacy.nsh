@@ -390,6 +390,15 @@ Function DuiLegacyCleanOne
   ${EndIf}
   Delete "$R4"
   RMDir "$TEMP\abcd-legacy"
+
+  ; FR-025: an old install directory that is now empty goes away; one still holding the user's files
+  ; stays. RMDir without /r is exactly that rule - it only succeeds on an empty directory.
+  StrCpy $R3 "InstallLocation"
+  Call DuiLegacyReadStr
+  ${If} $R4 != ""
+    RMDir "$R4"
+  ${EndIf}
+
   StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 cleaned$\r$\n"
 
 done:

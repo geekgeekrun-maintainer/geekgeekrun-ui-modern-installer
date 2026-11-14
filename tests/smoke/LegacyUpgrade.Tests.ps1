@@ -218,8 +218,11 @@ Describe 'FR-013 - an unreadable legacy record counts as no legacy at all' {
 
     It 'continues when the record cannot be read' {
         $target = New-TestTarget 'fr013'
-        $key = 'HKCU:\Software\ABCDTest\Legacy\Uninstall'
-        Remove-ScratchKey 'HKCU:\Software\ABCDTest'
+        # A key of its own: if this run is interrupted between the deny and its removal, the shared
+        # fixture keys stay usable and only this one needs cleaning up.
+        $rel = 'Software\ABCDTest2\Fr013\Uninstall'
+        $key = 'HKCU:\' + $rel
+        Remove-ScratchKey 'HKCU:\Software\ABCDTest2\Fr013'
         New-Item -Path $key -Force | Out-Null
         New-ItemProperty -Path $key -Name DisplayName -Value 'Old ABCD' -PropertyType String -Force | Out-Null
         # A deny ACE for this user is what "cannot read the record" looks like in practice: the value
@@ -228,7 +231,7 @@ Describe 'FR-013 - an unreadable legacy record counts as no legacy at all' {
         $deny = New-Object System.Security.AccessControl.RegistryAccessRule($env:USERNAME, 'ReadKey', 'Deny')
         $acl.AddAccessRule($deny)
         Set-Acl -Path $key -AclObject $acl
-        $env:ABCD_LEGACY_UNINST_KEY = 'Software\ABCDTest\Legacy\Uninstall'
+        $env:ABCD_LEGACY_UNINST_KEY = $rel
         try {
             $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', "/D=$target") -TimeoutMs 120000
             $p.ExitCode | Should -Be 0
@@ -236,8 +239,26 @@ Describe 'FR-013 - an unreadable legacy record counts as no legacy at all' {
         } finally {
             $acl.RemoveAccessRule($deny) | Out-Null
             Set-Acl -Path $key -AclObject $acl
-            Remove-ScratchKey 'HKCU:\Software\ABCDTest'
+            Remove-ScratchKey 'HKCU:\Software\ABCDTest2\Fr013'
             Remove-TestInstall $target
         }
+    }
+}
+
+Describe 'FR-025 - the old install directory' {
+    AfterEach { Remove-LegacyFixture }
+
+    It 'keeps the directory when it still holds the user files' {
+        $old = Join-Path (Split-Path (New-TestTarget 'fr025') -Parent) 'old'
+        New-Item -ItemType Directory -Force $old | Out-Null
+        Set-Content -LiteralPath (Join-Path $old 'mydata.bin') -Value 'user data' -NoNewline
+        New-LegacyFixture -InstallDir $old -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        try {
+            $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S') -TimeoutMs 120000
+            $p.ExitCode | Should -Be 0
+            # The cleanup removes an emptied directory but must never take the user's files with it.
+            Get-Content (Join-Path $old 'mydata.bin') -Raw | Should -Be 'user data'
+            Join-Path $old 'abcd.exe' | Should -Exist
+        } finally { Remove-TestInstall $old }
     }
 }
