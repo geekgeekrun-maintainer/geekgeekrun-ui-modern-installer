@@ -10,6 +10,9 @@ BeforeAll {
 
     function Invoke-Silent {
         param([string[]] $Arguments, [hashtable] $Env = @{})
+        # A record left by an earlier test would be detected as a second old version, and cleaning
+        # each one can take its own 60 s. Every scenario here starts from "nothing installed".
+        Remove-Item (Get-UninstallKeyPath) -Recurse -Force -ErrorAction SilentlyContinue
         # CreateProcess, not ShellExecute: Windows' attachment prompt would block the run.
         return Start-ProcessDirect -FilePath $script:installer -Arguments $Arguments -Environment $Env -TimeoutMs 120000
     }
@@ -94,5 +97,35 @@ Describe 'US3 - explicit range parameters' {
             Remove-Item $key -Recurse -Force -ErrorAction SilentlyContinue
             Remove-TestInstall $target
         }
+    }
+}
+
+Describe 'US3 - the range selector on the welcome page' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot 'helpers\Uia.psm1') -Force }
+
+    It 'appears with both choices when the UI was asked for, and the default path follows the choice' {
+        # ABCD_SCOPE_TEST fakes the elevation check; without it the request raises a UAC prompt.
+        $p = Start-Installer $script:installer -Environment @{ ABCD_SHOW_INSTALL_SCOPE_UI = '1'; ABCD_SCOPE_TEST = 'all' }
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            $cur = Find-UiaElement $w '仅为当前用户安装' -TimeoutSec 10
+            $all = Find-UiaElement $w '为所有用户安装' -TimeoutSec 10
+            $cur | Should -Not -BeNullOrEmpty
+            $all | Should -Not -BeNullOrEmpty
+            Get-UiaToggle $cur | Should -BeTrue
+            Get-UiaToggle $all | Should -BeFalse
+
+            Set-UiaToggle $all $true
+            (Get-UiaValue (Find-UiaElement $w '安装路径')) | Should -Match 'Program Files'
+        } finally { if (-not $p.HasExited) { $p.Kill() } }
+    }
+
+    It 'stays hidden when nothing asked for it' {
+        $p = Start-Installer $script:installer
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Find-UiaElement $w '开始安装(I)' | Should -Not -BeNullOrEmpty
+            Find-UiaElement $w '为所有用户安装' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+        } finally { if (-not $p.HasExited) { $p.Kill() } }
     }
 }

@@ -107,6 +107,12 @@ function New-LegacyFixture {
         [string] $Uninstaller = ''
     )
     $key = Get-LegacyKeyPath
+    # The installer copies this file to %TEMP% and runs the copy. A zone marker travels with the copy,
+    # and the resulting "do you want to run this file?" prompt has nobody to answer it - the run then
+    # dies on a 120 s timeout. Clearing it here covers fixtures built before the build script did.
+    if ($Uninstaller -and (Test-Path $Uninstaller)) {
+        try { Unblock-File -LiteralPath $Uninstaller -ErrorAction Stop } catch { }
+    }
     New-Item -Path $key -Force | Out-Null
     New-ItemProperty -Path $key -Name DisplayName -Value $DisplayName -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $key -Name InstallLocation -Value $InstallDir -PropertyType String -Force | Out-Null

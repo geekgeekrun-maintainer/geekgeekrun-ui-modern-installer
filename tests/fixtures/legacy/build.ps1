@@ -40,9 +40,11 @@ foreach ($name in @('uninstall-ok', 'uninstall-fail', 'uninstall-hang')) {
     Write-Host "makensis -> $name.exe"
     & $makensis /V2 /INPUTCHARSET UTF8 $script
     if ($LASTEXITCODE) { throw "makensis failed for $name.nsi" }
-    # These are launched by the installer under test; keep Windows from prompting on them.
-    try { Unblock-File -LiteralPath $out -ErrorAction Stop } catch { }
+    # These are launched by the installer under test; keep Windows from prompting on them. The
+    # unblock happens after signing on purpose: the installer copies the file to %TEMP% before
+    # running it, and the copy carries the zone marker with it, so a marked source still prompts.
     if ($cert) { Invoke-SignFile -Path $out -Thumbprint $cert.Thumbprint -SignTool $signTool }
+    try { Unblock-File -LiteralPath $out -ErrorAction Stop } catch { }
 }
 
 Write-Host "Fixtures in $outDir" -ForegroundColor Green
