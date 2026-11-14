@@ -349,8 +349,6 @@ Function DuiLegacyRun
     StrCpy $R2 "exit=$R1"
   ${EndIf}
 
-done:
-
   Pop $5
 FunctionEnd
 

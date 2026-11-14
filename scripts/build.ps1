@@ -176,3 +176,8 @@ try { Unblock-File -LiteralPath $outFile -ErrorAction Stop } catch { Write-Warni
 try { Remove-Item -LiteralPath $outFile -Stream Zone.Identifier -ErrorAction Stop } catch { }
 
 Write-Host "Built $outFile ($([math]::Round((Get-Item $outFile).Length / 1MB, 2)) MB)" -ForegroundColor Green
+# An agent session runs this repository under a file sandbox (workspace-write): a process started
+# from inside the workspace cannot write outside it, so NSIS fails to unpack its plug-ins into
+# %TEMP% and shows "Error writing temporary file". Same file, copied out of the workspace, installs.
+Write-Host "  Note: a non-elevated double-click of this file from inside the workspace can hit that NSIS box." -ForegroundColor DarkGray
+Write-Host "        Run it elevated, or copy it somewhere outside the workspace first." -ForegroundColor DarkGray

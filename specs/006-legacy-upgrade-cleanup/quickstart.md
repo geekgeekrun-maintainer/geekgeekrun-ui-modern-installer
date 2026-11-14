@@ -93,3 +93,4 @@ Invoke-Pester tests/contract -Tag Scope
 | 路径框灰了不能改 | 检测到旧版本，升级路径锁定；这是预期行为 |
 | 旧版本还在「应用和功能」里 | 清理失败，见 `dui-install.log` 的 `; legacy` 行；本次安装仍算成功 |
 | 升级后协议页又出现了 | 检查是否被识别为「无旧版本」——`; legacy` 行缺失说明检测没命中 |
+| 直接从仓库目录双击 `dist\setup.exe`（非提权）时报 **NSIS Error: Error writing temporary file** | 不是安装器的问题。这个仓库目录处在本会话的文件沙箱（workspace-write）范围内，从工作区内启动的进程写工作区外（`%TEMP%` 在 C:）会被拒绝，NSIS 解压插件失败后就报这个框。提权运行，或先把 exe 复制到工作区外（桌面 / 其它盘）再双击即可。已实测：同一个文件复制到 `E:\setup-test.exe`（工作区外）运行正常 |
