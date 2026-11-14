@@ -84,6 +84,20 @@ Invoke-Pester tests/contract -Tag Scope
 
 需要管理员/UAC 的用例会被跳过（`-Skip:$env:ABCD_NO_ELEVATION_TESTS`），沙箱里默认跳过。
 
+**受限会话里跑测试**：如果本仓库处在一个文件沙箱（workspace-write）范围内，`dist\` 里的安装器起不来
+（见 §7 最后一条）。把产物复制到工作区外，再指过去即可：
+
+```powershell
+$dst = 'C:\abcd-test-installers'
+New-Item -ItemType Directory $dst -Force | Out-Null
+Copy-Item dist\*.exe $dst -Force; Copy-Item dist\fixtures $dst -Recurse -Force
+$env:ABCD_INSTALLER_DIR = $dst
+Invoke-Pester tests/smoke/Agreement.Tests.ps1
+```
+
+**测试必须串行**：多个 Pester 文件并行跑会互相污染（共用 HKCU 卸载项、开始菜单快捷方式、`%TEMP%` 目标目录），
+产生一堆假失败。
+
 ## 7. 常见问题
 
 | 现象 | 原因 / 处理 |

@@ -22,7 +22,11 @@ $env:ABCD_FLAG_DIR = New-FlagDir
 function Get-TestInstaller {
     param([switch] $Slow, [switch] $Hooks)
     $name = if ($Hooks) { 'setup-hooks-withhooks.exe' } elseif ($Slow) { 'setup-hooks-slow.exe' } else { 'setup-hooks.exe' }
-    $path = Join-Path $script:Root "dist\$name"
+    # ABCD_INSTALLER_DIR runs the suites against a copy of dist\ somewhere outside this repository.
+    # An agent session puts the repository under a file sandbox, and a process whose image lives
+    # inside it cannot write outside it - NSIS then fails to unpack its plug-ins into %TEMP%.
+    $dist = if ($env:ABCD_INSTALLER_DIR) { $env:ABCD_INSTALLER_DIR } else { Join-Path $script:Root 'dist' }
+    $path = Join-Path $dist $name
     if (-not (Test-Path $path)) {
         $flags = if ($Hooks) { '-TestHooks -Hooks installer/hooks/test-hooks.nsh' } elseif ($Slow) { '-TestHooks -Slow' } else { '-TestHooks' }
         throw "$name missing: run scripts/build.ps1 $flags"
