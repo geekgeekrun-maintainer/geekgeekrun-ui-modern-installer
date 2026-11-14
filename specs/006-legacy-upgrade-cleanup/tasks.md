@@ -126,7 +126,7 @@
 
 - [X] T045 [P] [US4] `tests/smoke/LegacyUpgrade.Tests.ps1` 新增三用例：欢迎页点「取消」、点右上角关闭、`ABCD_FAKE_RAM_MB=512` 触发 preflight 拒绝——均断言旧版注册项、目录、快捷方式数量不变
 - [X] T046 [US4] `installer/installer.nsi` + `installer/include/Legacy.nsh`：加注释性约束——`DuiLegacyDetect` 只读注册表，任何 `taskkill`/`Delete`/`ExecShell` 只能出现在 `DuiLegacyCleanup` 中，且 Section 之外无人调用
-- [ ] T047 [US4] 人工复核 `.onInit` 顺序：`DuiScopeInit`（提权 → 只读探测 → 锁定路径校验）→ `DuiPreflight`；确认每个提前退出点（4、5、3）之后旧版本都未被触碰
+- [X] T047 [US4] 复核结果见 [oninit-exit-points.md](oninit-exit-points.md)；顺带修正 退出码 5 的路径探测会残留空目录。原任务：人工复核 `.onInit` 顺序：`DuiScopeInit`（提权 → 只读探测 → 锁定路径校验）→ `DuiPreflight`；确认每个提前退出点（4、5、3）之后旧版本都未被触碰
 
 **Checkpoint**: 破坏性动作的边界被明确锁定。
 
@@ -176,7 +176,7 @@
 - [X] T061 DPI 检查：路径锁定态与范围单选行在 200% 下各一张（最小矩阵，用户确认），结论见
   [dpi-result.md](dpi-result.md)。截图不入库；跨显示器拖动仍需人工验证，本机单屏未覆盖
 - [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
-- [ ] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查，修正与实际行为不符的描述
+- [X] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查：改了测试命令（`-Tag Scope` 与 `ABCD_NO_ELEVATION_TESTS` 都不存在）、补了 PowerShell 7 要求、`/choose-install-scope` 的提权前置、两个新测试钩子与三条退出码排障
 - [ ] T064 [US5] 给 `SetStage` 加测试期记录（`TEST_HOOKS` 下把每次阶段文字追加到 `%TEMP%\abcd-stage.txt`），
   并在 `LegacyUpgrade.Tests.ps1` 断言：单旧版时出现 `stage.legacy`；双旧版时依次出现 `(1/2)`、`(2/2)`（FR-026）。
   T052 目前只断言了 `.nsi` 里的源码顺序，文案本身没有回归保护

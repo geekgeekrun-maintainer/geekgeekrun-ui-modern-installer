@@ -294,10 +294,14 @@ Function DuiValidateLockedPath
     Goto done
   ${EndIf}
 
+  ; FR-011: detection is read-only. The probe may have to create the target for a moment, so it is
+  ; removed again - an exit code 5 must not leave a directory behind that was not there before.
+  StrCpy $2 "0"
   ${If} ${FileExists} "$INSTDIR\*.*"
     ${GetParent} "$INSTDIR" $0
   ${Else}
     StrCpy $0 "$INSTDIR"
+    StrCpy $2 "1"
   ${EndIf}
   ClearErrors
   CreateDirectory "$0"
@@ -309,6 +313,9 @@ Function DuiValidateLockedPath
   ${Else}
     FileClose $1
     Delete "$0\.dui-write-probe"
+  ${EndIf}
+  ${If} $2 == "1"
+    RMDir "$INSTDIR"      ; only if empty, which it is when this function created it
   ${EndIf}
 
 done:

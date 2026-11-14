@@ -35,6 +35,9 @@ Windows 在自动化运行中弹出「无法验证发布者」，那种弹框没
 $env:ABCD_SHOW_INSTALL_SCOPE_UI='1'; .\dist\setup.exe    # 同上
 ```
 
+后两种会**先请求提权**——选择行出现之前就可能弹 UAC，因为用户可能在里面选「所有用户」。
+从非提权命令行启动时，安装器以**退出码 4** 结束且不显示界面。
+
 若机器上已有旧版本，这些参数**全部被忽略**，安装范围跟随旧版本；`dui-install.log` 里会有一行
 `; scope param ignored (legacy upgrade)`。
 
@@ -78,16 +81,31 @@ $env:ABCD_LEGACY_UNINST_KEY = 'Software\ABCDTest\Legacy\Uninstall'
 .\dist\setup-hooks.exe
 ```
 
+`InstallLocation` 不存在也没关系：锁定路径校验会临时创建它、写完探测文件再删掉（空目录不残留）。
+只有目录不可写、空间不足或落在盘符根时才会以**退出码 5** 结束。上面那条 `UninstallString` 指向
+不存在的文件，清理会走「死键」分支：注册项被丢弃、什么也不执行——正好用来只看界面。
+
+另外两个同类钩子：`ABCD_LEGACY_UNINST_KEY_HKLM`（机器级记录，需提权创建）、
+`ABCD_LEGACY_UNINST_KEY_2`（同一 hive 的第二条记录，用来观察 `(1/2)`、`(2/2)` 阶段文字）。
+
 ## 6. 测试
+
+用 **PowerShell 7**（`pwsh`）。`tests/smoke/helpers/Uia.psm1` 是 UTF-8 无 BOM，Windows PowerShell 5.1
+会按 ANSI 解码、中文串吃掉引号，报「字符串缺少终止符」。
 
 ```powershell
 # 只跑受影响的范围（不要跑全套）
-Invoke-Pester tests/smoke/LegacyUpgrade.Tests.ps1
-Invoke-Pester tests/smoke/InstallScope.Tests.ps1
-Invoke-Pester tests/contract -Tag Scope
+pwsh -NoProfile -Command "Invoke-Pester -Path tests/smoke/LegacyUpgrade.Tests.ps1"
+pwsh -NoProfile -Command "Invoke-Pester -Path tests/smoke/InstallScope.Tests.ps1"
+pwsh -NoProfile -Command "Invoke-Pester -Path tests/contract/Contract.Tests.ps1"
 ```
 
-需要管理员/UAC 的用例会被跳过（`-Skip:$env:ABCD_NO_ELEVATION_TESTS`），沙箱里默认跳过。
+需要写 HKLM 的用例（机器级范围、FR-007）在非提权会话里自动跳过——它们用
+`-Skip:(-not (…IsInRole(Administrator)))` 判断，不需要额外开关。
+
+**首次跑之前**建议执行一次 `./scripts/dev-trust.ps1 -SkipDefender`：它解除 `dist\` 与仓库脚本上的
+「来自 Internet」标记。带标记的文件会被系统拦在「你想运行此文件吗」上，而自动化运行里没人回答，
+表现是超时而不是报错。
 
 **受限会话里跑测试**：如果本仓库处在一个文件沙箱（workspace-write）范围内，`dist\` 里的安装器起不来
 （见 §7 最后一条）。把产物复制到工作区外，再指过去即可：
@@ -112,4 +130,6 @@ Invoke-Pester tests/smoke/Agreement.Tests.ps1
 | 路径框灰了不能改 | 检测到旧版本，升级路径锁定；这是预期行为 |
 | 旧版本还在「应用和功能」里 | 清理失败，见 `dui-install.log` 的 `; legacy` 行；本次安装仍算成功 |
 | 升级后协议页又出现了 | 检查是否被识别为「无旧版本」——`; legacy` 行缺失说明检测没命中 |
+| 带了 `/choose-install-scope` 却没有选择行，窗口也没出现 | 非提权运行：该开关会先请求提权，被拒即退出码 4。从提权终端启动，或接受 UAC |
+| 双击没反应 / 进程立刻消失 | 同上，看退出码：4 = 提权被拒，5 = 锁定路径不可用，3 = 系统要求不满足 |
 | 直接从仓库目录双击 `dist\setup.exe`（非提权）时报 **NSIS Error: Error writing temporary file** | 不是安装器的问题。这个仓库目录处在本会话的文件沙箱（workspace-write）范围内，从工作区内启动的进程写工作区外（`%TEMP%` 在 C:）会被拒绝，NSIS 解压插件失败后就报这个框。提权运行，或先把 exe 复制到工作区外（桌面 / 其它盘）再双击即可。已实测：同一个文件复制到 `E:\setup-test.exe`（工作区外）运行正常 |
