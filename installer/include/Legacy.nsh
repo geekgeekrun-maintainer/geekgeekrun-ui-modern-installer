@@ -23,6 +23,10 @@
 !ifndef LEGACY_EXE
   !define LEGACY_EXE "geekgeekrun.exe"
 !endif
+!ifndef LEGACY_OLD_UNINSTALLER
+  ; electron-builder names its uninstaller after the package, and leaves a copy in the install dir.
+  !define LEGACY_OLD_UNINSTALLER "Uninstall geekgeekrun.exe"
+!endif
 ; FR-027: one legacy cleanup must never block the install for longer than this.
 !ifndef LEGACY_WAIT_MS
   !define LEGACY_WAIT_MS 60000
@@ -35,6 +39,8 @@ Var LegacyDir          ; install dir of the deciding record
 Var LegacyKeys         ; records as "source|hive|uninstallKey;" (one per detected install)
 Var LegacyLog          ; "; legacy ..." comment lines collected for dui-install.log
 Var DetectTiming       ; "0" unless ABCD_DETECT_TIMING is set (T021 / SC-004 measurement)
+Var LegacyProductKey   ; companion key (Software\<GUID>) electron-builder writes
+Var LegacyTempExe      ; %TEMP% copy of a legacy uninstaller, deleted on every exit path
 
 ; Stage text for the cleanup. Same plugin boundary rule as the rest of the script.
 !macro _DuiLegacyStage TEXT
@@ -65,6 +71,23 @@ Function DuiLegacyDelKey
   ${Else}
     DeleteRegKey HKCU "$R0"
   ${EndIf}
+FunctionEnd
+
+; The electron-builder package writes InstallLocation only to its companion key (Software\<GUID>), not
+; to the uninstall entry, so reading the entry alone misses every install that did not use the default
+; directory. In: $2 = hive, $R0 = uninstall key. Out: $R4 = directory ("" when unknown).
+Function DuiLegacyReadInstallDir
+  Push $R0
+  Push $R3
+  StrCpy $R3 "InstallLocation"
+  Call DuiLegacyReadStr              ; -> $R4
+  ${If} $R4 == ""
+  ${AndIf} $LegacyProductKey != ""
+    StrCpy $R0 "$LegacyProductKey"
+    Call DuiLegacyReadStr            ; -> $R4
+  ${EndIf}
+  Pop $R3
+  Pop $R0
 FunctionEnd
 
 ; Splits a value like  "C:\Path\un.exe" /S  ->  C:\Path\un.exe  (in/out: $0)
@@ -132,6 +155,14 @@ Function DuiLegacyDetect
   ; machine-level copy of our own previous release entirely - HKCU\Software is not redirected, which
   ; is why only the HKCU half ever worked.
   SetRegView 64
+
+  ; The companion key is where electron-builder records the install directory. Test builds point it at
+  ; a scratch key; leaving it empty by default keeps them from ever touching a real one.
+  !ifdef TEST_HOOKS
+    ReadEnvStr $LegacyProductKey ABCD_LEGACY_PRODUCT_KEY
+  !else
+    StrCpy $LegacyProductKey "Software\${LEGACY_UNINST_KEY}"
+  !endif
 
   StrCpy $LegacyFound "0"
   StrCpy $LegacyCount "0"
@@ -208,11 +239,22 @@ FunctionEnd
 
 ; One hive. In: $R0 = HKLM|HKCU, $R1 = machine|user.
 Function DuiLegacyScanHive
-  ; One early-installer key and one of ours: a fixed pair, so there is no list to iterate.
-  StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
-  Call DuiLegacyRecord
-  StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
-  Call DuiLegacyRecord
+  !ifdef PRODUCT_GUID
+    ; Our own entry is registered under the GUID as well, so the marker (not the key path) separates
+    ; a modern install from the electron-builder one.
+    StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_GUID}"
+    Call DuiLegacyRecord
+    !if "${PRODUCT_GUID}" != "${LEGACY_UNINST_KEY}"
+      StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
+      Call DuiLegacyRecord
+    !endif
+  !else
+    ; One early-installer key and one of ours: a fixed pair, so there is no list to iterate.
+    StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
+    Call DuiLegacyRecord
+    StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+    Call DuiLegacyRecord
+  !endif
 FunctionEnd
 
 ; In: $R0 = hive, $R1 = scope, $R2 = uninstall key path. Records it when the key is a real install.
@@ -228,23 +270,45 @@ Function DuiLegacyRecord
     ReadRegStr $3 HKCU "$R2" "DisplayName"
   ${EndIf}
   ${If} $3 != ""
-    ${If} $R2 == "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
-      StrCpy $1 "self"
-    ${Else}
-      StrCpy $1 "early"
-    ${EndIf}
+    !ifdef PRODUCT_GUID
+      ${If} $R2 == "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_GUID}"
+        ; Same key path for both packages when the GUID was reused: the marker written by this
+        ; installer is the only reliable discriminator.
+        ${If} $R0 == "HKLM"
+          ReadRegStr $3 HKLM "$R2" "InstallSource"
+        ${Else}
+          ReadRegStr $3 HKCU "$R2" "InstallSource"
+        ${EndIf}
+        ${If} $3 == "dui"
+          StrCpy $1 "self"
+        ${Else}
+          StrCpy $1 "early"
+        ${EndIf}
+      ${Else}
+        StrCpy $1 "early"
+      ${EndIf}
+    !else
+      ${If} $R2 == "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+        StrCpy $1 "self"
+      ${Else}
+        StrCpy $1 "early"
+      ${EndIf}
+    !endif
     StrCpy $LegacyKeys "$LegacyKeys$1|$R0|$R2;"
     IntOp $LegacyCount $LegacyCount + 1
     StrCpy $LegacyFound "1"
     ${If} $LegacyScope == ""
       StrCpy $LegacyScope "$R1"
-      ${If} $R0 == "HKLM"
-        ReadRegStr $3 HKLM "$R2" "InstallLocation"
-      ${Else}
-        ReadRegStr $3 HKCU "$R2" "InstallLocation"
-      ${EndIf}
-      ${If} $3 != ""
-        StrCpy $LegacyDir "$3"
+      ; The electron-builder entry usually has no InstallLocation; the companion key does.
+      Push $2
+      Push $R0
+      StrCpy $2 "$R0"        ; helper: hive
+      StrCpy $R0 "$R2"       ; helper: key
+      Call DuiLegacyReadInstallDir
+      Pop $R0
+      Pop $2
+      ${If} $R4 != ""
+        StrCpy $LegacyDir "$R4"
       ${EndIf}
     ${EndIf}
   ${EndIf}
@@ -308,9 +372,12 @@ Function DuiLegacyCleanOne
   Push $R2
   Push $R3
   Push $R4
+  Push $R5
 
   StrCpy $3 ""                        ; uninstaller path
   StrCpy $5 ""                        ; process image to terminate
+  StrCpy $R5 ""                       ; install directory, read before the entry is deleted
+  StrCpy $LegacyTempExe ""
 
   StrCpy $R3 "UninstallString"
   Call DuiLegacyReadStr               ; -> $R4
@@ -318,6 +385,11 @@ Function DuiLegacyCleanOne
   ${If} $3 == ""
     ; The record is there but nothing to run: drop it, that is not a failure (FR-042).
     Call DuiLegacyDelKey
+    ${If} $1 == "early"
+    ${AndIf} $LegacyProductKey != ""
+      StrCpy $R0 "$LegacyProductKey"
+      Call DuiLegacyDelKey
+    ${EndIf}
     StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 dead-key (no UninstallString)$\r$\n"
     Goto done
   ${EndIf}
@@ -327,9 +399,19 @@ Function DuiLegacyCleanOne
 
   ${IfNot} ${FileExists} "$3"
     Call DuiLegacyDelKey
+    ${If} $1 == "early"
+    ${AndIf} $LegacyProductKey != ""
+      StrCpy $R0 "$LegacyProductKey"
+      Call DuiLegacyDelKey
+    ${EndIf}
     StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 dead-key (uninstaller missing)$\r$\n"
     Goto done
   ${EndIf}
+
+  ; Read the install directory while the entry still exists: the uninstaller removes it, and both
+  ; _?= and the empty-directory cleanup need the value.
+  Call DuiLegacyReadInstallDir        ; -> $R4
+  StrCpy $R5 "$R4"
 
   ; --- stop the product so its files can be replaced (FR-024: never ask)
   ${If} $1 == "self"
@@ -343,9 +425,12 @@ Function DuiLegacyCleanOne
     ; FR-024: ask it to close first, and force only what is still running. Both calls go through
     ; Exec (CreateProcess) - the shell is what puts blocking prompts in front of files, and this runs
     ; before anything could be answered in a silent upgrade.
-    Exec '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq %USERNAME%"'
+    ; NSIS has no $USERNAME variable and does not expand %USERNAME%, so the name is read from the
+    ; environment; a literal filter would match nothing and leave the product running.
+    ReadEnvStr $0 USERNAME
+    Exec '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq $0"'
     Sleep 1500
-    Exec '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq %USERNAME%"'
+    Exec '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq $0"'
     Sleep 700
   ${EndIf}
 
@@ -367,6 +452,7 @@ Function DuiLegacyCleanOne
   ; original in place, which is not what the rest of this function expects.
   ${If} ${FileExists} "$R4"
     StrCpy $3 "$R4"
+    StrCpy $LegacyTempExe "$R4"
   ${EndIf}
 
   ; Windows asks "do you want to run this file?" for anything that still carries the zone marker it
@@ -388,20 +474,33 @@ Function DuiLegacyCleanOne
     StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 still present$\r$\n"
     Goto done
   ${EndIf}
-  Delete "$R4"
-  RMDir "$TEMP\abcd-legacy"
+  ; The old uninstaller removes its own uninstall entry, but not the companion key or its own image.
+  ${If} $1 == "early"
+    ${If} $LegacyProductKey != ""
+      StrCpy $R0 "$LegacyProductKey"
+      Call DuiLegacyDelKey
+    ${EndIf}
+    ${If} $R5 != ""
+      Delete "$R5\${LEGACY_OLD_UNINSTALLER}"
+    ${EndIf}
+  ${EndIf}
 
   ; FR-025: an old install directory that is now empty goes away; one still holding the user's files
   ; stays. RMDir without /r is exactly that rule - it only succeeds on an empty directory.
-  StrCpy $R3 "InstallLocation"
-  Call DuiLegacyReadStr
-  ${If} $R4 != ""
-    RMDir "$R4"
+  ${If} $R5 != ""
+    RMDir "$R5"
   ${EndIf}
 
   StrCpy $LegacyLog "$LegacyLog; legacy $1 $2 cleaned$\r$\n"
 
 done:
+  ; The copy is deleted on every path (the success path used to delete the DisplayName value, which
+  ; $R4 held by then, and leaked the executable).
+  ${If} $LegacyTempExe != ""
+    Delete "$LegacyTempExe"
+  ${EndIf}
+  RMDir "$TEMP\abcd-legacy"       ; only when empty; other attempts' copies may still be here
+  Pop $R5
   Pop $R4
   Pop $R3
   Pop $R2
@@ -419,7 +518,7 @@ FunctionEnd
 ; Only $0 / $3..$5 and $R1..$R3 are touched: $1 and $2 belong to the caller (source and hive), and
 ; writing a System::Call result into them used to scramble this record's log line. The caller keeps
 ; $3 on its own stack and does not read it again after this returns.
-; In: $1 = source ("early" also needs /KEEP_APP_DATA), $3 = executable.
+; In: $1 = source, $2 = hive, $3 = executable, $R5 = install directory ("" when unknown).
 ; Out: $R1 = exit code, $R2 = ok | exit=<n> | timeout | open-failed.
 Function DuiLegacyRun
   Push $0
@@ -430,12 +529,22 @@ Function DuiLegacyRun
   StrCpy $R1 -1
   StrCpy $R2 "open-failed"
 
-  ; The early installer deletes the user data unless told otherwise; our own uninstaller keeps it
-  ; by default (FR-022).
+  ; Same arguments electron-builder uses for its own upgrade: the scope switch picks the registry
+  ; hive, --updated keeps the old uninstaller from treating this as a fresh install, and our own
+  ; uninstaller keeps the data by default (FR-022).
   ${If} $1 == "early"
-    StrCpy $5 "/S /KEEP_APP_DATA"
+    ${If} $2 == "HKLM"
+      StrCpy $5 "/S /KEEP_APP_DATA /allusers --updated"
+    ${Else}
+      StrCpy $5 "/S /KEEP_APP_DATA /currentuser --updated"
+    ${EndIf}
   ${Else}
     StrCpy $5 "/S"
+  ${EndIf}
+  ; A %TEMP% copy has no installed location of its own: without _?= the old uninstaller falls back to
+  ; its compile-time directory and removes the wrong place.
+  ${If} $R5 != ""
+    StrCpy $5 "$5 _?=$R5"
   ${EndIf}
 
   ; CreateProcess, never ShellExecute. The shell hands the file to the attachment manager, which puts
