@@ -1,6 +1,7 @@
 #include "app/AgreementWindow.h"
 
 #include <dwmapi.h>
+#include <shellapi.h>
 #include <shlwapi.h>
 
 #include "a11y/AccessibleWindow.h"
@@ -134,7 +135,12 @@ void AgreementWindow::StartEngine(bool ie) {
     cb.escape = [this] { result_ = Result::Declined; };
     cb.tabOut = [this](bool forward) { FocusButton(forward ? L"btn_disagree" : L"btn_agree"); };
     const int scale = static_cast<int>(m_pm.GetDPIObj()->GetScale());
-    if (!ie) {
+    // WebView2 does not run in an elevated process: the runtime reports it as a data-folder problem
+    // and puts up its own modal box, which nobody clicks mid-install. A per-machine install is always
+    // elevated, so the agreement page uses the IE control there from the start rather than waiting
+    // for a fallback that only begins after that box is dismissed.
+    const bool elevated = ::IsUserAnAdmin() != FALSE;
+    if (!ie && !elevated) {
         // A new user data folder for every opening: the browser process of the previous one may still be exiting
         // and holding its folder, which makes WebView2 show "无法读取和写入其数据目录". All of them are inside
         // $PLUGINSDIR, deleted when the installer exits. DUI_WEBVIEW2_DATA (tests) forces a folder, e.g. an

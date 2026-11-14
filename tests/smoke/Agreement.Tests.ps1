@@ -280,3 +280,18 @@ Describe 'Upgrade (specs/006 SC-006)' {
         }
     }
 }
+
+Describe 'Elevated session (specs/006)' {
+    # WebView2 does not run in an elevated process: the runtime reports a data-folder error and shows
+    # its own modal box, which nobody dismisses mid-install. A per-machine install is always elevated.
+    It 'uses the IE control and shows no WebView2 error box' -Tag Elevation -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $p = Start-Installer $script:installer
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            $a = Get-AgreementWindow $w -TimeoutSec 20
+            Get-AgreementEngine $a | Should -Be 'ie'
+        } finally { if (-not $p.HasExited) { $p.Kill() } }
+    }
+}
