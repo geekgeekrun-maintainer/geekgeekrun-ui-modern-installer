@@ -147,6 +147,13 @@ $identity = [ordered]@{
     uninstallDoneUrl = ''
     dataDirs         = @()
 }
+# The electron-builder package this installer replaces (installer/include/Legacy.nsh). Empty means
+# there is no separate previous package; the product's own key is still scanned.
+$legacy = [ordered]@{
+    uninstallKey   = ''
+    exe            = ''
+    oldUninstaller = ''
+}
 $configPath = ''
 if ($ProductConfig) {
     $configPath = (Resolve-Path -LiteralPath $ProductConfig).Path
@@ -157,6 +164,11 @@ if ($ProductConfig) {
     }
     if ($cfg.PSObject.Properties.Name -contains 'dataDirs') {
         $identity.dataDirs = @($cfg.dataDirs | ForEach-Object { [string] $_ })
+    }
+    if (($cfg.PSObject.Properties.Name -contains 'legacy') -and $cfg.legacy) {
+        foreach ($p in @('uninstallKey', 'exe', 'oldUninstaller')) {
+            if ($cfg.legacy.PSObject.Properties.Name -contains $p) { $legacy[$p] = [string] $cfg.legacy.$p }
+        }
     }
     if ($identity.icon) {
         if (-not [IO.Path]::IsPathRooted($identity.icon)) {
@@ -196,7 +208,10 @@ if ($configPath -or $ProductVersion) {
         @('PRODUCT_GUID', $identity.guid),
         @('INSTALLER_ICON', $identity.icon),
         @('FINISH_WEBSITE_URL', $identity.finishWebsiteUrl),
-        @('UNINSTALL_DONE_URL', $identity.uninstallDoneUrl))) {
+        @('UNINSTALL_DONE_URL', $identity.uninstallDoneUrl),
+        @('LEGACY_UNINST_KEY', $legacy.uninstallKey),
+        @('LEGACY_EXE', $legacy.exe),
+        @('LEGACY_OLD_UNINSTALLER', $legacy.oldUninstaller))) {
         if ($item[1]) { $lines += "!define $($item[0]) $(NsisStr $item[1])" }
     }
     [IO.File]::WriteAllLines($productDefines, $lines, (New-Object System.Text.UTF8Encoding($true)))

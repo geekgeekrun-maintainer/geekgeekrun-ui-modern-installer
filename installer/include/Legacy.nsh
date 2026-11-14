@@ -16,16 +16,19 @@
 !include LogicLib.nsh
 !include FileFunc.nsh
 
+; The previous package this installer upgrades. All three come from the product config
+; (scripts/build.ps1 emits LEGACY_* from its "legacy" block); only a product that replaces a
+; specific electron-builder package needs to name them. Empty means "no separate previous
+; package": the product's own key (PRODUCT_GUID) is still scanned, and the executable name
+; falls back to this product's.
 !ifndef LEGACY_UNINST_KEY
-  ; The electron-builder package registered its uninstaller under this GUID.
-  !define LEGACY_UNINST_KEY "6e77d8c4-a51d-50a2-8d0d-bc2b82019990"
+  !define LEGACY_UNINST_KEY ""
 !endif
 !ifndef LEGACY_EXE
-  !define LEGACY_EXE "geekgeekrun.exe"
+  !define LEGACY_EXE "${PRODUCT_EXE}"
 !endif
 !ifndef LEGACY_OLD_UNINSTALLER
-  ; electron-builder names its uninstaller after the package, and leaves a copy in the install dir.
-  !define LEGACY_OLD_UNINSTALLER "Uninstall geekgeekrun.exe"
+  !define LEGACY_OLD_UNINSTALLER ""
 !endif
 ; FR-027: one legacy cleanup must never block the install for longer than this.
 !ifndef LEGACY_WAIT_MS
@@ -161,7 +164,9 @@ Function DuiLegacyDetect
   !ifdef TEST_HOOKS
     ReadEnvStr $LegacyProductKey ABCD_LEGACY_PRODUCT_KEY
   !else
-    StrCpy $LegacyProductKey "Software\${LEGACY_UNINST_KEY}"
+    !if "${LEGACY_UNINST_KEY}" != ""
+      StrCpy $LegacyProductKey "Software\${LEGACY_UNINST_KEY}"
+    !endif
   !endif
 
   StrCpy $LegacyFound "0"
@@ -244,14 +249,18 @@ Function DuiLegacyScanHive
     ; a modern install from the electron-builder one.
     StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_GUID}"
     Call DuiLegacyRecord
-    !if "${PRODUCT_GUID}" != "${LEGACY_UNINST_KEY}"
-      StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
-      Call DuiLegacyRecord
+    !if "${LEGACY_UNINST_KEY}" != ""
+      !if "${PRODUCT_GUID}" != "${LEGACY_UNINST_KEY}"
+        StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
+        Call DuiLegacyRecord
+      !endif
     !endif
   !else
     ; One early-installer key and one of ours: a fixed pair, so there is no list to iterate.
-    StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
-    Call DuiLegacyRecord
+    !if "${LEGACY_UNINST_KEY}" != ""
+      StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY}"
+      Call DuiLegacyRecord
+    !endif
     StrCpy $R2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
     Call DuiLegacyRecord
   !endif
@@ -480,9 +489,11 @@ Function DuiLegacyCleanOne
       StrCpy $R0 "$LegacyProductKey"
       Call DuiLegacyDelKey
     ${EndIf}
-    ${If} $R5 != ""
-      Delete "$R5\${LEGACY_OLD_UNINSTALLER}"
-    ${EndIf}
+    !if "${LEGACY_OLD_UNINSTALLER}" != ""
+      ${If} $R5 != ""
+        Delete "$R5\${LEGACY_OLD_UNINSTALLER}"
+      ${EndIf}
+    !endif
   ${EndIf}
 
   ; FR-025: an old install directory that is now empty goes away; one still holding the user's files
