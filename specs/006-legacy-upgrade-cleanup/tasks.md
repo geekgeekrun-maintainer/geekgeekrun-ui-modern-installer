@@ -90,7 +90,7 @@
 - [X] T031 [US2] `installer/include/InstallScope.nsh` + `installer/installer.nsi`：新增 `DuiValidateLockedPath`（盘符存在 / `$INSTDIR` 存在 / 剩余空间 / **父目录**写探针，**不得写进 `$INSTDIR`**）并在 `.onInit` 的 `$LegacyFound == "1"` 分支调用；结果非 `ok` → `MessageBox "$(err.pathlocked)"`（静默不弹）+ `SetErrorLevel 5` + `Quit`，旧版本保持原样。不要复用 `DuiValidate`——它会往 `$INSTDIR` 写探针、并把非空目录判成 `nonempty`（FR-032，见 contracts/nsis-integration-delta.md §3a）
 - [X] T032 [P] [US2] `tests/contract/scope.nsi` + `tests/contract/Contract.Tests.ps1`：断言 `GetVersion` 返回 `2.2.0`、`SetInstallPathLocked` 后 `ShowWelcome` 返回 `next` 时 `$INSTDIR` 未变
 - [X] T033 [P] [US2] `tests/smoke/LegacyUpgrade.Tests.ps1` 成功路径用例：旧版注册项消失、配置保留、浏览器未打开、只剩一个条目、范围与路径跟随旧版
-- [ ] T034 [US2] `installer/installer.nsi` + `installer/include/InstallScope.nsh`：确认卸载程序按记录范围工作（`un.DuiScopeRead` 的机器级路径走 `SetShellVarContext all` 并删 HKLM 项），补 `tests/smoke/Uninstall.Tests.ps1` 的机器级断言
+- [X] T034 [US2] 已确认：`un.onInit` → `un.DuiScopeRead` 读记录 → 机器级走 `un.DuiScopeEnsureElevated` + `SetShellVarContext all`，静默卸载不给任何参数也能找对 hive。`Uninstall.Tests.ps1` 新增机器级用例（安装 `/allusers` → 静默卸载 → HKLM 项与文件消失、HKCU 无残留），提权下 10/10
 
 **Checkpoint**: US1 + US2 成立——全新安装与升级两条主路径都能独立验证。
 

@@ -238,3 +238,28 @@ Describe 'Silent uninstall' {
         } finally { Remove-TestInstall $target }
     }
 }
+
+Describe 'Machine-level uninstall (specs/006 FR-005)' {
+    # The range comes from the record written at install time, never from the command line, so this
+    # uninstall has to find HKLM on its own - the silent path gives it nothing but /S.
+    It 'removes the machine entry and the files, leaving the per-user side alone' -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $target = New-TestTarget 'un-all'
+        $hklm = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD'
+        try {
+            $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', '/allusers', "/D=$target") -TimeoutMs 120000
+            $p.ExitCode | Should -Be 0
+            Test-Path $hklm | Should -BeTrue -Because 'a per-machine install records itself in HKLM'
+            (Get-ItemProperty $hklm).InstallScope | Should -Be 'all'
+            Test-UninstallKey | Should -BeFalse -Because 'the per-user side must not have an entry'
+
+            Start-ProcessDirect -FilePath (Join-Path $target 'uninstall.exe') -Arguments @('/S') | Out-Null
+            Start-Sleep -Seconds 14
+            Join-Path $target 'abcd.exe' | Should -Not -Exist
+            Test-Path $hklm | Should -BeFalse
+            Test-UninstallKey | Should -BeFalse
+        } finally {
+            Remove-Item $hklm -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-TestInstall $target
+        }
+    }
+}
