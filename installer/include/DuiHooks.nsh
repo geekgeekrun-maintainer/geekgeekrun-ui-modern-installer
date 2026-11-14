@@ -94,6 +94,7 @@ Var DuiHookResult     ; result file
 Var DuiHookDir        ; helper files (HOOK_FILES_DIR)
 Var DuiHookLog        ; hook log
 Var DuiHookRun        ; results / kept values of this run
+Var DuiHookMode       ; install range for the hook context ("machine" | "user")
 Var DuiHookStatus     ; ok | timeout | error:<n>
 Var DuiHookExit       ; exit code
 Var DuiHookOutput     ; first 1000 characters of stdout
@@ -398,7 +399,12 @@ Function ${UN}DuiHookBegin
   ${EndIf}
   WriteINIStr $R0 "context" "program" "$EXEPATH"
   WriteINIStr $R0 "context" "cmdline" "$CMDLINE"
-  WriteINIStr $R0 "context" "install_mode" "${INSTALL_MODE}"
+  ${If} $InstallScope == "machine"
+    StrCpy $DuiHookMode "machine"
+  ${Else}
+    StrCpy $DuiHookMode "user"
+  ${EndIf}
+  WriteINIStr $R0 "context" "install_mode" "$DuiHookMode"
   WriteINIStr $R0 "context" "language" "$LANGUAGE"
   WriteINIStr $R0 "context" "product_name" "${PRODUCT_NAME}"
   WriteINIStr $R0 "context" "product_version" "${PRODUCT_VERSION}"
@@ -600,7 +606,12 @@ Function DuiHookWriteState
   CopyFiles /SILENT /FILESONLY "$DuiHookRun" "$R7"
   DeleteINISec "$R7" "results"
   WriteINIStr "$R7" "install" "install_dir" "$INSTDIR"
-  WriteINIStr "$R7" "install" "install_mode" "${INSTALL_MODE}"
+  ${If} $InstallScope == "machine"
+    StrCpy $DuiHookMode "machine"
+  ${Else}
+    StrCpy $DuiHookMode "user"
+  ${EndIf}
+  WriteINIStr "$R7" "install" "install_mode" "$DuiHookMode"
   WriteINIStr "$R7" "install" "language" "$LANGUAGE"
   WriteINIStr "$R7" "install" "agreed" "1"
   WriteINIStr "$R7" "install" "desktop_shortcut" "$DuiHookShortcut"

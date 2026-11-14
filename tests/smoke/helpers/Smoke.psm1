@@ -8,6 +8,11 @@ Set-StrictMode -Version Latest
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $script:UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD'
 
+# A leftover install record turns the next install into an upgrade: the range and location are taken
+# from the old version and the agreement is skipped (specs/006 FR-006 / FR-023). Every test file
+# imports this module, so clearing it here gives each file a clean slate.
+Remove-Item $script:UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
+
 # ~/ABCD_INSTALLED_FLAG.txt (004 agreement skip): test builds put it in ABCD_FLAG_DIR instead of the home folder.
 # Every process started by the tests inherits this session folder (silent installs / uninstalls); Start-Installer
 # gives each UI launch a fresh folder, so a flag left by an earlier test never skips the agreement by accident.
@@ -58,7 +63,7 @@ function Remove-TestInstall {
     $un = Join-Path $Target 'uninstall.exe'
     if (Test-Path $un) {
         $since = (Get-Date).AddSeconds(-1)
-        Start-Process $un -ArgumentList '/S' -Wait
+        Start-ProcessDirect -FilePath $un -Arguments @('/S') | Out-Null
         # uninstall.exe continues as %TEMP%\...\Un.exe (which may run lifecycle hooks): wait for it.
         Start-Sleep -Milliseconds 800
         Get-Process Un -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since } | ForEach-Object { $_.WaitForExit(120000) | Out-Null }
@@ -110,21 +115,55 @@ function Remove-LegacyFixture {
     Remove-Item Env:\ABCD_FIXTURE_MARKER -ErrorAction SilentlyContinue
 }
 
+function Start-ProcessDirect {
+    <#
+      Starts a program with CreateProcess instead of ShellExecute.
+
+      Start-Process goes through ShellExecuteEx, and that path runs Windows' Attachment Manager: a
+      file carrying a zone marker gets a modal "Do you want to run this file?" prompt. Nobody clicks
+      it in an automated run, so the test waits forever. CreateProcess never asks.
+    #>
+    param(
+        [Parameter(Mandatory)] [string] $FilePath,
+        [string[]] $Arguments = @(),
+        [hashtable] $Environment = @{},
+        [string] $WorkingDirectory,
+        [switch] $PassThru,
+        [int] $TimeoutMs = 0
+    )
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $resolved = Resolve-Path -LiteralPath $FilePath -ErrorAction SilentlyContinue
+    if (-not $resolved) { throw "Executable not found: $FilePath" }
+    $psi.FileName = @($resolved)[0].Path
+    if ($Arguments.Count) {
+        # NSIS wants /D=<path> last and unquoted, even when the path contains spaces. Quoting it makes
+        # the installer ignore it and fall back to the default location.
+        $psi.Arguments = ($Arguments | ForEach-Object {
+            if ($_ -match '\s' -and $_ -notmatch '^/D=') { '"' + $_ + '"' } else { $_ }
+        }) -join ' '
+    }
+    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
+    foreach ($k in $Environment.Keys) { $psi.EnvironmentVariables[$k] = $Environment[$k] }
+    $psi.UseShellExecute = $false
+
+    $p = [System.Diagnostics.Process]::Start($psi)
+    if ($PassThru) { return $p }
+    if ($TimeoutMs -gt 0) {
+        if (-not $p.WaitForExit($TimeoutMs)) { $p.Kill(); throw "Timed out after ${TimeoutMs}ms: $FilePath" }
+    } else {
+        $p.WaitForExit()
+    }
+    return $p
+}
+
 function Start-Installer {
     param([Parameter(Mandatory)] [string] $Path, [string[]] $Arguments = @(), [hashtable] $Environment = @{ DUI_AUTOMATION = '1' })
     $Environment = $Environment.Clone()
     if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
-    $saved = @{}
-    foreach ($k in $Environment.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Environment[$k]) }
-    try {
-        $psi = @{ FilePath = $Path; PassThru = $true }
-        if ($Arguments.Count) { $psi.ArgumentList = $Arguments }
-        Start-Process @psi
-    } finally {
-        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
-    }
+    Start-ProcessDirect -FilePath $Path -Arguments $Arguments -Environment $Environment -PassThru
 }
 
 Export-ModuleMember -Function Get-TestInstaller, New-TestTarget, Get-StartMenuShortcut, Get-DesktopShortcut,
     Test-UninstallKey, Get-UninstallKeyPath, Remove-TestInstall, Start-Installer, New-FlagDir, Clear-HookRecord, Read-HookRecord,
-    Get-HookLogPath, Get-LegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller, New-LegacyFixture, Remove-LegacyFixture
+    Get-HookLogPath, Get-LegacyKeyPath, Test-LegacyKey, Get-FixtureUninstaller, New-LegacyFixture, Remove-LegacyFixture,
+    Start-ProcessDirect

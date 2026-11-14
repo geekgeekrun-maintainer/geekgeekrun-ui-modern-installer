@@ -47,7 +47,7 @@ Describe 'Rollback after a write failure' {
     It 'removes the sub folders it created (slow payload: filler\ is written before readme.txt fails)' {
         $s = New-LockedTarget
         try {
-            $p = Start-Process (Get-TestInstaller -Slow) -ArgumentList '/S', "/D=$($s.Target)" -PassThru
+            $p = Start-ProcessDirect -FilePath (Get-TestInstaller -Slow) -Arguments @('/S', "/D=$($s.Target)") -PassThru
             $p.WaitForExit(120000) | Should -BeTrue
             $s.Lock.Dispose()
             Assert-RolledBack $s.Target
@@ -59,7 +59,7 @@ Describe 'Rollback after a write failure' {
     It 'silent: aborts and rolls back' {
         $s = New-LockedTarget
         try {
-            $p = Start-Process $script:installer -ArgumentList '/S', "/D=$($s.Target)" -PassThru
+            $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', "/D=$($s.Target)") -PassThru
             $p.WaitForExit(60000) | Should -BeTrue
             $s.Lock.Dispose()
             Assert-RolledBack $s.Target

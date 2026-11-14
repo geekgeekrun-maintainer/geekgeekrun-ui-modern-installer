@@ -10,15 +10,8 @@ BeforeAll {
 
     function Invoke-Silent {
         param([string[]] $Arguments, [hashtable] $Env = @{})
-        $saved = @{}
-        foreach ($k in $Env.Keys) {
-            $saved[$k] = [Environment]::GetEnvironmentVariable($k)
-            [Environment]::SetEnvironmentVariable($k, $Env[$k])
-        }
-        try { return Start-Process $script:installer -ArgumentList $Arguments -PassThru -Wait }
-        finally {
-            foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
-        }
+        # CreateProcess, not ShellExecute: Windows' attachment prompt would block the run.
+        return Start-ProcessDirect -FilePath $script:installer -Arguments $Arguments -Environment $Env -TimeoutMs 120000
     }
 }
 

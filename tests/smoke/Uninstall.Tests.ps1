@@ -50,7 +50,7 @@ public static class UnTestMouse {
     function script:Flag { Join-Path $env:ABCD_FLAG_DIR 'ABCD_INSTALLED_FLAG.txt' }
     function script:Install-Target {
         $target = New-TestTarget 'un'
-        Start-Process $script:installer -ArgumentList '/S', "/D=$target" -Wait
+        Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', "/D=$target") | Out-Null
         New-Item -ItemType Directory -Force $script:cfgDir | Out-Null
         Set-Content (Join-Path $script:cfgDir 'settings.ini') 'x'
         $target
@@ -63,7 +63,7 @@ public static class UnTestMouse {
         Get-OurUn | Stop-Process -Force
         $env:DUI_AUTOMATION = '1'
         $script:launchedAt = (Get-Date).AddSeconds(-1)
-        Start-Process (Join-Path $Target 'uninstall.exe') | Out-Null
+        Start-ProcessDirect -FilePath (Join-Path $Target 'uninstall.exe') | Out-Null
         $deadline = (Get-Date).AddSeconds(15)
         do {
             $p = Get-OurUn | Select-Object -First 1
@@ -225,7 +225,7 @@ Describe 'Silent uninstall' {
     It 'removes the product, keeps the configuration and shows no UI' {
         $target = Install-Target
         try {
-            Start-Process (Join-Path $target 'uninstall.exe') -ArgumentList '/S' -Wait
+            Start-ProcessDirect -FilePath (Join-Path $target 'uninstall.exe') -Arguments @('/S') | Out-Null
             Start-Sleep -Seconds 14
             Join-Path $target 'abcd.exe' | Should -Not -Exist
             Test-UninstallKey | Should -BeFalse

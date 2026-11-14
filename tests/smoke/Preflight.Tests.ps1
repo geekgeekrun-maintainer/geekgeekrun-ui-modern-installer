@@ -114,7 +114,7 @@ Describe 'Package integrity' {
     It 'a damaged package shows NSIS''s native integrity error, even with /NCRC, and never loads the UI' {
         foreach ($arguments in @(), @('/NCRC')) {
             $env:DUI_AUTOMATION = '1'
-            try { $p = Start-Process $script:corrupt -ArgumentList $arguments -PassThru } finally { $env:DUI_AUTOMATION = $null }
+            try { $p = Start-ProcessDirect -FilePath $script:corrupt -Arguments $arguments -PassThru } finally { $env:DUI_AUTOMATION = $null }
             try {
                 $w = Wait-FirstWindow $p
                 $w.Kind | Should -Be 'box'
@@ -127,7 +127,7 @@ Describe 'Package integrity' {
 
     It 'a damaged package installs nothing silently (non-zero exit code)' {
         $target = Join-Path $script:crcDir 'target'
-        $p = Start-Process $script:corrupt -ArgumentList '/S', "/D=$target" -PassThru
+        $p = Start-ProcessDirect -FilePath $script:corrupt -Arguments @('/S', "/D=$target") -PassThru
         $p.WaitForExit(15000) | Should -BeTrue
         $p.ExitCode | Should -Not -Be 0
         Join-Path $target 'abcd.exe' | Should -Not -Exist

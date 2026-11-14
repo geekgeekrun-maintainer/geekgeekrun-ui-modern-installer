@@ -20,9 +20,6 @@ Target x86-unicode
 !ifndef PRODUCT_VERSION
   !define PRODUCT_VERSION "1.0.0"
 !endif
-!ifndef INSTALL_MODE
-  !define INSTALL_MODE "machine"
-!endif
 !ifndef OUTFILE
   !define OUTFILE "setup.exe"
 !endif
