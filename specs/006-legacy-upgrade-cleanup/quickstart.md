@@ -67,7 +67,7 @@ $env:ABCD_SHOW_INSTALL_SCOPE_UI='1'; .\dist\setup.exe    # 同上
 ## 5. 手工构造旧版本（不走自动化测试）
 
 ```powershell
-$key = 'HKCU:\Software\ABCDTest2\Legacy\Uninstall'
+$key = 'HKCU:\Software\ABCDTest3\Legacy\Uninstall'
 New-Item -Path $key -Force | Out-Null
 New-ItemProperty -Path $key -Name DisplayName      -Value 'Old ABCD' -Force | Out-Null
 New-ItemProperty -Path $key -Name InstallLocation  -Value "$env:TEMP\old-abcd" -Force | Out-Null
@@ -77,7 +77,7 @@ New-ItemProperty -Path $key -Name UninstallString  -Value '"C:\path\to\fake-unin
 然后用 `ABCD_LEGACY_UNINST_KEY` 指向它（仅 `-TestHooks` 构建）：
 
 ```powershell
-$env:ABCD_LEGACY_UNINST_KEY = 'Software\ABCDTest2\Legacy\Uninstall'
+$env:ABCD_LEGACY_UNINST_KEY = 'Software\ABCDTest3\Legacy\Uninstall'
 .\dist\setup-hooks.exe
 ```
 

@@ -233,7 +233,7 @@ ${GetParameters} $0          ; 去掉程序名之后的部分
 - 旧版本夹具：`tests/fixtures/legacy/` 下用最小 `.nsi` 编出三个「假旧卸载器」——
   正常（删自己的键 + 写标记文件）、返回 1、挂起 90 秒；第四种「文件缺失」不需要编造，
   直接把测试注册项的 `UninstallString` 指向一个不存在的路径即可。测试构建通过
-  `ABCD_LEGACY_UNINST_KEY` 把探测点指向 `HKCU\Software\ABCDTest2\Legacy`，绝不触碰真实注册项。
+  `ABCD_LEGACY_UNINST_KEY` 把探测点指向 `HKCU\Software\ABCDTest3\Legacy`，绝不触碰真实注册项。
 
 **理由**：原则 V 要求「一键构建 + 自动化冒烟」。四个夹具正好对应 spec SC-005 的四种失败情况。
 

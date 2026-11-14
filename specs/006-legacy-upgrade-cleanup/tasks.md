@@ -46,7 +46,7 @@
 - [X] T009 [P] `scripts/build.ps1`：移除 `-InstallMode` 参数、`$OutName` 的 `-user` 后缀与 `/DINSTALL_MODE=` 传递；同步更新文件头示例
 - [X] T010 [P] `scripts/test.ps1`：移除 `-InstallMode user` 调用与 `setup-user-*` 文件名（第 24、41、44 行）
 - [X] T011 [P] `tests/smoke/helpers/Smoke.psm1`：`Get-TestInstaller` 改为返回 `setup-hooks*.exe`（去掉 `-user`），文件头注释同步
-- [X] T012 [P] `tests/smoke/helpers/Smoke.psm1`：新增 `New-LegacyFixture`、`Remove-LegacyFixture`、`Get-LegacyKeyPath`（默认根 `HKCU:\Software\ABCDTest2\Legacy`），导出到 `Export-ModuleMember`
+- [X] T012 [P] `tests/smoke/helpers/Smoke.psm1`：新增 `New-LegacyFixture`、`Remove-LegacyFixture`、`Get-LegacyKeyPath`（默认根 `HKCU:\Software\ABCDTest3\Legacy`），导出到 `Export-ModuleMember`
 - [X] T013 `installer/include/InstallScope.nsh`：实现 `DuiScopeWriteRecord`（写 `InstallScope` 值）与 `un.DuiScopeRead`（HKLM→HKCU，`InstallLocation` 与 `$INSTDIR` 一致才采信，否则按路径前缀推断）——依赖 T007
 - [X] T014 `installer/installer.nsi`：写卸载注册项时调用 `DuiScopeWriteRecord`；`un.onInit` 改为 `Call un.DuiScopeRead` + `DuiScopeApply`
 - [X] T015 [P] `ui/src/plugin/exports.cpp` + `ui/src/plugin/App.h`：新增 `GetInstallScope` 导出（暂时恒返回 `current`），`App::kVersion` 置 `2.2.0`
@@ -292,7 +292,9 @@ Task: "T033 LegacyUpgrade.Tests.ps1 成功路径用例"
 - 所有新 NSIS 逻辑进 `installer/include/`，`installer.nsi` 只做编排（与 003/005 的既有风格一致）。
 - 清理相关的**所有**失败路径都必须走 `$LegacyLog`，不允许 `Abort`/`SetErrorLevel`/`MessageBox`——这是 FR-040/041 的硬约束。
   「提权被拒」（退出码 4）与「锁定路径校验失败」（退出码 5）是另外两条显式中止路径，不属于清理失败。
-- 测试绝不允许触碰真实卸载注册项：一律通过 `ABCD_LEGACY_*` 环境变量指向 `HKCU\Software\ABCDTest2\Legacy`。
+- 测试绝不允许触碰真实卸载注册项：一律通过 `ABCD_LEGACY_*` 环境变量指向 `HKCU\Software\ABCDTest3\Legacy`。
 - 每次提交遵循 Conventional Commits；涉及界面的提交附 DPI 截图说明。
 - [X] T070 [G2] 清理成功后按 FR-025 删除**空的**旧安装目录（`RMDir` 不带 `/r`，非空自然保留），
   并补用例：旧目录里放一个用户文件，升级后文件仍在、新版也装在同一目录
+- [X] T071 [F6] 撤掉「读取失败的旧版记录」用例：Deny ACE 一旦落下就无法撤销（连安全描述符都读不到），
+  会永久毒死测试键。行为本身与「无记录」同路径，已由常规用例覆盖；限制记入 [manual-walkthrough.md](manual-walkthrough.md)

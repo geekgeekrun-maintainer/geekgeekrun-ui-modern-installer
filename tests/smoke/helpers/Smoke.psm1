@@ -90,11 +90,13 @@ function Remove-TestInstall {
 # --- Legacy upgrade fixtures (specs/006-legacy-upgrade-cleanup) ---------------------------------------
 # A scratch uninstall key stands in for a real legacy install. TEST_HOOKS builds read
 # ABCD_LEGACY_UNINST_KEY and never touch the real uninstall keys.
-# A root of its own, and one that a failed run cannot poison: an interrupted ACL test once left a deny
-# ACE on the old tree that no later run could write to or delete.
-$script:LegacyKeyRoot = 'HKCU:\Software\ABCDTest2\Legacy'
-$script:LegacyKeyRel = 'Software\ABCDTest2\Legacy\Uninstall'
-$script:LegacyKeyRel2 = 'Software\ABCDTest2\Legacy2\Uninstall'
+# Never put a deny ACE on a key under this root. A deny that covers ReadKey also hides the security
+# descriptor, so the rule cannot be removed afterwards - not by PowerShell, not by reg.exe, not from
+# an elevated session - and the key can no longer be deleted. Two earlier roots had to be abandoned
+# that way. FR-013's unreadable-record case was dropped for this reason; see manual-walkthrough.md.
+$script:LegacyKeyRoot = 'HKCU:\Software\ABCDTest3\Legacy'
+$script:LegacyKeyRel = 'Software\ABCDTest3\Legacy\Uninstall'
+$script:LegacyKeyRel2 = 'Software\ABCDTest3\Legacy2\Uninstall'
 
 function Get-LegacyKeyPath { Join-Path $script:LegacyKeyRoot 'Uninstall' }
 # The module-scoped path is not visible to tests, and "$script:LegacyKeyRel" there silently evaluates
@@ -158,11 +160,11 @@ function New-LegacyFixture {
 
 function Remove-LegacyFixture {
     # Removes both scratch subtrees (Legacy and Legacy2) in one go; neither is a real uninstall key.
-    Remove-ScratchKey 'HKCU:\Software\ABCDTest2'
+    Remove-ScratchKey 'HKCU:\Software\ABCDTest3'
     # Fails silently without elevation, which is fine: a machine record only exists when one was created.
     # Removes the whole scratch root, not just the leaf - an empty leftover root is invisible in a diff
     # but still gets scanned by the next run's detection.
-    Remove-ScratchKey 'HKLM:\Software\ABCDTest2'
+    Remove-ScratchKey 'HKLM:\Software\ABCDTest3'
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_HKLM -ErrorAction SilentlyContinue
     Remove-Item Env:\ABCD_LEGACY_UNINST_KEY_2 -ErrorAction SilentlyContinue
@@ -248,8 +250,8 @@ function Start-Installer {
     # types into it hangs with the installer still on screen. A caller that wants a fixture says so
     # through these variables - set by New-LegacyFixture just before the call.
     if (-not ($env:ABCD_LEGACY_UNINST_KEY -or $env:ABCD_LEGACY_UNINST_KEY_HKLM -or $env:ABCD_LEGACY_UNINST_KEY_2)) {
-        Remove-ScratchKey 'HKCU:\Software\ABCDTest2'
-        Remove-ScratchKey 'HKLM:\Software\ABCDTest2'
+        Remove-ScratchKey 'HKCU:\Software\ABCDTest3'
+        Remove-ScratchKey 'HKLM:\Software\ABCDTest3'
     }
     $Environment = $Environment.Clone()
     if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
