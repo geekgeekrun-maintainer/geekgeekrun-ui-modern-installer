@@ -43,6 +43,7 @@ BeforeAll {
 
 AfterAll {
     if ($script:p -and -not $script:p.HasExited) { $script:p.Kill(); $script:p.WaitForExit(5000) | Out-Null }
+    Stop-TestProcesses
     Remove-TestInstall $script:target
 }
 
@@ -106,7 +107,7 @@ Describe 'Keyboard' {
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
     }
 
-    It 'Enter in the path box starts the install; Alt+F finishes' {
+    It 'Enter in the path box starts the install; Alt+F finishes' -Tag NonElevated {
         # Tab until the path box has focus (Enter on a focused button would activate that button instead).
         for ($i = 0; $i -lt 10 -and (Get-FocusedName) -ne '安装路径'; $i++) { Post-Key 0x09 }
         Get-FocusedName | Should -Be '安装路径'

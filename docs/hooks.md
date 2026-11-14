@@ -15,8 +15,8 @@
    ```
 
 2. 构建：`./scripts/build.ps1 -Hooks path\to\my-hooks.nsh`。路径可以是相对路径，也可以是仓库外的绝对路径；
-   可与 `-InstallMode` 组合，输出文件名追加 `-withhooks`，例如 `-InstallMode user -Hooks C:\pkg\my-hooks.nsh`
-   得到 `dist\setup-user-withhooks.exe`（`dist\` 已被 git 忽略）。
+   输出文件名追加 `-withhooks`，例如 `-Hooks C:\pkg\my-hooks.nsh`
+   得到 `dist\setup-withhooks.exe`（`dist\` 已被 git 忽略）。
 3. 安装、卸载各一次，查看 `%TEMP%\<产品名>-setup-hooks.log` 与 `%TEMP%\<产品名>-uninstall-hooks.log`
    （产品名即 `PRODUCT_NAME`，演示产品为 `ABCD`）。静默卸载：`uninstall.exe /S` 会把自己复制到临时目录以 `Un.exe` 运行，
    检查结果前请等 `Un.exe` 结束。
@@ -28,7 +28,7 @@
 | # | 名称 | 时刻 | 此时的状态 | 位置 | 静默（`/S`）时 |
 |---|------|------|------------|------|----------------|
 | 1 | `before_progress` | 点击“开始安装”并通过路径校验后，进入进度页前 | 未写入任何内容 | 首页 | 安装区段开头 |
-| 2 | `before_extract` | 进度页上，开始释放文件前 | 未写入任何内容 | 进度页 | 同左 |
+| 2 | `before_extract` | 进度页上，开始释放文件前 | 未写入任何内容；**已安装的旧版本仍然完整**（清理发生在本点之后，打包者可以在这里读取旧版本的数据做迁移） | 进度页 | 同左 |
 | 3 | `after_extract` | 文件释放完毕 | 文件已在，注册表未写 | 进度页 | 同左 |
 | 4 | `after_registry` | 卸载注册表项写完 | 文件、注册表都在 | 进度页 | 同左 |
 | 5 | `finish_shown` | 完成页已显示 | 安装成功 | 完成页 | 安装成功后 |
@@ -86,7 +86,7 @@
 | `flow` | `install` / `uninstall` |
 | `silent` | `1` / `0` |
 | `program`、`cmdline` | 安装 / 卸载程序自身的路径、启动命令行 |
-| `install_dir`、`install_mode` | 安装路径、`user` / `machine` |
+| `install_dir`、`install_mode` | 安装路径、`user` / `machine`（运行期决定：默认 `user`，`/allusers` 或升级时跟随旧版本则为 `machine`，见 specs/006-legacy-upgrade-cleanup） |
 | `language`、`product_name`、`product_version` | LANGID（2052 / 1033）、产品名、版本 |
 | `agreed` | 是否已接受协议（安装钩子点均为 `1`） |
 | `desktop_shortcut` | 首页“创建桌面快捷方式”的选择（钩子点 1 起已知；静默为 `1`）；卸载时来自安装记录 |

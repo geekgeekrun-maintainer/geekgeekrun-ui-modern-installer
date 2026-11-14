@@ -2,26 +2,56 @@
 .SYNOPSIS
   Runs every automated check: doctest unit tests, NSIS plug-in contract tests, smoke tests.
   Smoke tests use per-user test installers (no elevation); they are built when missing.
+
+.DESCRIPTION
+  The suite is split by what the session's privileges allow, and the split is chosen automatically:
+
+    common      untagged - passes either way, always runs
+    Elevation   needs an administrator token (writes HKLM, installs per-machine)
+    NonElevated fails in an elevated session (WebView2 falls back to IE there)
+
+  Elevated session: common + Elevation.  Standard session: common + NonElevated.
+  Results are written under dist/test-results/<mode>/, one file per run, so the two modes never
+  overwrite each other.
+
 .EXAMPLE
-  ./scripts/test.ps1                 # everything
+  ./scripts/test.ps1                 # everything this session can run
   ./scripts/test.ps1 -Skip smoke     # unit + contract only
+  ./scripts/test.ps1 -Sign           # sign the test installers (self-signed, see scripts/Signing.psm1)
+  ./scripts/test.ps1 -Explain        # print which group this session runs, then stop
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('unit', 'contract', 'smoke')] [string[]] $Skip = @(),
     [ValidateSet('Release', 'Debug')] [string] $Config = 'Release',
-    [switch] $Rebuild
+    [switch] $Rebuild,
+    # Signing keeps Windows from putting a modal "unknown publisher" prompt in front of every run,
+    # which would otherwise stall any test that waits on the installer.
+    [switch] $Sign,
+    [switch] $Explain
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Toolchain.psm1') -Force
 $root = Get-RepoRoot
 $failed = 0
 
+# Which half of the suite this session can run. The three groups are explained in the synopsis;
+# untagged tests are the common ones and need no filter.
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+$mode = if ($isAdmin) { 'elevated' } else { 'standard' }
+$excludeTag = if ($isAdmin) { 'NonElevated' } else { 'Elevation' }
+$resultsDir = Join-Path $root (Join-Path 'dist\test-results' $mode)
+
+Write-Host ("session: {0} ({1})" -f $mode, $(if ($isAdmin) { 'administrator' } else { 'standard user' })) -ForegroundColor Cyan
+Write-Host ("runs: common + {0}; excluded by tag: {1}" -f $(if ($isAdmin) { 'Elevation' } else { 'NonElevated' }), $excludeTag)
+if ($Explain) { exit 0 }
+
 function Step($name) { Write-Host "==> $name" -ForegroundColor Cyan }
 
 if ($Rebuild -or -not (Test-Path (Join-Path $root "build\win32-$($Config.ToLower())\ui\$Config\DuiInstaller.dll"))) {
     Step 'Building'
-    & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallMode user -NoBaseline
+    & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -NoBaseline -Sign:$Sign
     if ($LASTEXITCODE) { throw 'build failed' }
 }
 
@@ -38,10 +68,10 @@ if ('smoke' -notin $Skip) {
     $hooksCfg = Join-Path $root 'installer\hooks\test-hooks.nsh'
     # Hashtables, not string arrays: array splatting passes '-TestHooks' as a positional value (the payload path).
     foreach ($flags in @(@{ TestHooks = $true }, @{ TestHooks = $true; Slow = $true }, @{ TestHooks = $true; Hooks = $hooksCfg })) {
-        $name = if ($flags.Slow) { 'setup-user-hooks-slow.exe' } elseif ($flags.Hooks) { 'setup-user-hooks-withhooks.exe' } else { 'setup-user-hooks.exe' }
+        $name = if ($flags.Slow) { 'setup-hooks-slow.exe' } elseif ($flags.Hooks) { 'setup-hooks-withhooks.exe' } else { 'setup-hooks.exe' }
         if ($Rebuild -or -not (Test-Path (Join-Path $root "dist\$name"))) {
             Step "Building $name"
-            & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallMode user -InstallerOnly -NoBaseline -SkipTests @flags
+            & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallerOnly -NoBaseline -SkipTests -Sign:$Sign @flags
             if ($LASTEXITCODE) { throw "build of $name failed" }
         }
     }
@@ -51,13 +81,19 @@ if ('smoke' -notin $Skip) {
 if ($pesterPaths.Count) {
     Step 'Pester (contract / smoke)'
     Import-Module Pester -MinimumVersion 5.5.0 -Force
+    New-Item -ItemType Directory -Force $resultsDir | Out-Null
     $cfg = New-PesterConfiguration
     $cfg.Run.Path = $pesterPaths
     $cfg.Run.PassThru = $true
     $cfg.Output.Verbosity = 'Detailed'
+    $cfg.Filter.ExcludeTag = @($excludeTag)
     $cfg.TestResult.Enabled = $true
-    $cfg.TestResult.OutputPath = Join-Path $root 'dist\test-results.xml'
+    $cfg.TestResult.OutputPath = Join-Path $resultsDir ('results-{0:yyyyMMdd-HHmmss}.xml' -f (Get-Date))
     $result = Invoke-Pester -Configuration $cfg
+    $summary = '{0:yyyy-MM-dd HH:mm:ss}  mode={1}  passed={2} failed={3} skipped={4}' -f (Get-Date), $mode,
+        $result.PassedCount, $result.FailedCount, $result.SkippedCount
+    $summary | Add-Content (Join-Path $resultsDir 'summary.txt')
+    Write-Host $summary -ForegroundColor Cyan
     if ($result.FailedCount -gt 0) { $failed++ }
 }
 

@@ -31,10 +31,16 @@ git submodule update --init --recursive
 
 ```powershell
 ./scripts/build.ps1                          # dist/setup.exe（所有用户，需要管理员）
-./scripts/build.ps1 -InstallMode user        # dist/setup-user.exe（当前用户，无需管理员）
+./scripts/build.ps1 -TestHooks            # dist/setup-hooks.exe（单包；默认当前用户，无需管理员）
 ./scripts/build.ps1 -Payload firefox         # 用 C:\Program Files\Mozilla Firefox 作为 payload 打包验证
-./scripts/build.ps1 -InstallMode user -TestHooks -Slow   # 冒烟测试用的慢速安装包
+./scripts/build.ps1 -TestHooks -Slow      # 冒烟测试用的慢速安装包
+./scripts/build.ps1 -TestHooks -Sign      # 仅测试用：自签名，避免自动化运行被系统弹框拦住
 ```
+
+**关于签名**：`-Sign` / `-SignThumbprint` **只用于自动化测试**。未签名的 exe 可能被 Windows 弹出
+「无法验证发布者」，而无头运行里没有人能点它，测试会一直等下去——签名只是为了消除这个弹框。
+**生产打包不签名**，直接不带这两个开关构建即可；如需发布签名，应由发布流水线用正式证书离线完成，
+不要复用这里的开发自签证书。
 
 一次构建依次完成：校验工具链 → 应用 `patches/duilib` → CMake 构建插件 / 演示程序 / 单元测试
 → 检查插件导入表（`verify-imports.ps1`：不得静态导入 Windows 10 1507 没有的 API）→ 运行单元测试
@@ -79,7 +85,7 @@ HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完
 
 ```powershell
 ./scripts/build.ps1 -Hooks installer/hooks.nsh                     # dist/setup-withhooks.exe
-./scripts/build.ps1 -InstallMode user -Hooks C:\pkg\my-hooks.nsh   # dist/setup-user-withhooks.exe（可用仓库外的路径）
+./scripts/build.ps1 -Hooks C:\pkg\my-hooks.nsh   # dist/setup-withhooks.exe（可用仓库外的路径）
 ```
 
 未配置任何钩子时安装包与以前完全相同（不含 `HookRunner.dll`）。打包说明与示例见 [docs/hooks.md](docs/hooks.md)，
@@ -87,8 +93,20 @@ HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完
 
 ## 测试
 
+**测试按终端权限自动分两组跑**（详见 `scripts/test.ps1 -Explain`）：
+
+| 分组 | 标记 | 何时跑 |
+|---|---|---|
+| 公共 | 无标签 | 总会跑 |
+| 需要提权 | `-Tag Elevation` | **提权**终端：写 HKLM、机器级安装/卸载 |
+| 不能提权 | `-Tag NonElevated` | **非提权**终端：提权后 WebView2 回落 IE，相关断言不成立 |
+
+结果按模式分开存放：`dist/test-results/elevated/` 与 `dist/test-results/standard/`（每次一份带时间戳的
+XML，外加一行 `summary.txt`）。两边的用例合起来才是全集。
+
 ```powershell
-./scripts/test.ps1                 # doctest 单元测试 + 插件契约测试 + 冒烟测试
+./scripts/test.ps1                 # 跑本会话能跑的全部（自动判断提权与否）
+./scripts/test.ps1 -Explain        # 只打印这次会跑哪一组
 ./scripts/test.ps1 -Skip smoke     # 只跑单元 + 契约
 ./scripts/dpi-screens.ps1          # 100–250% 截图矩阵 -> dist/screens/index.html
 ./scripts/perf-check.ps1           # 250% 下的帧间隔与 CPU（SC-004）

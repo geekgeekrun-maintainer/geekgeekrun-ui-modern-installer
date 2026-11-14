@@ -21,6 +21,10 @@ public:
     void Enter(const std::wstring& initialPath);
     Result Run();  // modal until Next / Cancel
     bool CreateShortcut() const;  // "创建桌面快捷方式" (checked by default, FR-042)
+    // Plugin contract 2.2.0 (specs/006-legacy-upgrade-cleanup).
+    void SetPathLocked(bool locked, const std::wstring& reason);       // upgrade: the path is fixed
+    void SetScopeSelector(bool visible, const std::wstring& current);  // "all" | "current"
+    std::wstring ScopeSelection() const;                               // "all" | "current"
 
 private:
     void OnNotify(TNotifyUI& msg);
@@ -30,9 +34,16 @@ private:
     bool AskAgreement();
     void ShowError(const std::wstring& text);
     void ClearError();
+    void ApplyState();               // pushes the locked/selector state onto the controls
+    void OnScopeChanged();           // keeps the default path in step with the chosen range
     InstallerWindow& w_;
     Result result_ = Result::None;
     bool agreed_ = false;  // accepted in this run: not asked again after hook point 1 aborted (004 FR-003)
+    bool pathLocked_ = false;
+    std::wstring pathLockReason_;
+    bool scopeVisible_ = false;
+    std::wstring scopeDefault_ = L"current";
+    std::wstring lastDefaultPath_;   // the last value we wrote into the path box ourselves
 };
 
 // Installing page (FR-020..030, figures 3-4): carousel + progress bar fed by NSIS's progress control.

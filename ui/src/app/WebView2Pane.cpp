@@ -39,7 +39,27 @@ bool DataFolderWritable(const std::wstring& dir) {
         return false;
     }
     DWORD written = 0;
-    const bool ok = WriteFile(f, "ok", 2, &written, nullptr) && written == 2;
+    bool ok = WriteFile(f, "ok", 2, &written, nullptr) && written == 2;
+
+    // UAC file virtualisation redirects writes made by a process without a manifest (this plug-in) into
+    // %LOCALAPPDATA%\VirtualStore, so a write into a protected folder "succeeds" here while the real
+    // path stays untouched. WebView2's browser process is manifested, is not redirected, and answers
+    // with its own "data folder" error box - exactly what this guard exists to prevent. Ask the file
+    // where it really is.
+    if (ok) {
+        wchar_t real[MAX_PATH] = L"";
+        const DWORD n = GetFinalPathNameByHandleW(f, real, MAX_PATH, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        const std::wstring expected = dir + L"\\write-probe.tmp";
+        std::wstring actual = (n > 0 && n < MAX_PATH) ? real : L"";
+        for (const wchar_t* prefix : {L"\\\\?\\", L"\\??\\"}) {
+            const size_t len = wcslen(prefix);
+            if (actual.compare(0, len, prefix) == 0) { actual.erase(0, len); break; }
+        }
+        if (_wcsicmp(actual.c_str(), expected.c_str()) != 0) {
+            Log(L"agreement: WebView2 data folder %s was redirected to %s", dir.c_str(), actual.c_str());
+            ok = false;
+        }
+    }
     CloseHandle(f);
     if (!ok) Log(L"agreement: WebView2 data folder %s: write failed", dir.c_str());
     return ok;

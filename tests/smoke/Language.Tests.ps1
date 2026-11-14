@@ -21,3 +21,5 @@ Describe 'UI language' {
         } finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit(5000) | Out-Null } }
     }
 }
+
+AfterAll { Stop-TestProcesses }

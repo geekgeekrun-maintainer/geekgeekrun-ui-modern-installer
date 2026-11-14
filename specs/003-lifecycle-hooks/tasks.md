@@ -189,9 +189,9 @@ description: "Task list for 003-lifecycle-hooks"
 
 - [X] T052 [P] 面向打包者的文档 `docs/hooks.md`（FR-026）：钩子点时刻表、配置项、上下文 / 结果约定、失败策略与退出码、静默行为、9–12 不能使用主程序、管理员权限、常见问题；写明钩子配置在构建期确定、最终用户无法通过命令行 / 外部文件 / 注册表修改（FR-006），钩子命令以安装器的权限与完整性级别运行（FR-020）；附示例 `installer/hooks/examples/`：`main-exe.nsh`（`abcd.exe --hook`）、`system-exe.nsh`（`reg.exe` 写入 / 删除一个值）、`batch.nsh` + `cleanup.bat`
 - [X] T053 [P] 同步契约文档：`docs/plugin-contract.md` 升级到 1.2.0（SetBusy、HookDialog、两个回调名）；新建 `docs/hookrunner-contract.md`（复制并定稿 contracts/hookrunner-contract.md）
-- [X] T054 [P] DPI 截图：`HookDialog ask`（3 按钮）与 `info`、忙碌状态下的首页，100% / 150% / 200% / 250%，存入 `specs/003-lifecycle-hooks/review/`
+- [X] T054 [P] DPI 截图：`HookDialog ask`（3 按钮）与 `info`、忙碌状态下的首页，100% / 150% / 200% / 250%，本地保存（不入库）
 - [X] T055 [P] 更新 `README.md`：钩子功能简介、`-Hooks` 构建参数、指向 `docs/hooks.md`
-- [X] T056 体积与性能核对：`scripts/size-report.ps1` 记录未配置钩子（增量 0）与配置钩子时的增量，并把 `HookRunner.dll` 单独列为“钩子运行器”，不计入 Constitution III 的 UI 开销预算；无钩子构建的安装 / 卸载耗时与本 feature 前对比（SC-008，< 5%），结果写入 `specs/003-lifecycle-hooks/review/README.md`
+- [X] T056 体积与性能核对：`scripts/size-report.ps1` 记录未配置钩子（增量 0）与配置钩子时的增量，并把 `HookRunner.dll` 单独列为“钩子运行器”，不计入 Constitution III 的 UI 开销预算；无钩子构建的安装 / 卸载耗时与本 feature 前对比（SC-008，< 5%），结果记录在本地（不入库）
 - [ ] T057 运行 `scripts/test.ps1` 全量（unit + contract + smoke，含 001 / 002 已有测试），按 quickstart.md 手动走一遍 §2–§5，记录结果；另请一名未参与开发的人只按 `docs/hooks.md` 为钩子点 3 和 8 配好“注册 / 反注册”命令并验证，记录用时（SC-009，目标 ≤ 30 分钟）
 
 ---
@@ -270,6 +270,6 @@ description: "Task list for 003-lifecycle-hooks"
   NSIS 把它们当作未知变量忽略，注册表写入之后的回滚不会删除卸载注册表项与开始菜单快捷方式（makensis 一直有 2 条 6000 号警告）。
   已把声明移到前面；钩子点 4 中止的回滚测试覆盖了这一点。
 - **Spike（T014）**：结论见 research R2（nsExec 18/23 次“未响应”，HookRunner 0 次）。
-- **T057**：`scripts/test.ps1` 全量已运行（review/README.md）；quickstart §2–§5 的场景由 `Hooks.Tests.ps1` 自动覆盖。SC-009 已用替代方式测过一次：一个没有本次开发上下文的 agent，只允许读 README 与 `docs/hooks.md`（及其链接的示例），
+- **T057**：`scripts/test.ps1` 全量已运行（本地核对记录，不入库）；quickstart §2–§5 的场景由 `Hooks.Tests.ps1` 自动覆盖。SC-009 已用替代方式测过一次：一个没有本次开发上下文的 agent，只允许读 README 与 `docs/hooks.md`（及其链接的示例），
   用 `reg.exe` 在钩子点 3 / 8 配好注册 / 反注册，构建、静默安装、静默卸载并验证，用时约 1 分钟（增量构建）。由此修正了 5 处文档缺口
-  （见 review/README.md）。替代测试不等于真人测试，任务保持未勾选，等一名真人打包者复核。
+  （见本地核对记录）。替代测试不等于真人测试，任务保持未勾选，等一名真人打包者复核。

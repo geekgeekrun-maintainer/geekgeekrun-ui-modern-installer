@@ -273,6 +273,75 @@ bool VectorCheckBoxUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCo
     return true;
 }
 
+// ---------------------------------------------------------------- VectorOptionUI
+
+LPVOID VectorOptionUI::GetInterface(LPCTSTR name) {
+    if (_tcsicmp(name, L"VectorOption") == 0) return this;
+    return COptionUI::GetInterface(name);  // still answers to DUI_CTR_OPTION, so MSAA sees a radio
+}
+
+void VectorOptionUI::SetText(LPCTSTR text) {
+    COptionUI::SetText(text);
+    ApplyMnemonic(this, GetText());
+}
+
+void VectorOptionUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
+    if (_tcsicmp(name, L"boxsize") == 0) boxSize_ = static_cast<float>(_wtof(value));
+    else if (_tcsicmp(name, L"gap") == 0) gap_ = static_cast<float>(_wtof(value));
+    else if (_tcsicmp(name, L"theme") == 0) dark_ = _tcsicmp(value, L"dark") == 0;
+    else if (_tcsicmp(name, L"checkcolor") == 0) accent_ = gfx::ParseColor(value, accent_);
+    else {
+        COptionUI::SetAttribute(name, value);
+        if (_tcsicmp(name, L"text") == 0) ApplyMnemonic(this, GetText());
+    }
+}
+
+SIZE VectorOptionUI::EstimateSize(SIZE szAvailable) {
+    SIZE sz = CControlUI::EstimateSize(szAvailable);
+    if (GetFixedWidth() == 0) {
+        const auto text = gfx::MeasureText(m_pManager->GetPaintDC(), m_pManager, m_iFont, GetText().GetData(), 0, {});
+        sz.cx = gfx::SI(this, static_cast<int>(boxSize_ + gap_)) + static_cast<LONG>(std::ceil(text.Width)) + 2;
+    }
+    return sz;
+}
+
+bool VectorOptionUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) {
+    const bool checked = IsSelected();
+    const bool hot = IsEnabled() && (m_uButtonState & UISTATE_HOT);
+    const float box = gfx::S(this, boxSize_);
+    const Gdiplus::RectF all = gfx::ToRectF(m_rcItem);
+    const Gdiplus::RectF b(all.X + gfx::S(this, 1.0f), all.Y + (all.Height - box) / 2, box, box);
+    {
+        Gdiplus::Graphics g(hDC);
+        gfx::Prepare(g);
+        Gdiplus::GraphicsPath path;
+        path.AddEllipse(b);
+        const float bw = gfx::S(this, 1.5f);
+        Gdiplus::Color border = dark_ ? Gdiplus::Color(255, 255, 255, 255) : Gdiplus::Color(255, 0x22, 0x22, 0x22);
+        if (hot) border = dark_ ? border : Gdiplus::Color(255, 0x1F, 0x6F, 0xD6);
+        Gdiplus::SolidBrush fill(dark_ ? Gdiplus::Color(40, 255, 255, 255) : Gdiplus::Color(255, 255, 255, 255));
+        g.FillPath(&fill, &path);
+        Gdiplus::Pen pen(checked && !dark_ ? accent_ : border, bw);
+        g.DrawPath(&pen, &path);
+        if (checked) {
+            const float dot = box * 0.42f;
+            const Gdiplus::RectF inner(b.X + (box - dot) / 2, b.Y + (box - dot) / 2, dot, dot);
+            Gdiplus::SolidBrush dotBrush(accent_);
+            g.FillEllipse(&dotBrush, inner);
+        }
+        if (IsFocused()) gfx::DrawFocusRing(g, this, b, 2.0f, dark_);
+    }
+    const std::wstring text = GetText().GetData();
+    if (!text.empty()) {
+        Gdiplus::RectF tr(b.GetRight() + gfx::S(this, gap_), all.Y, all.GetRight() - b.GetRight() - gfx::S(this, gap_),
+                          all.Height);
+        gfx::TextOptions opt;
+        opt.align = DT_LEFT | DT_VCENTER;
+        gfx::DrawText(hDC, m_pManager, m_iFont, text, tr, gfx::FromDuiColor(m_dwTextColor ? m_dwTextColor : 0xFF222222), opt);
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------- LinkTextUI
 
 LPVOID LinkTextUI::GetInterface(LPCTSTR name) {

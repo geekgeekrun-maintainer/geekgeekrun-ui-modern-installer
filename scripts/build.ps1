@@ -3,8 +3,8 @@
   One-command build: plugin DLL + demo payload + NSIS installer (Constitution principle V).
 
 .EXAMPLE
-  ./scripts/build.ps1                         # dist/setup.exe (per-machine, demo payload)
-  ./scripts/build.ps1 -InstallMode user       # dist/setup-user.exe (no admin needed)
+  ./scripts/build.ps1                         # dist/setup.exe (one package: per-user by default,
+                                              #   per-machine with /allusers; specs/006-legacy-upgrade-cleanup)
   ./scripts/build.ps1 -TestHooks -Slow        # dist/setup-test.exe (for smoke / UI tests)
   ./scripts/build.ps1 -Payload firefox        # package C:\Program Files\Mozilla Firefox as payload
   ./scripts/build.ps1 -Hooks installer/hooks.nsh   # with lifecycle hooks (specs/003-lifecycle-hooks, docs/hooks.md)
@@ -12,7 +12,6 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Release', 'Debug')] [string] $Config = 'Release',
-    [ValidateSet('machine', 'user')] [string] $InstallMode = 'machine',
     # 'demo' (default), 'firefox', or a directory path to package.
     [string] $Payload = 'demo',
     [switch] $TestHooks,
@@ -22,7 +21,14 @@ param(
     [switch] $InstallerOnly,
     # Lifecycle hook configuration (.nsh with HOOK_<name>_* defines); output name gets "-withhooks".
     [string] $Hooks,
-    [string] $OutName
+    [string] $OutName,
+    # Authenticode-sign the installer and the uninstaller it carries. Plain builds stay unsigned;
+    # TEST ONLY. -Sign creates a self-signed certificate trusted only by this user so that automated
+    # runs do not stop at a Windows "unknown publisher" prompt. Production packaging deliberately
+    # does not sign: a release is packaged without this switch.
+    [switch] $Sign,
+    # Use this certificate instead (a real one for release builds); implies signing.
+    [string] $SignThumbprint
 )
 
 $ErrorActionPreference = 'Stop'
@@ -114,7 +120,6 @@ if ($LASTEXITCODE) { throw 'Payload generation failed' }
 
 if (-not $OutName) {
     $OutName = 'setup'
-    if ($InstallMode -eq 'user') { $OutName += '-user' }
     if ($TestHooks) { $OutName += '-hooks' }
     if ($Hooks) { $OutName += '-withhooks' }
     if ($Slow) { $OutName += '-slow' }
@@ -126,11 +131,23 @@ $outFile = Join-Path $dist $OutName
 $defines = @(
     '/DPRODUCT_NAME=ABCD', '/DPRODUCT_DIR=abcd', "/DPRODUCT_EXE=$productExe", '/DPRODUCT_VERSION=1.0.0',
     "/DMT_EXE=$($tc.MtExe)", "/DPLUGIN_DIR=$pluginDir", "/DPAYLOAD_NSH=$payloadNsh",
-    "/DINSTALL_MODE=$InstallMode", "/DOUTFILE=$outFile"
+    "/DOUTFILE=$outFile"
 )
 if ($TestHooks) { $defines += '/DTEST_HOOKS' }
 if ($Hooks) { $defines += "/DHOOKRUNNER_DIR=$hookRunnerDir", "/DHOOKS_FILE=$hooksFile" }
 if ($Slow) { $defines += '/DSLOW_PAYLOAD' }
+
+if ($Sign -or $SignThumbprint) {
+    Step 'Preparing code-signing certificate'
+    Import-Module (Join-Path $PSScriptRoot 'Signing.psm1') -Force
+    $cert = Get-DevSigningCert -Thumbprint $SignThumbprint -Create:([bool]$Sign)
+    $signTool = Get-SignToolExe
+    Write-Host "  subject:    $($cert.Subject)"
+    Write-Host "  thumbprint: $($cert.Thumbprint)"
+    # !uninstfinalize signs the uninstaller NSIS embeds into the installer; the installer itself is
+    # signed below, once makensis has produced it.
+    $defines += "/DSIGNTOOL=$signTool", "/DSIGN_SHA1=$($cert.Thumbprint)"
+}
 
 Step "makensis -> $OutName"
 & $makensis /V2 /INPUTCHARSET UTF8 @defines (Join-Path $root 'installer\installer.nsi')
@@ -146,4 +163,23 @@ if (-not $NoBaseline) {
     if ($LASTEXITCODE) { throw 'Size report failed (UI overhead exceeds budget?)' }
 }
 
+if ($Sign -or $SignThumbprint) {
+    Step 'Signing'
+    Invoke-SignFile -Path $outFile -Thumbprint $cert.Thumbprint -SignTool $signTool
+    if (-not (Test-Signature -Path $outFile -SignTool $signTool)) { throw "Signature verification failed for $outFile" }
+}
+
+# Drop the Mark-of-the-Web on the freshly built installer. Without this, Windows shows the
+# "unknown publisher" / "file from the Internet" prompts - both are modal, and any automated test
+# that waits on the installer would hang until someone clicks them.
+# Unblock-File clears the zone on the file; signing can recreate the stream in some setups, so the
+# stream is also removed explicitly afterwards.
+try { Unblock-File -LiteralPath $outFile -ErrorAction Stop } catch { Write-Warning "Unblock-File failed: $_" }
+try { Remove-Item -LiteralPath $outFile -Stream Zone.Identifier -ErrorAction Stop } catch { }
+
 Write-Host "Built $outFile ($([math]::Round((Get-Item $outFile).Length / 1MB, 2)) MB)" -ForegroundColor Green
+# An agent session runs this repository under a file sandbox (workspace-write): a process started
+# from inside the workspace cannot write outside it, so NSIS fails to unpack its plug-ins into
+# %TEMP% and shows "Error writing temporary file". Same file, copied out of the workspace, installs.
+Write-Host "  Note: a non-elevated double-click of this file from inside the workspace can hit that NSIS box." -ForegroundColor DarkGray
+Write-Host "        Run it elevated, or copy it somewhere outside the workspace first." -ForegroundColor DarkGray

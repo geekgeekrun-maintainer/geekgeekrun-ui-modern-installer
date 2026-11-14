@@ -210,7 +210,7 @@ description: "Task list for 001-modern-installer-ui"
 - [X] T079 [US4] 新建 `ui/src/controls/CaptionButtonUI.h` / `.cpp`：`glyph=min|close` 白色矢量图标（线宽随 DPI 缩放）；悬停时背景为从 `hovercolor` 到透明的竖向渐变（最小化 `#3AA8E0`，关闭 `#E83A3A`），按下时颜色加深 15%；`corner="tr"` 时用窗口圆角裁剪悬停背景的右上角；禁用时图标 40% 不透明且不响应悬停；在 ControlFactory 注册，并在 `ui/skin/window.xml` 中替换占位按钮（004 起删除 `corner` / `cornerradius`：悬停背景一律直角，由窗口 / 卡片外形裁切，见 specs/004-agreement-dialog T021）
 - [X] T080 [US4] 在 `ui/src/app/InstallerWindow.cpp` 中实现关闭行为：首页（含 Esc）弹 ConfirmDialog（`confirm.exit`），选 “是” 则 `ShowWelcome` 返回 `cancel`；进度页禁用 `btn_close`；完成页关闭等同 “完成安装”；最小化在任何页面都可用
 - [X] T081 [US4] 在 `ui/src/app/InstallerWindow.cpp` 中重写 `OnNcHitTest`：标题、头图、轮播、完成页背景这些非交互区域返回 `HTCAPTION`；按钮、编辑框、复选框、链接、轮播箭头和圆点返回 `HTCLIENT`；窗口不可调整大小
-- [ ] T082 [US4] 圆角与阴影精修：调整 `ui/skin/window.xml` 的阴影参数（大小 16、偏移 0,4、暗度约 25%），对照图1、图5 的设计稿；在 Win10 与 Win11 各截图一次，保存到 `specs/001-modern-installer-ui/review/`
+- [ ] T082 [US4] 圆角与阴影精修：调整 `ui/skin/window.xml` 的阴影参数（大小 16、偏移 0,4、暗度约 25%），对照图1、图5 的设计稿；在 Win10 与 Win11 各截图一次（截图仅本地保存，不入库）
 
 **Checkpoint**: 全部用户故事完成
 
@@ -224,7 +224,7 @@ description: "Task list for 001-modern-installer-ui"
 - [X] T086 在 `tests/smoke/UiFlow.Tests.ps1` 中加入启动计时：从启动进程到 UIA 能找到 “开始安装” 按钮 ≤ 1.5 秒（SC-007），取 5 次的中位数
 - [X] T087 动画性能验收：开启 `DUI_LOG` 时由 Carousel / ShimmerProgress 记录帧间隔；新建 `scripts/perf-check.ps1`，在 250% 下运行 `setup-test.exe` 60 秒，断言 p95 帧间隔 ≤ 33 ms、CPU ≤ 15%（SC-004）
 - [X] T088 [P] 更新 `README.md`：构建前置条件、`scripts/build.ps1` / `scripts/test.ps1` 的用法、目录结构说明、换品牌步骤（链接 contracts/skin-resources.md）
-- [X] T089 按 `specs/001-modern-installer-ui/quickstart.md` 从干净克隆完整走一遍（构建、手动验证 5 张设计稿、自动化测试、DPI 人工核对、manifest 校验），把截图矩阵与核对结果记录到 `specs/001-modern-installer-ui/review/README.md`
+- [X] T089 按 `specs/001-modern-installer-ui/quickstart.md` 从干净克隆完整走一遍（构建、手动验证 5 张设计稿、自动化测试、DPI 人工核对、manifest 校验），把截图矩阵与核对结果记录在本地（不入库）
 
 ---
 
@@ -333,7 +333,7 @@ T041 PathRules | T042 ProgressMapper | T043 GradientButton | T044 VectorCheckBox
 - **T074**：焦点框显示条件用 `UiState::focusCues`（键盘导航时开启、鼠标点击时关闭）实现，效果等同 `UISF_HIDEFOCUS`。
 - **T076**：原生 EDIT 字体随 DPI 更新通过“DPI 变化时让编辑框失焦再聚焦、重建原生窗口”解决，不需要 `0002-edit-font-dpi.patch`。
   两块不同缩放显示器之间拖动的人工核对仍需在多显示器环境中完成（开发机只有一块 200% 显示器）。
-- **T082**：阴影与圆角参数已调整并在 Windows 11 截图（`review/`）；Windows 10 截图因环境只有 Win11 未完成，任务保持未勾选。
+- **T082**：阴影与圆角参数已调整并在 Windows 11 本地截图（不入库）；Windows 10 截图因环境只有 Win11 未完成，任务保持未勾选。
 - **T085**：`tests/smoke/sandbox.wsb` / `run-in-sandbox.ps1` 已提供；开发会话未提权，无法确认 / 启用 Windows Sandbox，未实际运行。
 - **新增**：`DUI_MOTION=on|off` 调试开关（开发机关闭了系统“动画效果”，用于在不改系统设置的前提下验证扫光与滑动动画）；
   `tests/smoke/helpers/Win32.psm1`（DPI 正确的截图）、`tests/smoke/helpers/Smoke.psm1`（测试安装包与清理）。- **评审后变更（2026-11-11）**：轮播改为由进度驱动（25/50/75% 切换、0.3 s 淡出淡入、不循环），删除箭头与圆点

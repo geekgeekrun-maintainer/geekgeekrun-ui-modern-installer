@@ -44,9 +44,92 @@ std::wstring KbToMb(const std::wstring& kb) {
 
 }  // namespace
 
+void WelcomePage::SetPathLocked(bool locked, const std::wstring& reason) {
+    pathLocked_ = locked;
+    pathLockReason_ = locked ? reason : L"";
+}
+
+void WelcomePage::SetScopeSelector(bool visible, const std::wstring& current) {
+    scopeVisible_ = visible;
+    scopeDefault_ = (current == L"all") ? L"all" : L"current";
+}
+
+std::wstring WelcomePage::ScopeSelection() const {
+    if (auto* all = w_.Find<COptionUI>(L"radio_scope_all")) {
+        if (all->IsSelected()) return L"all";
+    }
+    return L"current";
+}
+
+namespace {
+std::wstring ScopeDefaultPath(const std::wstring& scope) {
+    const std::wstring& dir = App::Get().ProductDir();
+    wchar_t buf[MAX_PATH] = L"";
+    if (scope == L"all") {
+        const DWORD n = GetEnvironmentVariableW(L"ProgramW6432", buf, MAX_PATH);
+        const std::wstring base = (n > 0 && n < MAX_PATH) ? buf : L"C:\\Program Files";
+        return base + L"\\" + dir;
+    }
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
+    const std::wstring base = (n > 0 && n < MAX_PATH) ? buf : L"";
+    return base + L"\\Programs\\" + dir;
+}
+}  // namespace
+
+// FR-031: the default path follows the chosen range, but never overwrites a path the user typed.
+void WelcomePage::OnScopeChanged() {
+    auto* edit = w_.Find<CEditUI>(L"edit_path");
+    if (!edit) return;
+    if (edit->GetText().GetData() != lastDefaultPath_) return;
+    const std::wstring next = ScopeDefaultPath(ScopeSelection());
+    edit->SetText(next.c_str());
+    lastDefaultPath_ = next;
+    ClearError();
+}
+
+// Pushes the locked / selector state onto the controls. Called on entry and after every language change.
+void WelcomePage::ApplyState() {
+    if (auto* edit = w_.Find<CEditUI>(L"edit_path")) {
+        edit->SetReadOnly(pathLocked_);
+        edit->SetEnabled(!pathLocked_);
+        // FR-030: a screen reader has to learn why the field accepts nothing, not just that it looks
+        // grey. The reason only exists at run time, so it rides on the accessible description.
+        a11y::SetControlDescription(edit, pathLocked_ ? pathLockReason_ : L"");
+    }
+    // The two optional rows are not there most of the time. SetVisible hides a control but the layout
+    // still reserves its fixed height, which pushed the panel past the bottom of the window and left
+    // the last row unpainted. So a hidden row collapses to zero height, and the hero and panel take
+    // back the room a shown row needs - the window stays 760x490 (design contract 001).
+    if (auto* browse = w_.Find<CControlUI>(L"btn_browse")) browse->SetEnabled(!pathLocked_);
+
+    const bool showNote = pathLocked_ && !pathLockReason_.empty();
+    int rows = 0;
+    if (showNote) ++rows;
+    if (scopeVisible_) ++rows;
+
+    if (auto* hero = w_.Find<CControlUI>(L"hero")) hero->SetFixedHeight(360 - rows * 34);
+    if (auto* panel = w_.Find<CControlUI>(L"welcome_panel")) panel->SetFixedHeight(130 + rows * 34);
+
+    if (auto* note = w_.Find<CControlUI>(L"lbl_path_locked")) {
+        note->SetText(pathLockReason_.c_str());
+        note->SetVisible(showNote);
+        note->SetFixedHeight(showNote ? 34 : 0);
+    }
+    if (auto* row = w_.Find<CControlUI>(L"scope_row")) {
+        row->SetVisible(scopeVisible_);
+        row->SetFixedHeight(scopeVisible_ ? 34 : 0);
+    }
+    if (scopeVisible_) {
+        if (auto* cur = w_.Find<COptionUI>(L"radio_scope_current")) cur->Selected(scopeDefault_ != L"all");
+        if (auto* all = w_.Find<COptionUI>(L"radio_scope_all")) all->Selected(scopeDefault_ == L"all");
+    }
+}
+
 void WelcomePage::Enter(const std::wstring& initialPath) {
     result_ = Result::None;
     if (auto* edit = w_.Find<CControlUI>(L"edit_path")) edit->SetText(initialPath.c_str());
+    lastDefaultPath_ = initialPath;
+    ApplyState();
     ClearError();
     w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });
     w_.SetKeyHandler([this](WPARAM k) { return OnKey(k); });
@@ -73,6 +156,11 @@ void WelcomePage::OnNotify(TNotifyUI& msg) {
     if (msg.sType == DUI_MSGTYPE_CLICK) {
         if (name == L"btn_install") OnInstall();
         else if (name == L"btn_browse") OnBrowse();
+        else if (name == L"radio_scope_all" || name == L"radio_scope_current") OnScopeChanged();
+    } else if (msg.sType == DUI_MSGTYPE_SELECTCHANGED &&
+               (name == L"radio_scope_all" || name == L"radio_scope_current")) {
+        // A click sends both messages, but an assistive tool toggling the button sends only this one.
+        OnScopeChanged();
     } else if (msg.sType == DUI_MSGTYPE_RETURN && name == L"edit_path") {
         OnInstall();  // Enter inside the native edit window
     } else if (msg.sType == DUI_MSGTYPE_TEXTCHANGED && name == L"edit_path") {

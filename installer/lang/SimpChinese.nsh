@@ -27,3 +27,12 @@ LangString preflight.os ${LANG_SIMPCHINESE} "操作系统：需要 Windows 10（
 LangString preflight.cpu ${LANG_SIMPCHINESE} "处理器：需要 x86_64 处理器，或支持 x64 模拟的 ARM64 处理器，当前为"
 LangString preflight.cpu.arm64 ${LANG_SIMPCHINESE} "ARM64（系统不支持 x64 模拟）"
 LangString preflight.ram ${LANG_SIMPCHINESE} "内存：至少需要 1 GB，当前为"
+; Install scope, path locking and legacy cleanup (specs/006-legacy-upgrade-cleanup)
+LangString stage.legacy ${LANG_SIMPCHINESE} "清理旧版本"
+LangString legacy.note ${LANG_SIMPCHINESE} "将自动卸载已安装的旧版本，保留您的配置，安装位置保持不变。"
+LangString path.locked ${LANG_SIMPCHINESE} "升级安装，安装位置不可修改。"
+LangString scope.all ${LANG_SIMPCHINESE} "为所有用户安装"
+LangString scope.current ${LANG_SIMPCHINESE} "仅为当前用户安装"
+LangString err.elevate ${LANG_SIMPCHINESE} "需要管理员权限才能为所有用户安装。"
+LangString err.pathlocked ${LANG_SIMPCHINESE} "无法安装到原安装位置"
+LangString err.legacy ${LANG_SIMPCHINESE} "旧版本已被移除，但新版本未能安装成功。请重新运行安装程序。"

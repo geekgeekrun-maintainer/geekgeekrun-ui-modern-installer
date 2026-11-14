@@ -1,6 +1,6 @@
 # specs/002-modern-uninstaller-ui: uninstaller UI through UI Automation (confirm -> survey/progress -> done),
 # survey delivery, configuration keep / delete, quitting without a dialog, silent uninstall.
-# Needs dist/setup-user-hooks-slow.exe (scripts/build.ps1 -InstallMode user -TestHooks -Slow): the uninstall of the
+# Needs dist/setup-hooks-slow.exe (scripts/build.ps1 -TestHooks -Slow): the uninstall of the
 # slow build pauses 250 ms per file so the progress page stays up for a few seconds.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -50,7 +50,7 @@ public static class UnTestMouse {
     function script:Flag { Join-Path $env:ABCD_FLAG_DIR 'ABCD_INSTALLED_FLAG.txt' }
     function script:Install-Target {
         $target = New-TestTarget 'un'
-        Start-Process $script:installer -ArgumentList '/S', "/D=$target" -Wait
+        Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', "/D=$target") | Out-Null
         New-Item -ItemType Directory -Force $script:cfgDir | Out-Null
         Set-Content (Join-Path $script:cfgDir 'settings.ini') 'x'
         $target
@@ -63,7 +63,7 @@ public static class UnTestMouse {
         Get-OurUn | Stop-Process -Force
         $env:DUI_AUTOMATION = '1'
         $script:launchedAt = (Get-Date).AddSeconds(-1)
-        Start-Process (Join-Path $Target 'uninstall.exe') | Out-Null
+        Start-ProcessDirect -FilePath (Join-Path $Target 'uninstall.exe') | Out-Null
         $deadline = (Get-Date).AddSeconds(15)
         do {
             $p = Get-OurUn | Select-Object -First 1
@@ -77,7 +77,10 @@ public static class UnTestMouse {
     }
 }
 
-AfterAll { Remove-Item $script:cfgDir -Recurse -Force -ErrorAction SilentlyContinue }
+AfterAll {
+    Stop-TestProcesses
+    Remove-Item $script:cfgDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 Describe 'Confirm page' {
     BeforeEach { $script:target = Install-Target }
@@ -225,7 +228,7 @@ Describe 'Silent uninstall' {
     It 'removes the product, keeps the configuration and shows no UI' {
         $target = Install-Target
         try {
-            Start-Process (Join-Path $target 'uninstall.exe') -ArgumentList '/S' -Wait
+            Start-ProcessDirect -FilePath (Join-Path $target 'uninstall.exe') -Arguments @('/S') | Out-Null
             Start-Sleep -Seconds 14
             Join-Path $target 'abcd.exe' | Should -Not -Exist
             Test-UninstallKey | Should -BeFalse
@@ -233,5 +236,30 @@ Describe 'Silent uninstall' {
             Flag | Should -Exist                                     # silent = keep the configuration
             Get-OurUn | Should -BeNullOrEmpty
         } finally { Remove-TestInstall $target }
+    }
+}
+
+Describe 'Machine-level uninstall (specs/006 FR-005)' {
+    # The range comes from the record written at install time, never from the command line, so this
+    # uninstall has to find HKLM on its own - the silent path gives it nothing but /S.
+    It 'removes the machine entry and the files, leaving the per-user side alone' -Tag Elevation -Skip:(-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $target = New-TestTarget 'un-all'
+        $hklm = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ABCD'
+        try {
+            $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', '/allusers', "/D=$target") -TimeoutMs 120000
+            $p.ExitCode | Should -Be 0
+            Test-Path $hklm | Should -BeTrue -Because 'a per-machine install records itself in HKLM'
+            (Get-ItemProperty $hklm).InstallScope | Should -Be 'all'
+            Test-UninstallKey | Should -BeFalse -Because 'the per-user side must not have an entry'
+
+            Start-ProcessDirect -FilePath (Join-Path $target 'uninstall.exe') -Arguments @('/S') | Out-Null
+            Start-Sleep -Seconds 14
+            Join-Path $target 'abcd.exe' | Should -Not -Exist
+            Test-Path $hklm | Should -BeFalse
+            Test-UninstallKey | Should -BeFalse
+        } finally {
+            Remove-Item $hklm -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-TestInstall $target
+        }
     }
 }

@@ -27,3 +27,12 @@ LangString preflight.os ${LANG_ENGLISH} "Operating system: Windows 10 (1507) or 
 LangString preflight.cpu ${LANG_ENGLISH} "Processor: an x86_64 processor, or an ARM64 one with x64 emulation, is required; this PC has"
 LangString preflight.cpu.arm64 ${LANG_ENGLISH} "ARM64 (Windows cannot run x64 programs)"
 LangString preflight.ram ${LANG_ENGLISH} "Memory: at least 1 GB is required; this PC has"
+; Install scope, path locking and legacy cleanup (specs/006-legacy-upgrade-cleanup)
+LangString stage.legacy ${LANG_ENGLISH} "Removing the old version"
+LangString legacy.note ${LANG_ENGLISH} "The installed old version will be removed automatically. Your configuration is kept and the install location stays the same."
+LangString path.locked ${LANG_ENGLISH} "Upgrade install: the location cannot be changed."
+LangString scope.all ${LANG_ENGLISH} "Install for all users"
+LangString scope.current ${LANG_ENGLISH} "Install for me only"
+LangString err.elevate ${LANG_ENGLISH} "Administrator privileges are required to install for all users."
+LangString err.pathlocked ${LANG_ENGLISH} "Cannot install to the previous location"
+LangString err.legacy ${LANG_ENGLISH} "The old version has been removed, but the new version could not be installed. Please run the installer again."

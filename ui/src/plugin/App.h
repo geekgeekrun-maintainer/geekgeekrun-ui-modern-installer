@@ -32,7 +32,7 @@ void Defer(std::function<void()> fn);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"2.1.0";
+    static constexpr const wchar_t* kVersion = L"2.2.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -59,6 +59,11 @@ public:
     void SetBusy(bool busy);                                                     // any thread
     std::wstring HookDialog(const std::wstring& mode, const std::wstring& message);  // any thread; blocks
 
+    // Install scope / upgrade (contract 2.2.0, specs/006-legacy-upgrade-cleanup).
+    void SetInstallPathLocked(bool locked, const std::wstring& reason);
+    void SetScopeSelector(bool visible, const std::wstring& current);
+    std::wstring GetInstallScope() const;
+
     ValidationResult Validate(const std::wstring& path);
     bool AgreementRequired();  // callback "agreement" (2.1.0): false when NSIS answers "skip"
     // After the user chose to exit a failed install: NSIS only runs .onInstFailed (rollback) once its
@@ -83,6 +88,10 @@ private:
     bool comInitialized_ = false;
     std::wstring productName_ = L"ABCD";
     std::wstring productDir_ = L"abcd";
+    bool pathLocked_ = false;
+    std::wstring pathLockReason_;
+    bool scopeVisible_ = false;
+    std::wstring scopeDefault_ = L"current";
     int validateAddress_ = 0;
     int agreementAddress_ = 0;
     int finishShownAddress_ = 0;

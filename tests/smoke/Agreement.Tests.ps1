@@ -34,7 +34,9 @@ BeforeAll {
     function script:Toast($s) { (Find-UiaElement $s.A '您还有*' -Like -TimeoutSec 5).Current.Name }
 }
 
-Describe 'Agreement window (WebView2)' {
+# WebView2 does not come up in an elevated process here; the engine falls back to IE and these
+# assertions are about the WebView2 page. Everything else in this file runs in both modes.
+Describe 'Agreement window (WebView2)' -Tag NonElevated {
     BeforeAll { $script:target = New-TestTarget 'agree-wv2' }
     AfterAll { Remove-TestInstall $script:target }
 
@@ -152,8 +154,13 @@ Describe 'Agreement window (IE fallback)' {
                 Wait-Until { Get-AgreementEngine $s.A } -TimeoutSec 20 -Message 'page window'
                 Get-AgreementEngine $s.A | Should -Be 'ie' -Because $dataDir
                 @(Get-AgreementIeInputs $s.A).Count | Should -Be 7
+                # Only this installer's windows count. A WebView2 browser left over from an earlier run
+                # keeps its own box on screen, and a machine-wide scan would blame this run for it.
+                $mine = @($s.P.Id) + @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+                    Where-Object { $_.ParentProcessId -eq $s.P.Id } | Select-Object -ExpandProperty ProcessId)
                 $boxes = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children',
-                    [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '*数据目录*' })
+                    [System.Windows.Automation.Condition]::TrueCondition) |
+                    Where-Object { $_.Current.Name -like '*数据目录*' -and $_.Current.ProcessId -in $mine })
                 $boxes.Count | Should -Be 0 -Because 'WebView2 must not show its data folder error box'
                 @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
                     Where-Object { $_.ParentProcessId -eq $s.P.Id }).Count | Should -Be 0
@@ -238,5 +245,38 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
         $env:ABCD_FLAG_DIR = $script:flagDir       # inherited by uninstall.exe and its %TEMP% copy
         try { Remove-TestInstall $script:target } finally { $env:ABCD_FLAG_DIR = $saved }
         Get-Content $script:flag -Raw | Should -Match '1234'
+    }
+}
+
+AfterAll { Stop-TestProcesses }
+
+Describe 'Upgrade (specs/006 SC-006)' {
+    AfterEach { Remove-LegacyFixture }
+
+    It 'installs without ever showing the agreement window' {
+        $old = Join-Path (Split-Path (New-TestTarget 'agree-upgrade') -Parent) 'old'
+        New-Item -ItemType Directory -Force $old | Out-Null
+        New-LegacyFixture -InstallDir $old -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        $p = Start-Installer $script:installer
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false   # decided here, not on the finish page
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+
+            # The agreement was accepted when the old version was installed; asking again on upgrade is
+            # what SC-006 forbids. Reaching the progress page is the assertion - the agreement window is
+            # modal, so an install that showed it could not have got here.
+            Find-UiaElement $w '产品介绍' -TimeoutSec 30 | Should -Not -BeNullOrEmpty
+            Get-AgreementWindow $w -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+
+            $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 90
+            Invoke-UiaElement $finish
+            $p.WaitForExit(15000) | Should -BeTrue
+            Join-Path $old 'abcd.exe' | Should -Exist
+        } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            Remove-TestInstall $old
+        }
     }
 }

@@ -21,7 +21,11 @@ if (Test-Path $local) {
 }
 
 $cfg = New-PesterConfiguration
-$cfg.Run.Path = @('Silent.Tests.ps1', 'UiFlow.Tests.ps1', 'Rollback.Tests.ps1', 'Language.Tests.ps1') | ForEach-Object { Join-Path $repo "tests\smoke\$_" }
+# Legacy upgrade needs the fixtures in dist\fixtures (tests\fixtures\legacy\build.ps1 builds them).
+# slow: the 60 s timeout case stays out of the sandbox run unless ABCD_SLOW_TESTS is set.
+$cfg.Run.Path = @('Silent.Tests.ps1', 'UiFlow.Tests.ps1', 'Rollback.Tests.ps1', 'Language.Tests.ps1',
+                  'InstallScope.Tests.ps1', 'LegacyUpgrade.Tests.ps1') |
+    ForEach-Object { Join-Path $repo "tests\smoke\$_" }
 $cfg.Output.Verbosity = 'Detailed'
 $cfg.TestResult.Enabled = $true
 $cfg.TestResult.OutputPath = Join-Path $out 'results.xml'

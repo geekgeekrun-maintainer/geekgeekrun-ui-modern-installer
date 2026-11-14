@@ -26,10 +26,37 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "2.1.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "2.2.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
+}
+
+// ---- Install scope and upgrade (contract 2.2.0, specs/006-legacy-upgrade-cleanup) ------------------
+
+// SetInstallPathLocked <0|1> <reason>   (UI thread, before ShowWelcome)
+DUI_NSIS_EXPORT(SetInstallPathLocked) {
+    DUI_ENTER();
+    // Parameters are popped in the order the script pushes them: <locked> first, <reason> second.
+    const int locked = nsis::PopInt(0);
+    const std::wstring reason = nsis::Pop();
+    if (nsis::IsSilent()) return;
+    App::Get().SetInstallPathLocked(locked != 0, reason);
+}
+
+// SetScopeSelector <0|1> <all|current>  (UI thread, before ShowWelcome)
+DUI_NSIS_EXPORT(SetScopeSelector) {
+    DUI_ENTER();
+    const int visible = nsis::PopInt(0);
+    const std::wstring current = nsis::Pop();
+    if (nsis::IsSilent()) return;
+    App::Get().SetScopeSelector(visible != 0, current);
+}
+
+// GetInstallScope -> all | current       (UI thread, after ShowWelcome returned next)
+DUI_NSIS_EXPORT(GetInstallScope) {
+    DUI_ENTER();
+    nsis::Push(App::Get().GetInstallScope());
 }
 
 // Init <langId> <productName> <productDir> -> ok | error:<reason>

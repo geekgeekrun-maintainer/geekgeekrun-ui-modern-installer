@@ -81,3 +81,30 @@ Describe 'Start-up time (SC-007)' {
         $median | Should -BeLessOrEqual 1500
     }
 }
+
+Describe 'Upgrade: the install location is fixed (006 FR-030)' {
+    AfterEach { Remove-LegacyFixture }
+
+    It 'shows the reason under a read-only path box and refuses to take a typed path' {
+        $old = Join-Path (Split-Path (New-TestTarget 'upgrade-ui') -Parent) 'old'
+        New-Item -ItemType Directory -Force $old | Out-Null
+        New-LegacyFixture -InstallDir $old -Uninstaller (Get-FixtureUninstaller 'ok')
+        # The fixture has to survive this one install; the install would otherwise clean it up.
+        $p = Start-Installer $script:installer
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            $note = Find-UiaElement $w '将自动卸载已安装的旧版本*' -Like -TimeoutSec 20
+            $note | Should -Not -BeNullOrEmpty
+
+            # The path is locked to the old location: typing into it changes nothing.
+            $pathBox = Find-UiaElement $w '安装路径'
+            Get-UiaValue $pathBox | Should -Be $old
+            $typed = $true
+            try { Set-UiaValue $pathBox 'C:\definitely-not-this' } catch { $typed = $false }
+            $typed | Should -BeFalse -Because 'a locked path must not accept a typed value'
+            Get-UiaValue $pathBox | Should -Be $old
+        } finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit(5000) | Out-Null } }
+    }
+}
+
+AfterAll { Stop-TestProcesses }

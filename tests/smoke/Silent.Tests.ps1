@@ -8,7 +8,7 @@ BeforeAll {
     $script:target = New-TestTarget 'silent'
     $script:listing = Join-Path ([IO.Path]::GetTempPath()) 'abcd-plugins.txt'
     if (Test-Path $script:listing) { Remove-Item -LiteralPath $script:listing -Force }
-    $p = Start-Process $script:installer -ArgumentList '/S', "/D=$script:target" -PassThru -Wait
+    $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', "/D=$script:target") -TimeoutMs 120000
     $script:exitCode = $p.ExitCode
 }
 
@@ -49,7 +49,7 @@ Describe 'Silent install' {
 
 Describe 'Silent uninstall' {
     BeforeAll {
-        Start-Process (Join-Path $script:target 'uninstall.exe') -ArgumentList '/S' -Wait
+        Start-ProcessDirect -FilePath (Join-Path $script:target 'uninstall.exe') -Arguments @('/S') | Out-Null
         Start-Sleep -Milliseconds 1500  # the uninstaller re-launches itself from %TEMP%
     }
 

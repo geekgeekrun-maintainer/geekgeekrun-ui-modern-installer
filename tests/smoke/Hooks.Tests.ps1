@@ -1,5 +1,5 @@
 # specs/003-lifecycle-hooks: the 12 hook points through real installs and uninstalls (UI and silent).
-# Uses dist/setup-user-hooks-withhooks.exe (scripts/build.ps1 -InstallMode user -TestHooks
+# Uses dist/setup-hooks-withhooks.exe (scripts/build.ps1 -TestHooks
 # -Hooks installer/hooks/test-hooks.nsh): every hook point runs tests/hooks/record-hook.ps1, which appends what
 # it received to %TEMP%\abcd-hooks-record.txt and behaves as told by ABCD_HOOK_* environment variables.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
@@ -30,16 +30,17 @@ BeforeAll {
     function script:Rec([string] $Name) { @(Read-HookRecord | Where-Object hook -eq $Name) | Select-Object -Last 1 }
 
     function script:Install-Silent([string] $Target) {
-        $p = Start-Process $script:installer -ArgumentList '/S', "/D=$Target" -PassThru -Wait
+        # A record left by an earlier case would make this an upgrade: the path and range would come
+        # from the old install and the agreement would be skipped (specs/006 FR-006 / FR-023).
+        Remove-Item (Get-UninstallKeyPath) -Recurse -Force -ErrorAction SilentlyContinue
+        $p = Start-ProcessDirect -FilePath $script:installer -Arguments @('/S', "/D=$Target") -TimeoutMs 120000
         $p.ExitCode
     }
     # uninstall.exe copies itself to %TEMP% and continues as Un.exe: wait for that one and return its exit code.
     function script:Start-Un([string] $Target, [string[]] $Arguments = @()) {
         $since = (Get-Date).AddSeconds(-1)
-        $env:DUI_AUTOMATION = '1'
-        $psi = @{ FilePath = (Join-Path $Target 'uninstall.exe'); PassThru = $true }
-        if ($Arguments.Count) { $psi.ArgumentList = $Arguments }
-        Start-Process @psi | Out-Null
+        Start-ProcessDirect -FilePath (Join-Path $Target 'uninstall.exe') -Arguments $Arguments `
+            -Environment @{ DUI_AUTOMATION = '1' } -PassThru | Out-Null
         $deadline = (Get-Date).AddSeconds(15)
         do {
             $un = Get-Process Un -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since } | Select-Object -First 1
@@ -55,6 +56,7 @@ BeforeAll {
         $un.ExitCode
     }
     function script:Start-UiInstall([string] $Target, [switch] $NoShortcut) {
+        Remove-Item (Get-UninstallKeyPath) -Recurse -Force -ErrorAction SilentlyContinue
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Set-UiaValue (Find-UiaElement $w '安装路径') $Target
@@ -96,11 +98,8 @@ BeforeAll {
         [pscustomobject]@{ Samples = $n; Slow = $slow }
     }
     # A failed test must not leave its installer / uninstaller window running into the next test.
-    function script:Stop-TestProcesses {
-        Get-Process 'setup-user-hooks-withhooks', 'Un' -ErrorAction SilentlyContinue |
-            Where-Object { $_.StartTime -ge $script:testStart } | Stop-Process -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 300
-    }
+    # The module helper, limited to what this test started (it also covers stray installer windows).
+    function script:Stop-TestProcesses { Smoke\Stop-TestProcesses -Since $script:testStart }
     function script:Get-HookPowerShell {
         @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*record-hook.ps1*' })
     }

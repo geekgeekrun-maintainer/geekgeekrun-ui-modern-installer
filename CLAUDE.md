@@ -1,5 +1,15 @@
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-specs/005-preflight-checks/plan.md (builds on specs/004-agreement-dialog/plan.md, specs/003-lifecycle-hooks/plan.md, specs/002-modern-uninstaller-ui/plan.md and specs/001-modern-installer-ui/plan.md)
+specs/006-legacy-upgrade-cleanup/plan.md (builds on specs/005-preflight-checks/plan.md, specs/004-agreement-dialog/plan.md, specs/003-lifecycle-hooks/plan.md, specs/002-modern-uninstaller-ui/plan.md and specs/001-modern-installer-ui/plan.md)
 <!-- SPECKIT END -->
+
+## 工程约定（改代码前先看）
+
+细节与来龙去脉见 [docs/engineering-rules.md](docs/engineering-rules.md)，摘要：
+
+- **启动进程一律 CreateProcess，不要走 Shell。** 测试用 `Start-ProcessDirect`，安装器用
+  `Exec` / `kernel32::CreateProcessW`；不要用 `Start-Process`、`ExecShell`、`ShellExecuteEx`。
+  shell 会把调用交给附着管理器，带网络来源标记的文件会弹出无人应答的模态框，表现是挂起。
+- **签名只用于自动化测试。** `build.ps1 -Sign` 仅测试用；生产打包不加，也不复用自签证书。
+- **测试只跑受影响的套件，且必须串行。** 各套件共用 HKCU 卸载项与 `%TEMP%` 路径。

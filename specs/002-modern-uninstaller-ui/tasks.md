@@ -60,7 +60,7 @@
 - [x] T030 [P] 冒烟测试 `tests/smoke/Uninstall.Tests.ps1`（UIA：三页流程、下一步禁用 / 启用、光标、Alt 快捷键、POST 内容与不可达服务、配置保留 / 删除、静默卸载）
 - [ ] T031 [P] 同步 `docs/plugin-contract.md` 到 1.1.0；更新 `README.md`、`CLAUDE.md` 计划指针
 - [ ] T032 `scripts/build.ps1`：体积报告、清单校验（含卸载器）、全部测试通过
-- [ ] T033 DPI 截图矩阵（100%–250%）存入 `specs/002-modern-uninstaller-ui/review/`
+- [ ] T033 DPI 截图矩阵（100%–250%）本地核对（截图不入库）
 
 ## 依赖
 

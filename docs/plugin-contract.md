@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `2.0.0`（变更见文末“v2.0.0”）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `2.2.0`（变更见文末“v2.0.0”与“v2.2.0”）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -238,3 +238,20 @@ specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGR
   总是保留）时保留，否则删除。
 - 测试构建（`TEST_HOOKS`）从环境变量 `ABCD_FLAG_DIR` 读取标记文件所在目录，冒烟测试不会碰到真实的主目录。
 - `GetVersion` 返回 `2.1.0`。
+
+## v2.2.0：安装范围与路径锁定（只新增）
+
+specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户」与「所有用户」两种范围，升级时路径不可修改，
+因此新增三个导出函数（`ui/src/plugin/DuiInstaller.def`）。已有函数签名、返回值与压栈顺序不变。
+
+| 函数 | 时机 | 输入 | 输出 |
+|------|------|------|------|
+| `SetInstallPathLocked <0\|1> <reason>` | UI 线程，`ShowWelcome` 之前 | 是否锁定 + 显示在路径框下方的说明（已本地化） | 无 |
+| `SetScopeSelector <0\|1> <all\|current>` | UI 线程，`ShowWelcome` 之前 | 是否显示范围选择行 + 默认选项 | 无 |
+| `GetInstallScope` | UI 线程，`ShowWelcome` 返回 `next` 之后 | — | `all` \| `current` |
+
+- 两个 setter 在静默模式（`/S`）下是空操作，`GetInstallScope` 始终返回 `current`。
+- 锁定路径时：`edit_path` 只读、`btn_browse` 置灰、`lbl_path_locked` 显示原因；`hero` 高度相应缩小，窗口尺寸不变（760×490）。
+- 范围选择行可见时切换范围，会把路径框更新为新范围的默认目录，**但用户手动改过路径后不再覆盖**（FR-031）。
+- 新增控件名：`lbl_path_locked`、`scope_row`、`radio_scope_all`、`radio_scope_current`；新增语言键 `scope.all` / `scope.current`。
+- `GetVersion` 返回 `2.2.0`。
