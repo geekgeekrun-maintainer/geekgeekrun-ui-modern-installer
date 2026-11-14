@@ -10,6 +10,7 @@
 
   Moving the window between real monitors with different scaling stays a manual check (quickstart §5).
 #>
+#Requires -Version 7.0   # Uia.psm1 is UTF-8 without BOM, which Windows PowerShell 5.1 misparses
 param(
     [int[]] $Scales = @(100, 125, 150, 175, 200, 250),
     [string] $OutDir = (Join-Path $PSScriptRoot '..\dist\screens')

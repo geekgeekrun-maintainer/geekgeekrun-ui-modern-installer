@@ -34,12 +34,21 @@ $root = Get-RepoRoot
 
 function Step($name) { Write-Host "==> $name" -ForegroundColor Cyan }
 
-Step 'Unblocking build outputs'
+Step 'Unblocking build outputs and scripts'
 $unblocked = 0
-Get-ChildItem -Path (Join-Path $root 'dist') -Recurse -Include *.exe, *.dll -ErrorAction SilentlyContinue | ForEach-Object {
-    if (Get-Item $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) {
-        Unblock-File -LiteralPath $_.FullName
-        $unblocked++
+# Scripts as well as binaries: a .ps1 or .psm1 that came with the repository makes PowerShell stop and
+# ask "do you want to run this script?" every time it is imported, which is the same class of blocking
+# prompt as the exe one and just as fatal to an automated run.
+$patterns = @(
+    @{ Path = (Join-Path $root 'dist');      Include = '*.exe', '*.dll' }
+    @{ Path = $root;                         Include = '*.ps1', '*.psm1', '*.psd1' }
+)
+foreach ($set in $patterns) {
+    Get-ChildItem -Path $set.Path -Recurse -Include $set.Include -ErrorAction SilentlyContinue | ForEach-Object {
+        if (Get-Item $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) {
+            Unblock-File -LiteralPath $_.FullName
+            $unblocked++
+        }
     }
 }
 Write-Host "$unblocked file(s) unblocked"
