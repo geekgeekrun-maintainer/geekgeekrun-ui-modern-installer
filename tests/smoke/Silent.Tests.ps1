@@ -1,5 +1,6 @@
 # T038: silent install -> verify -> silent uninstall -> nothing left (Constitution V).
-# Also proves /S never extracts or loads DuiInstaller.dll (Constitution I).
+# /S loads DuiInstaller.dll only for the running-product probe (specs/007); it never draws a window and
+# never needs the UI thread (Constitution I).
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 BeforeAll {
@@ -36,9 +37,11 @@ Describe 'Silent install' {
         Get-DesktopShortcut | Should -Exist
     }
 
-    It 'never extracted DuiInstaller.dll' {
+    It 'loads the plug-in for the running-product probe, never to draw a window (specs/007 FR-010)' {
+        # A silent run calls DuiInstaller::IsProductRunning in .onInit, so the DLL is extracted even
+        # though no window is ever created; the probe answers "running" or "gone" and nothing else.
         $script:listing | Should -Exist
-        (Get-Content $script:listing) -join ',' | Should -Not -Match 'DuiInstaller'
+        (Get-Content $script:listing) -join ',' | Should -Match 'DuiInstaller\.dll'
     }
 
     It 'contains no lifecycle hook runner when no hook is configured (specs/003 FR-025)' {
