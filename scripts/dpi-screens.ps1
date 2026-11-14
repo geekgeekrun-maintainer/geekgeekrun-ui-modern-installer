@@ -24,6 +24,20 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 $installer = Get-TestInstaller -Slow
 
+# An agent session puts this repository under a file sandbox, and a process whose image lives inside
+# it cannot write outside it - NSIS then fails to unpack its plug-ins into %TEMP% and the installer
+# exits with code 2 before showing a window. Copying it out of the repository first removes the need
+# to remember ABCD_INSTALLER_DIR.
+if ($installer.StartsWith($root, 'OrdinalIgnoreCase')) {
+    $staged = Join-Path ([IO.Path]::GetTempPath()) 'abcd-dpi-installer'
+    New-Item -ItemType Directory -Force $staged | Out-Null
+    $copy = Join-Path $staged (Split-Path $installer -Leaf)
+    Copy-Item $installer $copy -Force
+    try { Unblock-File -LiteralPath $copy -ErrorAction Stop } catch { }
+    Write-Host "staged installer outside the repository: $copy"
+    $installer = $copy
+}
+
 # The locked state only exists while an old version is recorded. The record is created for that one
 # screenshot and removed again: left in place it would turn every other launch into an upgrade.
 $legacyKey = 'HKCU:\Software\ABCDTest\Legacy\Uninstall'
