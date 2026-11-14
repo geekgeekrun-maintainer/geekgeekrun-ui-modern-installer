@@ -157,6 +157,10 @@ void WelcomePage::OnNotify(TNotifyUI& msg) {
         if (name == L"btn_install") OnInstall();
         else if (name == L"btn_browse") OnBrowse();
         else if (name == L"radio_scope_all" || name == L"radio_scope_current") OnScopeChanged();
+    } else if (msg.sType == DUI_MSGTYPE_SELECTCHANGED &&
+               (name == L"radio_scope_all" || name == L"radio_scope_current")) {
+        // A click sends both messages, but an assistive tool toggling the button sends only this one.
+        OnScopeChanged();
     } else if (msg.sType == DUI_MSGTYPE_RETURN && name == L"edit_path") {
         OnInstall();  // Enter inside the native edit window
     } else if (msg.sType == DUI_MSGTYPE_TEXTCHANGED && name == L"edit_path") {

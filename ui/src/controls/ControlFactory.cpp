@@ -17,6 +17,7 @@ CControlUI* CreateCustomControl(LPCTSTR className) {
     if (_tcsicmp(className, L"GradientButton") == 0) return new GradientButtonUI;
     if (_tcsicmp(className, L"CaptionButton") == 0) return new CaptionButtonUI;
     if (_tcsicmp(className, L"VectorCheckBox") == 0) return new VectorCheckBoxUI;
+    if (_tcsicmp(className, L"VectorOption") == 0) return new VectorOptionUI;
     if (_tcsicmp(className, L"LinkText") == 0) return new LinkTextUI;
     if (_tcsicmp(className, L"ShimmerProgress") == 0) return new ShimmerProgressUI;
     if (_tcsicmp(className, L"Carousel") == 0) return new CarouselUI;

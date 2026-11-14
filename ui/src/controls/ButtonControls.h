@@ -70,6 +70,24 @@ private:
     DWORD flashUntil_ = 0;
 };
 
+// Radio button: one choice in a group. Drawn round, in the same visual language as VectorCheckBoxUI.
+// The skin says VectorOption; Duilib's own COptionUI is registered as "Option" and draws no vector art.
+class VectorOptionUI : public COptionUI {
+public:
+    LPCTSTR GetClass() const override { return L"VectorOptionUI"; }
+    LPVOID GetInterface(LPCTSTR name) override;
+    void SetAttribute(LPCTSTR name, LPCTSTR value) override;
+    bool DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) override;
+    SIZE EstimateSize(SIZE szAvailable) override;
+    void SetText(LPCTSTR text) override;
+
+private:
+    float boxSize_ = 22.0f;
+    float gap_ = 10.0f;
+    bool dark_ = false;
+    Gdiplus::Color accent_{255, 0x14, 0xA8, 0xE0};
+};
+
 // Hyperlink text (FR-013): link colour, underline + hand cursor on hover, focusable, Enter/Space/click
 // send DUI_MSGTYPE_LINK.
 class LinkTextUI : public CLabelUI {
