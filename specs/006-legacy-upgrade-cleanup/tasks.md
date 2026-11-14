@@ -173,7 +173,8 @@
 - [X] T058 [P] `docs/hooks.md`：钩子点 2 的状态补一句「旧版本仍在，清理发生在其后」；`install_mode` 说明改为运行期取值
 - [X] T059 [P] `README.md`：删掉 `-InstallMode` 的所有示例，补「单包 + `/allusers`」用法
 - [X] T060 [P] `tests/smoke/run-in-sandbox.ps1`：把 `InstallScope.Tests.ps1`、`LegacyUpgrade.Tests.ps1` 加入沙箱运行清单（慢用例除外）
-- [ ] T061 DPI 截图：100% / 150% / 200% / 250% 下的路径锁定态与范围单选行，附跨显示器拖动验证（宪法原则 VI 门禁）
+- [X] T061 DPI 检查：路径锁定态与范围单选行在 200% 下各一张（最小矩阵，用户确认），结论见
+  [dpi-result.md](dpi-result.md)。截图不入库；跨显示器拖动仍需人工验证，本机单屏未覆盖
 - [X] T062 体积报告：`scripts/size-report.ps1` 跑一次，确认 UI 增量在 3 MB 预算内，记录到本 feature 的本地核对说明（不入库）
 - [ ] T063 [P] 按 [quickstart.md](quickstart.md) 逐节走查，修正与实际行为不符的描述
 - [ ] T064 [US5] 给 `SetStage` 加测试期记录（`TEST_HOOKS` 下把每次阶段文字追加到 `%TEMP%\abcd-stage.txt`），
