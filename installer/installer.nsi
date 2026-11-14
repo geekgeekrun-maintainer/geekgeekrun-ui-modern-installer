@@ -8,6 +8,12 @@
 Unicode true
 Target x86-unicode
 
+; Product identity for a real package (scripts/build.ps1 -ProductConfig). The generated file is
+; UTF-8 with BOM, so Chinese names and paths survive; without it the demo defaults below apply.
+!ifdef PRODUCT_DEFS
+  !include "${PRODUCT_DEFS}"
+!endif
+
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "ABCD"
 !endif
@@ -19,6 +25,9 @@ Target x86-unicode
 !endif
 !ifndef PRODUCT_VERSION
   !define PRODUCT_VERSION "1.0.0"
+!endif
+!ifndef PRODUCT_VERSION_4
+  !define PRODUCT_VERSION_4 "${PRODUCT_VERSION}.0"
 !endif
 !ifndef OUTFILE
   !define OUTFILE "setup.exe"
@@ -35,29 +44,55 @@ Target x86-unicode
 !ifndef FINISH_WEBSITE_URL
   !define FINISH_WEBSITE_URL "https://example.com/"   ; finish page option "访问 example.com" (demo)
 !endif
-!define PRODUCT_PUBLISHER "ABCD Demo"
+!ifndef PRODUCT_PUBLISHER
+  !define PRODUCT_PUBLISHER "ABCD Demo"
+!endif
+!ifndef PRODUCT_DESCRIPTION
+  !define PRODUCT_DESCRIPTION "${PRODUCT_NAME} Setup"
+!endif
+!ifndef PRODUCT_COPYRIGHT
+  !define PRODUCT_COPYRIGHT "${PRODUCT_PUBLISHER}"
+!endif
+; The uninstall key is named after the product GUID when one is given: that is the identity the old
+; electron-builder package registered under, so an upgrade keeps the same Control Panel entry.
+!ifndef PRODUCT_ID
+  !ifdef PRODUCT_GUID
+    !define PRODUCT_ID "${PRODUCT_GUID}"
+  !else
+    !define PRODUCT_ID "${PRODUCT_NAME}"
+  !endif
+!endif
 ; ~/ABCD_INSTALLED_FLAG.txt: written after a successful install, deleted by the uninstaller. While it exists the
 ; installer does not show the license agreement (callback "agreement", DuiAgreementCheck).
 !define INSTALLED_FLAG_NAME "${PRODUCT_NAME}_INSTALLED_FLAG.txt"
 !define INSTALLED_FLAG_TOKEN "1234"   ; written by the installer; the agreement is skipped only when the file contains it
-!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_ID}"
 
 Name "${PRODUCT_NAME}"
 OutFile "${OUTFILE}"
 SetCompressor /SOLID lzma
-BrandingText " "
+!ifdef PRODUCT_BRANDING
+  BrandingText "${PRODUCT_BRANDING} ${PRODUCT_VERSION}"
+!else
+  BrandingText " "
+!endif
+!ifdef INSTALLER_ICON
+  Icon "${INSTALLER_ICON}"
+  UninstallIcon "${INSTALLER_ICON}"
+!endif
 AutoCloseWindow true
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 ; Integrity: the whole exe is CRC-checked at start-up, before .onInit and the UI ("Verifying installer: n%" window when
 ; it takes over a second; NSIS's native error box when the data is damaged). "force": /NCRC cannot skip it.
 CRCCheck force
-VIProductVersion "${PRODUCT_VERSION}.0"
+VIProductVersion "${PRODUCT_VERSION_4}"
 VIAddVersionKey /LANG=0 "ProductName" "${PRODUCT_NAME}"
-VIAddVersionKey /LANG=0 "FileDescription" "${PRODUCT_NAME} Setup"
+VIAddVersionKey /LANG=0 "FileDescription" "${PRODUCT_DESCRIPTION}"
 VIAddVersionKey /LANG=0 "FileVersion" "${PRODUCT_VERSION}"
 VIAddVersionKey /LANG=0 "ProductVersion" "${PRODUCT_VERSION}"
-VIAddVersionKey /LANG=0 "LegalCopyright" "${PRODUCT_PUBLISHER}"
+VIAddVersionKey /LANG=0 "CompanyName" "${PRODUCT_PUBLISHER}"
+VIAddVersionKey /LANG=0 "LegalCopyright" "${PRODUCT_COPYRIGHT}"
 
 ; One package, both scopes (specs/006-legacy-upgrade-cleanup). The manifest stays asInvoker so a
 ; per-user install never sees UAC; a machine-level target re-launches itself elevated in DuiScopeInit.
@@ -102,6 +137,11 @@ ManifestSupportedOS all
 !include "include\Legacy.nsh"
 !include "include\InstallScope.nsh"
 !include "include\RunningApp.nsh"
+; Data directories removed by the uninstaller when the user does not keep the configuration. Generated
+; by scripts/build.ps1 from the product config (outside the install directory, so not in the install log).
+!ifdef PRODUCT_DATA_NSH
+  !include "${PRODUCT_DATA_NSH}"
+!endif
 
 ; --- Pages & languages -------------------------------------------------------------------------------
 ; English is loaded first so it is the fallback for every other system language (FR-053, research R7).
@@ -363,12 +403,15 @@ Function FinishCreate
     FileClose $9
   !else
     ${If} $1 == "1"
-      ${If} $InstallScope == "machine"
-        ; Elevated: Explorer cannot pass arguments to Notepad, so the readme opens in the default .txt editor
-        ; (Notepad unless the user changed it), with the user's normal token.
-        Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
-      ${Else}
-        Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
+      ; A payload without a readme must not make this option open nothing.
+      ${If} ${FileExists} "$INSTDIR\readme.txt"
+        ${If} $InstallScope == "machine"
+          ; Elevated: Explorer cannot pass arguments to Notepad, so the readme opens in the default .txt editor
+          ; (Notepad unless the user changed it), with the user's normal token.
+          Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
+        ${Else}
+          Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
+        ${EndIf}
       ${EndIf}
     ${EndIf}
     ${If} $2 == "1"
@@ -410,6 +453,7 @@ Function .onInstFailed
   ${If} $DuiWroteKey == "1"
     SetRegView 64
     ${DuiDelUninstKey}
+    ${DuiDelProductKey}
   ${EndIf}
   ${If} $DuiWroteShortcut == "1"
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
@@ -619,6 +663,9 @@ Section "Install" SEC_INSTALL
   StrCpy $DuiWroteKey "1"
   ; The uninstaller works out its range from this value, not from how it was launched (FR-005).
   Call DuiScopeWriteRecord
+  ; Tells detection that this key belongs to the modern installer, not to the electron-builder
+  ; package that used the same GUID (the two are otherwise indistinguishable when the GUID is reused).
+  ${DuiRegWriteStr} "InstallSource" "dui"
   ${DuiRegWriteStr} "DisplayName" "${PRODUCT_NAME}"
   ${DuiRegWriteStr} "DisplayVersion" "${PRODUCT_VERSION}"
   ${DuiRegWriteStr} "Publisher" "${PRODUCT_PUBLISHER}"
@@ -636,6 +683,9 @@ Section "Install" SEC_INSTALL
   ${DuiRegWriteDWORD} "NoRepair" 1
   SectionGetSize ${SEC_INSTALL} $0
   ${DuiRegWriteDWORD} "EstimatedSize" $0
+  ; The companion key electron-builder writes (Software\<GUID>): the old app's updater and uninstaller
+  ; read InstallLocation from here, not from the uninstall entry.
+  Call DuiScopeWriteProductKey
   ${DuiHook} after_registry      ; hook point 4
   !ifdef DUIHOOKS_ANY
     ${DuiHookSaveState}
@@ -847,12 +897,25 @@ Section "Uninstall"
   ${DuiUnProgress} 90
   SetRegView 64
   ${DuiDelUninstKey}
+  ${DuiDelProductKey}
   ${DuiHook} un_after_registry      ; hook point 10
 
   ${DuiUnStage} un.stage.config
   ${DuiUnProgress} 95
   ${If} $KeepConfig == "0"
-    RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}" ; user configuration (research R10)
+    ; The data directories belong to the current user even for a machine install, where $APPDATA
+    ; would otherwise resolve to ProgramData.
+    SetShellVarContext current
+    !ifdef PRODUCT_DATA_NSH
+      !insertmacro DuiDeleteProductData
+    !else
+      RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}" ; user configuration (research R10)
+    !endif
+    ${If} $InstallScope == "machine"
+      SetShellVarContext all
+    ${Else}
+      SetShellVarContext current
+    ${EndIf}
     ; ~/ABCD_INSTALLED_FLAG.txt goes with the configuration: kept ("保留所有配置", and always when silent), the next
     ; install skips the agreement; deleted, it shows the agreement again.
     Delete "$InstalledFlag"

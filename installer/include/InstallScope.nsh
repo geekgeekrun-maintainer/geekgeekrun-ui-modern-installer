@@ -81,6 +81,20 @@ FunctionEnd
 !macroend
 !define DuiDelUninstKey "!insertmacro _DuiDelUninstKey"
 
+; electron-builder's companion key (Software\<GUID>). The old app's updater and uninstaller read
+; InstallLocation from here, so an upgraded install has to keep it. Only meaningful with a GUID; the
+; demo builds compile this out.
+!macro _DuiDelProductKey
+  !ifdef PRODUCT_GUID
+    ${If} $InstallScope == "machine"
+      DeleteRegKey HKLM "Software\${PRODUCT_GUID}"
+    ${Else}
+      DeleteRegKey HKCU "Software\${PRODUCT_GUID}"
+    ${EndIf}
+  !endif
+!macroend
+!define DuiDelProductKey "!insertmacro _DuiDelProductKey"
+
 ; --- installer only ------------------------------------------------------------------------------
 
 ; $ScopeElevated <- "1" | "0". TEST_HOOKS can fake it (ABCD_SCOPE_TEST=all|current).
@@ -364,6 +378,22 @@ Function DuiScopeWriteRecord
   ${Else}
     ${DuiRegWriteStr} "InstallScope" "current"
   ${EndIf}
+FunctionEnd
+
+; The companion key electron-builder writes (Software\<GUID>). Its shape is what the old app's
+; updater and uninstaller expect: InstallLocation, KeepShortcuts and ShortcutName.
+Function DuiScopeWriteProductKey
+  !ifdef PRODUCT_GUID
+    ${If} $InstallScope == "machine"
+      WriteRegStr HKLM "Software\${PRODUCT_GUID}" "InstallLocation" "$INSTDIR"
+      WriteRegStr HKLM "Software\${PRODUCT_GUID}" "KeepShortcuts" "true"
+      WriteRegStr HKLM "Software\${PRODUCT_GUID}" "ShortcutName" "${PRODUCT_NAME}"
+    ${Else}
+      WriteRegStr HKCU "Software\${PRODUCT_GUID}" "InstallLocation" "$INSTDIR"
+      WriteRegStr HKCU "Software\${PRODUCT_GUID}" "KeepShortcuts" "true"
+      WriteRegStr HKCU "Software\${PRODUCT_GUID}" "ShortcutName" "${PRODUCT_NAME}"
+    ${EndIf}
+  !endif
 FunctionEnd
 
 ; --- uninstaller ---------------------------------------------------------------------------------
