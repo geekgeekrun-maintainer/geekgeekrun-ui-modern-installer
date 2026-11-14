@@ -37,7 +37,7 @@
   <Text id="finish.launch" value="&amp;Launch now" />
   <Text id="finish.finish" value="&amp;Finish" />
   <Text id="finish.readme" value="View &amp;Readme" />
-  <Text id="finish.website" value="Visit example.com (&amp;W)" />
+  <Text id="finish.website" value="Visit project homepage (&amp;W)" />
 
   <Text id="retry.title" value="Setup ran into a problem" />
   <Text id="retry.retry" value="&amp;Retry" />

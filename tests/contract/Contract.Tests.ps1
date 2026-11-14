@@ -82,7 +82,7 @@ Describe 'ShowFinish' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
-            Set-UiaToggle (Find-UiaElement $w '访问 example.com (W)') $false
+            Set-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') $false
             Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
         }
         $r.readme | Should -Be '1'

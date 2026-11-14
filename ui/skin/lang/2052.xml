@@ -37,7 +37,7 @@
   <Text id="finish.launch" value="立刻启动(&amp;L)" />
   <Text id="finish.finish" value="完成安装(&amp;F)" />
   <Text id="finish.readme" value="查看Readme (&amp;R)" />
-  <Text id="finish.website" value="访问 example.com (&amp;W)" />
+  <Text id="finish.website" value="访问项目主页 (&amp;W)" />
 
   <Text id="retry.title" value="安装遇到问题" />
   <Text id="retry.retry" value="重试(&amp;R)" />
