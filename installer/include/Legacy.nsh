@@ -437,9 +437,11 @@ Function DuiLegacyCleanOne
     ; NSIS has no $USERNAME variable and does not expand %USERNAME%, so the name is read from the
     ; environment; a literal filter would match nothing and leave the product running.
     ReadEnvStr $0 USERNAME
-    Exec '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq $0"'
+    StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq $0"'
+    !insertmacro DuiTaskkillHidden
     Sleep 1500
-    Exec '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq $0"'
+    StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq $0"'
+    !insertmacro DuiTaskkillHidden
     Sleep 700
   ${EndIf}
 

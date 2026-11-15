@@ -39,12 +39,14 @@ Var DuiRunningPresent   ; "1" | "0", set by DuiRunningAppDetect
     !endif
     ; 2. Close its windows: taskkill without /F posts WM_CLOSE to the process's windows.
     ;    No "USERNAME eq" filter - %USERNAME% is not expanded by CreateProcess, so it would match nothing.
-    Exec '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+    StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+    !insertmacro DuiTaskkillHidden
     Sleep 2000
     !insertmacro DuiRunningAppDetect
     ; 3. Last resort.
     ${If} $DuiRunningPresent == "1"
-      Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
+      StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
+      !insertmacro DuiTaskkillHidden
       Sleep 1000
       !insertmacro DuiRunningAppDetect
     ${EndIf}

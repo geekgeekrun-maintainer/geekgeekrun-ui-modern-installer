@@ -84,6 +84,8 @@ WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmak
 HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完成页（关闭后用默认浏览器打开
 `http://example.com/uninstall-survey?os=<系统>&version=<版本>&product=<产品>`，各参数经 URL 编码；网址前缀可用
 `/DUNINSTALL_DONE_URL=` 覆盖）。本机收问卷：`./scripts/survey-listener.ps1`。静默卸载（`/S`）不显示界面、保留用户配置。
+卸载完成后会递归清理并删除安装目录（包括自动更新新增、不在 `dui-install.log` 里的文件），再次安装到同一路径不会再问“是否覆盖”；
+停止运行中的产品时使用隐藏的 `CreateProcessW` 启动 `taskkill`，不会闪出控制台窗口。
 
 ## 生命周期钩子
 
@@ -153,6 +155,7 @@ docs/             plugin-contract.md、hooks.md（钩子打包说明）、hookru
 | `DuiUninstaller.nsh` | 卸载区段的同类封装 | `${DuiUnStage}`、`${DuiUnProgress}`（卸载进度不经过 NSIS 进度条，由脚本直接告诉插件百分比） |
 | `Validate.nsh` | 安装路径检查 | `DuiValidate`：插件在用户点“开始安装”时通过回调 `validate` 调用；检查磁盘是否存在、剩余空间、是否可写、目录是否非空，结果写进 `$R9` / `$R8`，不在磁盘上留下任何东西 |
 | `Preflight.nsh` | 安装前的系统要求检查 | `DuiPreflight`：Windows 10 1507+、x86_64（或支持 x64 模拟的 ARM64）、≥ 1 GB 内存；不满足时弹原生提示框并以退出码 3 退出，插件不会被加载。测试构建可用 `ABCD_FAKE_*` 伪造检测值 |
+| `HiddenExec.nsh` | 隐藏控制台窗口执行 | `DuiTaskkillHidden`：用 `CreateProcessW` + `CREATE_NO_WINDOW` 运行 `taskkill`，安装/卸载停止产品时不闪控制台窗口 |
 | `DuiHooks.nsh` | 生命周期钩子引擎 | `${DuiHook} <钩子点>`：写上下文文件 → 调用 `HookRunner::Run` 启动命令 → 读取返回值与结果文件 → 按配置继续 / 记录 / 询问 / 中止（必要时回滚）→ 写钩子日志、保存给卸载程序用的安装记录。未配置的钩子点在编译期就不生成任何代码 |
 
 ### 2. 钩子配置（构建时用 `build.ps1 -Hooks <文件>` 选择其一，见 [docs/hooks.md](docs/hooks.md)）

@@ -158,9 +158,92 @@ Describe 'Uninstall flow' {
         (Get-Content $script:urlFile -Raw).Trim() |   # opened only after the done page
             Should -Match '^http://example\.com/uninstall-survey\?os=Windows%201[01]%20%2810\.0\.\d+%2C%20(x64|x86|arm64)%29&version=1\.0\.0&product=ABCD$'
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
+        Test-Path $script:target | Should -BeFalse               # specs/012: the install directory itself is gone
         Test-UninstallKey | Should -BeFalse
         Join-Path $script:cfgDir 'settings.ini' | Should -Exist   # "保留所有配置" was checked
         Flag | Should -Exist                                         # kept with the configuration
+    }
+
+    It 'can install to the same path again without the overwrite prompt' {
+        # Uninstall first. If the directory survived, the next install would show the "是(Y)" overwrite
+        # dialog instead of the agreement; Complete-Agreement would fail on it.
+        $p = Start-Uninstaller $script:target
+        $w = Get-InstallerWindowElement -Process $p
+        Walk-ToProgress $w | Out-Null
+        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
+        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
+        Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+        $p.WaitForExit(10000) | Should -BeTrue
+        Test-Path $script:target | Should -BeFalse
+
+        $p2 = Start-Installer $script:installer
+        try {
+            $w2 = Get-InstallerWindowElement -Process $p2
+            Wait-WelcomeReady $w2
+            $edit = Find-UiaElement $w2 '安装路径'
+            Wait-Until { Set-UiaValue $edit $script:target; (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'path set'
+            Invoke-UiaElement (Find-UiaElement $w2 '开始安装(I)')
+            Complete-Agreement $w2
+            $finish = Find-UiaElement $w2 '完成安装(F)' -TimeoutSec 60
+            Invoke-UiaElement $finish
+            $p2.WaitForExit(15000) | Should -BeTrue
+            Join-Path $script:target 'abcd.exe' | Should -Exist
+        } finally {
+            if (-not $p2.HasExited) { $p2.Kill() }
+        }
+    }
+
+    It 'does not ask to overwrite a directory left behind by an older uninstaller' {
+        $target = New-TestTarget 'un-leftover'
+        try {
+            New-Item -ItemType Directory -Force $target | Out-Null
+            Set-Content (Join-Path $target 'dui-install.log') '; old install log'
+            $p = Start-Installer $script:installer
+            try {
+                $w = Get-InstallerWindowElement -Process $p
+                Wait-WelcomeReady $w
+                $edit = Find-UiaElement $w '安装路径'
+                Wait-Until { Set-UiaValue $edit $target; (Get-UiaValue $edit) -eq $target } -TimeoutSec 10 -Message 'path set'
+                Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+                # A leftover modern install log means the directory is ours: no overwrite dialog, just
+                # the agreement. Complete-Agreement would time out on the "是(Y)" dialog.
+                Complete-Agreement $w
+                $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
+                Invoke-UiaElement $finish
+                $p.WaitForExit(15000) | Should -BeTrue
+                Join-Path $target 'abcd.exe' | Should -Exist
+            } finally {
+                if (-not $p.HasExited) { $p.Kill() }
+            }
+        } finally {
+            Remove-TestInstall $target
+        }
+    }
+
+    It 'does not ask to overwrite the default install path after a locked file survived uninstall' {
+        $target = New-TestTarget 'un-default'
+        try {
+            New-Item -ItemType Directory -Force (Join-Path $target 'resources') | Out-Null
+            Set-Content (Join-Path $target 'resources\app.asar') 'x'   # a file the uninstaller had to /REBOOTOK
+            # GGR_DEFAULT_INSTALL_DIR points the plug-in's "default path" check at this temp target.
+            $p = Start-Installer $script:installer -Environment @{ GGR_DEFAULT_INSTALL_DIR = $target }
+            try {
+                $w = Get-InstallerWindowElement -Process $p
+                Wait-WelcomeReady $w
+                $edit = Find-UiaElement $w '安装路径'
+                Wait-Until { Set-UiaValue $edit $target; (Get-UiaValue $edit) -eq $target } -TimeoutSec 10 -Message 'path set'
+                Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+                Complete-Agreement $w
+                $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
+                Invoke-UiaElement $finish
+                $p.WaitForExit(15000) | Should -BeTrue
+                Join-Path $target 'abcd.exe' | Should -Exist
+            } finally {
+                if (-not $p.HasExited) { $p.Kill() }
+            }
+        } finally {
+            Remove-TestInstall $target
+        }
     }
 
     It 'deletes the configuration when "保留所有配置" is unchecked' {

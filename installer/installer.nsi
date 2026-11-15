@@ -121,6 +121,7 @@ ManifestSupportedOS all
 !include "include\Validate.nsh"
 !include "include\Preflight.nsh"
 !include "include\DuiUninstaller.nsh"
+!include "include\HiddenExec.nsh"
 ; Lifecycle hooks: the packager's configuration first, then the macros that read it (docs/hooks.md).
 !ifdef HOOKS_FILE
   !include "${HOOKS_FILE}"
@@ -300,11 +301,13 @@ Function DuiRunningAppQuit
     ${EndIf}
   !endif
   ; Products that do not implement the flag: closing their windows is the graceful part.
-  Exec '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+  StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+  !insertmacro DuiTaskkillHidden
 FunctionEnd
 
 Function DuiRunningAppKill
-  Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
+  StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
+  !insertmacro DuiTaskkillHidden
 FunctionEnd
 
 Function WelcomeCreate
@@ -762,11 +765,13 @@ Function un.DuiRunningAppQuit
       Exec '"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}'
     ${EndIf}
   !endif
-  Exec '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+  StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
+  !insertmacro DuiTaskkillHidden
 FunctionEnd
 
 Function un.DuiRunningAppKill
-  Exec '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
+  StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
+  !insertmacro DuiTaskkillHidden
 FunctionEnd
 
 Function un.ConfirmCreate
@@ -931,8 +936,27 @@ Section "Uninstall"
   Delete "$INSTDIR\dui-install.log"
   Delete "$INSTDIR\dui-hooks-state.ini" ; lifecycle hooks install record (normally already removed with the payload)
   Delete "$INSTDIR\uninstall.exe" ; the uninstaller normally runs from a %TEMP% copy, so this succeeds
-  ${If} $DuiRootLogged == "1"
-    RMDir "$INSTDIR" ; non-recursive: a folder that still holds user files is kept
+  ; specs/012-uninstall-clean-and-hidden-console: the install directory is the product's. An in-app
+  ; update can add files the log does not know about, and the root is not logged when it already existed
+  ; before the install, so the old conditional RMDir left the directory behind and the next install
+  ; asked to overwrite. Remove it recursively, with the same safety boundaries as the installer's path
+  ; validation (never a drive root / Windows / Program Files root or a Windows subfolder).
+  ${If} $INSTDIR != ""
+    ${GetRoot} "$INSTDIR" $0
+    ${If} $INSTDIR != $0
+    ${AndIf} $INSTDIR != "$WINDIR"
+    ${AndIf} $INSTDIR != "$SYSDIR"
+    ${AndIf} $INSTDIR != "$PROGRAMFILES"
+    ${AndIf} $INSTDIR != "$PROGRAMFILES64"
+    ${AndIf} $INSTDIR != "$COMMONFILES"
+    ${AndIf} $INSTDIR != "$COMMONFILES64"
+      StrCpy $1 "$WINDIR\"
+      StrLen $2 $1
+      StrCpy $3 "$INSTDIR\" $2
+      ${If} $3 != $1
+        RMDir /r /REBOOTOK "$INSTDIR"
+      ${EndIf}
+    ${EndIf}
   ${EndIf}
   ${DuiUnProgress} 100
 SectionEnd

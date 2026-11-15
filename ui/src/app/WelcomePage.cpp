@@ -1,3 +1,6 @@
+#include <windows.h>
+
+#include <shlobj.h>
 #include <shobjidl.h>
 
 #include "app/AgreementWindow.h"
@@ -205,13 +208,23 @@ void WelcomePage::OnInstall() {
     if (vr.code == L"ok") {
         if (AskAgreement()) result_ = Result::Next;
     } else if (vr.code == L"nonempty") {
-        DialogSpec spec;
-        spec.title = LangText(L"confirm.overwrite_title");
-        spec.body = ReplaceAll(LangText(L"confirm.overwrite"), L"{path}", path);
-        spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
-        spec.cancelIndex = 0;
-        spec.defaultIndex = 1;
-        if (w_.ShowDialog(spec) == 1 && AskAgreement()) result_ = Result::Next;
+        // specs/012: an older uninstaller can leave the product directory behind. A modern install has
+        // dui-install.log in it, and the default install path is ours by definition (the old uninstaller
+        // deletes the log but a locked file such as resources\app.asar can survive until a reboot).
+        // Treat both as an upgrade and overwrite without the user-facing "overwrite?" prompt. Any other
+        // non-empty directory still asks: it may hold the user's files.
+        const DWORD attrs = GetFileAttributesW((path + L"\\dui-install.log").c_str());
+        if ((attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY)) || IsDefaultInstallPath(path)) {
+            if (AskAgreement()) result_ = Result::Next;
+        } else {
+            DialogSpec spec;
+            spec.title = LangText(L"confirm.overwrite_title");
+            spec.body = ReplaceAll(LangText(L"confirm.overwrite"), L"{path}", path);
+            spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
+            spec.cancelIndex = 0;
+            spec.defaultIndex = 1;
+            if (w_.ShowDialog(spec) == 1 && AskAgreement()) result_ = Result::Next;
+        }
     } else if (vr.code == L"space") {
         const size_t colon = vr.data.find(L':');
         const std::wstring need = KbToMb(vr.data.substr(0, colon));
@@ -268,6 +281,30 @@ bool WelcomePage::ConfirmExit() {
     spec.defaultIndex = 0;
     return w_.ShowDialog(spec) == 1;
 }
+
+bool WelcomePage::IsDefaultInstallPath(const std::wstring& path) const {
+    // Test hook: lets a smoke test point this at a temp directory without touching the real default.
+    wchar_t overrideDir[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"GGR_DEFAULT_INSTALL_DIR", overrideDir, MAX_PATH) > 0 &&
+        lstrcmpiW(path.c_str(), overrideDir) == 0) {
+        return true;
+    }
+    const std::wstring productDir = App::Get().ProductDir();
+    wchar_t local[MAX_PATH] = {};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local))) {
+        const std::wstring userDefault = std::wstring(local) + L"\\Programs\\" + productDir;
+        if (lstrcmpiW(path.c_str(), userDefault.c_str()) == 0) return true;
+    }
+    wchar_t programFiles[MAX_PATH] = {};
+    DWORD n = GetEnvironmentVariableW(L"ProgramW6432", programFiles, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) n = GetEnvironmentVariableW(L"ProgramFiles", programFiles, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) {
+        const std::wstring machineDefault = std::wstring(programFiles) + L"\\" + productDir;
+        if (lstrcmpiW(path.c_str(), machineDefault.c_str()) == 0) return true;
+    }
+    return false;
+}
+
 
 // The license agreement window, after the path checks passed (specs/004-agreement-dialog FR-002 / FR-003).
 bool WelcomePage::AskAgreement() {

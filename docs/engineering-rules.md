@@ -58,6 +58,10 @@ Invoke-Pester tests/smoke/LegacyUpgrade.Tests.ps1 -FullNameFilter '*legacy range
 **全套只用于产交付记录**，不是每次改动的默认动作。跑得越宽，越容易撞上与被测改动无关的
 环境失败（提权下的 WebView2、残留注册项），那些噪音会盖住真正的回归。
 
+**控制台程序必须隐藏窗口启动。** `taskkill.exe` 等控制台程序用 `installer/include/HiddenExec.nsh` 的
+`DuiTaskkillHidden`（`CreateProcessW` + `CREATE_NO_WINDOW`），不要用 `Exec` 直接启动——`Exec` 会闪出控制台窗口。
+`nsExec` 会在早期/静默路径额外解包插件，仍优先用 `CreateProcessW`。
+
 **在受沙箱约束的会话里，把安装器复制到仓库外再跑。** 进程映像在沙箱目录内时写不了 `%TEMP%`，
 NSIS 解包插件的步骤失败，整个安装以退出码 2 结束——看起来像代码回归。`Get-TestInstaller` 支持用
 `$env:ABCD_INSTALLER_DIR` 指向仓库外的 `dist` 副本：
