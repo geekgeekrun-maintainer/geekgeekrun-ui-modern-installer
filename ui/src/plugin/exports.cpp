@@ -1,5 +1,11 @@
-// NSIS plug-in exports (docs/plugin-contract.md v2.3.0).
+// NSIS plug-in exports (docs/plugin-contract.md v2.5.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
+#include <windows.h>
+
+#include <restartmanager.h>
+
+#include <vector>
+
 #include "app/Log.h"
 #include "plugin/App.h"
 #include "plugin/NsisBridge.h"
@@ -26,7 +32,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "2.3.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "2.5.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -286,6 +292,52 @@ DUI_NSIS_EXPORT(HookDialog) {
             result = App::Get().HookDialog(mode, message);
         } catch (...) {
         }
+    }
+    nsis::Push(result);
+}
+
+// ---- Lock diagnostics (contract 2.5.0, specs/016-lock-diagnostics) --------------------------------
+
+// WhoLocks <path> -> "pid|image;pid|image" (empty when Restart Manager reports none). Read-only;
+// used by the uninstaller when a file cannot be deleted, so the next report names the actual holder.
+DUI_NSIS_EXPORT(WhoLocks) {
+    DUI_ENTER();
+    const std::wstring path = nsis::Pop();
+    std::wstring result;
+    DWORD session = 0;
+    wchar_t key[CCH_RM_SESSION_KEY + 1] = {};
+    if (RmStartSession(&session, 0, key) == ERROR_SUCCESS) {
+        LPCWSTR files[] = {path.c_str()};
+        if (RmRegisterResources(session, 1, files, 0, nullptr, 0, nullptr) == ERROR_SUCCESS) {
+            UINT needed = 0, count = 0;
+            DWORD reasons = 0;
+            RmGetList(session, &needed, &count, nullptr, &reasons);
+            if (needed > 0) {
+                std::vector<RM_PROCESS_INFO> infos(needed);
+                count = needed;
+                if (RmGetList(session, &needed, &count, infos.data(), &reasons) == ERROR_SUCCESS) {
+                    for (UINT i = 0; i < count; ++i) {
+                        if (!result.empty()) result += L";";
+                        result += std::to_wstring(infos[i].Process.dwProcessId);
+                        result += L"|";
+                        bool named = false;
+                        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+                                                     infos[i].Process.dwProcessId);
+                        if (process) {
+                            wchar_t image[MAX_PATH] = {};
+                            DWORD size = MAX_PATH;
+                            if (QueryFullProcessImageNameW(process, 0, image, &size)) {
+                                result += image;
+                                named = true;
+                            }
+                            CloseHandle(process);
+                        }
+                        if (!named) result += infos[i].strAppName;
+                    }
+                }
+            }
+        }
+        RmEndSession(session);
     }
     nsis::Push(result);
 }

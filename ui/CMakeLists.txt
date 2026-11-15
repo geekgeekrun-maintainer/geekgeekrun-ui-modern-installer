@@ -50,7 +50,7 @@ target_include_directories(DuiInstaller PRIVATE
   "${CMAKE_SOURCE_DIR}/third_party/nsis-pluginapi")
 target_compile_definitions(DuiInstaller PRIVATE _HAS_STD_BYTE=0 _CRT_SECURE_NO_WARNINGS)
 target_compile_options(DuiInstaller PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8 /W4 /wd4100 /wd4458 /wd4456 /wd4457 /wd4828 /MP>)
-target_link_libraries(DuiInstaller PRIVATE duilib duicore oleacc oleaut32 ole32 uuid shlwapi shcore dwmapi uxtheme
-  uiautomationcore "${WEBVIEW2_LOADER_LIB}" version)
+target_link_libraries(DuiInstaller PRIVATE duilib duicore oleacc oleaut32 ole32 uuid rstrtmgr shlwapi shcore dwmapi
+  uxtheme uiautomationcore "${WEBVIEW2_LOADER_LIB}" version)
 # Keep the DLL small: no debug info in Release, strip unused code.
 target_link_options(DuiInstaller PRIVATE $<$<CONFIG:Release>:/OPT:REF /OPT:ICF>)

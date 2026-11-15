@@ -36,7 +36,7 @@ bool IsImageRunning(const std::wstring& exeName);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"2.4.0";
+    static constexpr const wchar_t* kVersion = L"2.5.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }

@@ -564,6 +564,9 @@ Function ${UN}DuiRemoveLogged
           ; a file re-installed at the same path at the next boot. A locked file stays for a later uninstall.
           ${If} ${FileExists} "$INSTDIR\$3"
             DetailPrint "in use, left behind: $INSTDIR\$3"
+            !ifndef BASELINE
+              Call un.DuiLogLockedFile
+            !endif
           ${EndIf}
           !ifdef SLOW_PAYLOAD
             Sleep 250 ; test builds: visible progress
@@ -606,6 +609,39 @@ FunctionEnd
 !macroend
 !insertmacro DuiRemoveLoggedFunc ""
 !insertmacro DuiRemoveLoggedFunc "un."
+
+!ifndef BASELINE
+Function un.DuiLogLockedFile
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $1 "$PROFILE\.geekgeekrun\log\uninstall-lock.log"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $2 GGR_LOCK_LOG
+    ${If} $2 != ""
+      StrCpy $1 "$2"
+    ${EndIf}
+  !endif
+  ${GetParent} "$1" $2
+  CreateDirectory "$2"
+  DuiInstaller::WhoLocks "$INSTDIR\$3"
+  Pop $0
+  ClearErrors
+  FileOpen $2 "$1" a
+  ${IfNot} ${Errors}
+    FileWrite $2 "--- locked: $INSTDIR\$3$\r$\n"
+    ${If} $0 != ""
+      FileWrite $2 "holders: $0$\r$\n"
+    ${Else}
+      FileWrite $2 "holders: (none reported)$\r$\n"
+    ${EndIf}
+    FileClose $2
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+!endif
 
 ; --- Install -----------------------------------------------------------------------------------------
 Section "Install" SEC_INSTALL
