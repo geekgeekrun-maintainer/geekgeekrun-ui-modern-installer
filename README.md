@@ -74,6 +74,7 @@ WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控�
 WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmake`，构建时从本机 NuGet 缓存或 nuget.org 获取并校验）。
 
 完成页默认勾选“查看Readme”“访问 example.com”，点击“立刻启动 / 完成安装”后用记事本打开 `readme.txt`（当前用户模式；
+点击右上角关闭按钮则直接退出，即使两个选项仍勾选也不会打开任何内容；
 所有用户模式经 Explorer 用默认编辑器打开，避免以管理员身份运行）并用默认浏览器打开网站。
 
 ## 卸载界面

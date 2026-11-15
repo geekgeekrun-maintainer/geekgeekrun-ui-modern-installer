@@ -16,14 +16,16 @@ void FinishPage::Enter() {
         result_ = Result::Launch;  // primary action
         return true;
     });
-    w_.SetCloseHandler([this] { result_ = Result::Finish; });  // FR-005 / FR-044
+    // The caption's X means "exit", not "finish": specs/011-finish-close-exits. The finish options
+    // are ignored and no readme / website / product is opened.
+    w_.SetCloseHandler([this] { result_ = Result::Closed; });  // FR-005 / FR-044
     w_.SetCloseEnabled(true);
     w_.ShowPage(InstallerWindow::Page::Finish);
 }
 
 FinishPage::Result FinishPage::Run() {
     modal::Run([this] { return result_ != Result::None; });
-    if (result_ == Result::None) result_ = Result::Finish;
+    if (result_ == Result::None) result_ = Result::Closed;  // window quit: exit, no finish actions
     return result_;
 }
 

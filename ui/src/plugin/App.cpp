@@ -316,9 +316,16 @@ void App::ShowFinish(std::wstring& action, bool& readme, bool& website) {
         dispatcher_.Defer([this, address] { RunPageShownCallback(address); });  // runs inside finish_->Run()
     }
     const auto result = finish_->Run();
-    action = result == FinishPage::Result::Launch ? L"launch" : L"finish";
-    readme = finish_->OpenReadme();
-    website = finish_->OpenWebsite();
+    if (result == FinishPage::Result::Closed) {
+        // specs/011-finish-close-exits: the X button exits without any finish-page action.
+        action = L"close";
+        readme = false;
+        website = false;
+    } else {
+        action = result == FinishPage::Result::Launch ? L"launch" : L"finish";
+        readme = finish_->OpenReadme();
+        website = finish_->OpenWebsite();
+    }
 }
 
 void App::ShowUninstallConfirm(bool& start, bool& keepConfig) {

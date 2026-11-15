@@ -378,42 +378,46 @@ FunctionEnd
 
 Function FinishCreate
   DuiInstaller::ShowFinish
-  Pop $0 ; launch | finish
+  Pop $0 ; launch | finish | close
   Pop $1 ; 1 | 0  open the readme
   Pop $2 ; 1 | 0  open the website
-  ; Hook point 6: before the launch / readme / website, so a hook can prepare the product's first run (research R1).
-  ${DuiHookSetFinish} $0 $1 $2
-  ${DuiHook} finish_closed
-  ${DuiHookSaveState}
-  ; Through Explorer: the readme, the browser and the product run with the user's normal (non-elevated) token.
-  !ifdef TEST_HOOKS
-    ; Test builds record what would be opened instead of starting an editor / browser (tests/smoke/UiFlow.Tests.ps1).
-    FileOpen $9 "$TEMP\abcd-finish-open.txt" w
-    FileWrite $9 "readme=$1$\r$\nwebsite=$2$\r$\n"
-    FileClose $9
-  !else
-    ${If} $1 == "1"
-      ; A payload without a readme must not make this option open nothing.
-      ${If} ${FileExists} "$INSTDIR\readme.txt"
-        ${If} $InstallScope == "machine"
-          ; Elevated: Explorer cannot pass arguments to Notepad, so the readme opens in the default .txt editor
-          ; (Notepad unless the user changed it), with the user's normal token.
-          Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
-        ${Else}
-          Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
+  ; specs/011-finish-close-exits: the caption's X exits the installer without any finish-page action;
+  ; the two options are ignored even when they are checked.
+  ${If} $0 != "close"
+    ; Hook point 6: before the launch / readme / website, so a hook can prepare the product's first run (research R1).
+    ${DuiHookSetFinish} $0 $1 $2
+    ${DuiHook} finish_closed
+    ${DuiHookSaveState}
+    ; Through Explorer: the readme, the browser and the product run with the user's normal (non-elevated) token.
+    !ifdef TEST_HOOKS
+      ; Test builds record what would be opened instead of starting an editor / browser (tests/smoke/UiFlow.Tests.ps1).
+      FileOpen $9 "$TEMP\abcd-finish-open.txt" w
+      FileWrite $9 "readme=$1$\r$\nwebsite=$2$\r$\n"
+      FileClose $9
+    !else
+      ${If} $1 == "1"
+        ; A payload without a readme must not make this option open nothing.
+        ${If} ${FileExists} "$INSTDIR\readme.txt"
+          ${If} $InstallScope == "machine"
+            ; Elevated: Explorer cannot pass arguments to Notepad, so the readme opens in the default .txt editor
+            ; (Notepad unless the user changed it), with the user's normal token.
+            Exec '"$WINDIR\explorer.exe" "$INSTDIR\readme.txt"'
+          ${Else}
+            Exec '"$WINDIR\notepad.exe" "$INSTDIR\readme.txt"'   ; not elevated: Notepad directly
+          ${EndIf}
         ${EndIf}
       ${EndIf}
-    ${EndIf}
-    ${If} $2 == "1"
-      Exec '"$WINDIR\explorer.exe" "${FINISH_WEBSITE_URL}"'
-    ${EndIf}
-  !endif
-  ${If} $0 == "launch"
-    ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
-      ; Through Explorer: the product runs with the user's normal (non-elevated) token (research R10).
-      Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXE}"'
-    ${Else}
-      DuiInstaller::ShowError "$(err.launch)"
+      ${If} $2 == "1"
+        Exec '"$WINDIR\explorer.exe" "${FINISH_WEBSITE_URL}"'
+      ${EndIf}
+    !endif
+    ${If} $0 == "launch"
+      ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
+        ; Through Explorer: the product runs with the user's normal (non-elevated) token (research R10).
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXE}"'
+      ${Else}
+        DuiInstaller::ShowError "$(err.launch)"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
   DuiInstaller::Close

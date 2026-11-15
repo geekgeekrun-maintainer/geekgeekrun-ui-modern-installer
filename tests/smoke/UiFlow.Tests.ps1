@@ -36,9 +36,9 @@ Describe 'Install through the UI' {
         $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
         Get-DesktopShortcut | Should -Not -Exist                   # decided on the welcome page
         Get-UiaToggle (Find-UiaElement $w '查看Readme (R)') | Should -BeTrue
-        Get-UiaToggle (Find-UiaElement $w '访问 example.com (W)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') | Should -BeTrue
         Set-UiaToggle (Find-UiaElement $w '查看Readme (R)') $false
-        Set-UiaToggle (Find-UiaElement $w '访问 example.com (W)') $false
+        Set-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') $false
         Invoke-UiaElement $finish
         $p.WaitForExit(15000) | Should -BeTrue
         Join-Path $script:target 'abcd.exe' | Should -Exist
@@ -62,6 +62,34 @@ Describe 'Install through the UI' {
         Get-DesktopShortcut | Should -Exist
         (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=1,website=1'
         Get-Process abcd -ErrorAction SilentlyContinue | Stop-Process -Force
+    }
+}
+
+# specs/011-finish-close-exits
+Describe 'Finish page close' {
+    BeforeAll { $script:closeTarget = New-TestTarget 'ui-close' }
+    AfterAll { Remove-TestInstall $script:closeTarget }
+
+    It 'exits without opening the checked options when the caption close button is used' {
+        Remove-Item (Join-Path $env:TEMP 'abcd-finish-open.txt') -ErrorAction SilentlyContinue
+        $p = Start-Installer $script:installer
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Set-UiaValue (Find-UiaElement $w '安装路径') $script:closeTarget
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            Complete-Agreement $w
+            Find-UiaElement $w '完成安装(F)' -TimeoutSec 60 | Should -Not -BeNullOrEmpty
+            Get-UiaToggle (Find-UiaElement $w '查看Readme (R)') | Should -BeTrue
+            Get-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') | Should -BeTrue
+            Invoke-UiaElement (Find-UiaElement $w '关闭')
+            $p.WaitForExit(15000) | Should -BeTrue
+            Join-Path $script:closeTarget 'abcd.exe' | Should -Exist
+            Join-Path $env:TEMP 'abcd-finish-open.txt' | Should -Not -Exist
+            @(Get-Process abcd -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq (Join-Path $script:closeTarget 'abcd.exe') }).Count | Should -Be 0
+        } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+        }
     }
 }
 
