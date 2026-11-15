@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (docs/plugin-contract.md v2.5.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (docs/plugin-contract.md v2.6.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,9 +8,9 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 2.5.0' {
+    It 'returns the contract version 2.6.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '2.5.0'
+        $r.version | Should -Be '2.6.0'
     }
 }
 
@@ -19,11 +19,11 @@ Describe 'Install scope and path lock (contract 2.2.0)' {
         $r = Invoke-ContractNsi (Build-ContractNsi scope) -Arguments '/S'
         $r.default_scope | Should -Be 'current'
         $r.after_select | Should -Be 'current'
-        $r.version | Should -Be '2.5.0'
+        $r.version | Should -Be '2.6.0'
     }
 }
 
-Describe 'Running-product check (contract 2.5.0)' {
+Describe 'Running-product check (contract 2.3.0)' {
     BeforeAll {
         # A process that certainly runs in this session: the PowerShell host of this test run.
         $script:runningExe = [IO.Path]::GetFileName((Get-Process -Id $PID).Path)

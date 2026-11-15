@@ -32,6 +32,7 @@
   <Text id="common.ok" value="OK" />
   <Text id="reboot.pending_title" value="Scheduled reboot delete" />
   <Text id="reboot.pending" value="A previous uninstall scheduled files in the install folder for deletion at the next restart. Clear those pending deletes and continue? (Administrator permission is required; choosing No will not install.)" />
+  <Text id="reboot.clear_failed" value="Could not clear the scheduled reboot deletes (administrator permission may have been denied). Restart Windows before installing." />
 
   <Text id="progress.initial" value="Preparing" />
   <Text id="progress.format" value="{stage}... ({percent}%)" />

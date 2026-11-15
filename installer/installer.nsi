@@ -219,6 +219,23 @@ Function .onInit
   ; Test-only language override: /LANG=1033 or /LANG=2052 (tests/smoke/Language.Tests.ps1).
   ; Must run before DuiScopeInit, which passes the resolved $LANGUAGE on to the elevated child.
   ${GetParameters} $0
+  !ifndef BASELINE
+    ; specs/017: the parent launches this same installer elevated with /CLEARPENDING to clear only the
+    ; pending reboot-delete pairs under /D=<path>. Nothing else runs in this maintenance mode.
+    ${GetOptions} $0 "/CLEARPENDING" $1
+    ${IfNot} ${Errors}
+      DuiInstaller::ClearPendingRebootDeletes "$INSTDIR"
+      Pop $1
+      ${If} $1 == "ok"
+        SetErrorLevel 0
+      ${ElseIf} $1 == "denied"
+        SetErrorLevel 10
+      ${Else}
+        SetErrorLevel 11
+      ${EndIf}
+      Quit
+    ${EndIf}
+  !endif
   ClearErrors
   ${GetOptions} $0 "/LANG=" $1
   ${IfNot} ${Errors}

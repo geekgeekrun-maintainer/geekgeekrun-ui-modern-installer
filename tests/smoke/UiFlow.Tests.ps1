@@ -93,6 +93,32 @@ Describe 'Finish page close' {
     }
 }
 
+# specs/015/017-reboot-safe-uninstall
+Describe 'Pending reboot delete' {
+    It 'offers to clear the scheduled deletes and then installs' {
+        $target = New-TestTarget 'reboot-pending'
+        $p = Start-Installer $script:installer -Environment @{ GGR_PENDING_DELETE_TEST = $target }
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            $edit = Find-UiaElement $w '安装路径'
+            Wait-Until { Set-UiaValue $edit $target; (Get-UiaValue $edit) -eq $target } -TimeoutSec 10 -Message 'path set'
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            Find-UiaElement $w '重启删除计划' -TimeoutSec 10 | Should -Not -BeNullOrEmpty
+            (Find-UiaElement $w '检测到上一次卸载安排了*' -Like -TimeoutSec 5) | Should -Not -BeNullOrEmpty
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)')   # clear (the test hook models the elevated child)
+            Complete-Agreement $w
+            $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
+            Invoke-UiaElement $finish
+            $p.WaitForExit(15000) | Should -BeTrue
+            Join-Path $target 'abcd.exe' | Should -Exist
+        } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            Remove-TestInstall $target
+        }
+    }
+}
+
 Describe 'Start-up time (SC-007)' {
     It 'shows an interactive welcome page within 1.5 s (median of 5)' {
         $times = foreach ($i in 1..5) {

@@ -1,9 +1,11 @@
-// NSIS plug-in exports (docs/plugin-contract.md v2.5.0).
+// NSIS plug-in exports (docs/plugin-contract.md v2.6.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
 #include <restartmanager.h>
+#include <shlwapi.h>
 
+#include <utility>
 #include <vector>
 
 #include "app/Log.h"
@@ -21,6 +23,58 @@ void OnUnload() { App::Get().Unload(); }
 #define DUI_ENTER()                                                                                                \
     nsis::Enter(hwndParent, string_size, variables, stacktop, extra);                                             \
     nsis::SetUnloadHandler(OnUnload)
+
+// PendingFileRenameOperations paths use a "*<n>" delete marker and the NT "\??\" prefix.
+std::wstring PendingPath(const std::wstring& entry) {
+    size_t start = 0;
+    if (!entry.empty() && entry[0] == L'*') {
+        ++start;
+        while (start < entry.size() && entry[start] >= L'0' && entry[start] <= L'9') ++start;
+    }
+    std::wstring candidate = entry.substr(start);
+    const size_t nt = candidate.find(L"\\??\\");
+    if (nt != std::wstring::npos) candidate = candidate.substr(nt + 4);
+    return candidate;
+}
+
+bool PendingPathUnder(const std::wstring& entry, const std::wstring& path) {
+    const std::wstring candidate = PendingPath(entry);
+    if (candidate.empty()) return false;
+    if (lstrcmpiW(candidate.c_str(), path.c_str()) == 0) return true;
+    const std::wstring prefix = path + L"\\";
+    return candidate.size() > prefix.size() &&
+           CompareStringOrdinal(candidate.c_str(), static_cast<int>(prefix.size()), prefix.c_str(),
+                                static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL;
+}
+
+// Reads a REG_MULTI_SZ of source/target pairs. An empty target (a delete) is preserved; the final
+// list terminator ends the loop.
+bool ReadPendingPairs(const wchar_t* key, const wchar_t* name,
+                      std::vector<std::pair<std::wstring, std::wstring>>& pairs) {
+    DWORD type = 0, size = 0;
+    if (SHGetValueW(HKEY_LOCAL_MACHINE, key, name, &type, nullptr, &size) != ERROR_SUCCESS ||
+        type != REG_MULTI_SZ || size < sizeof(wchar_t)) {
+        return false;
+    }
+    std::vector<wchar_t> data(size / sizeof(wchar_t) + 1, L'\0');
+    DWORD bytes = size;
+    if (SHGetValueW(HKEY_LOCAL_MACHINE, key, name, &type, data.data(), &bytes) != ERROR_SUCCESS) return false;
+    size_t i = 0;
+    while (i < data.size()) {
+        if (data[i] == L'\0') break;
+        std::wstring source(&data[i]);
+        i += source.size() + 1;
+        std::wstring target;
+        if (i < data.size() && data[i] != L'\0') {
+            target.assign(&data[i]);
+            i += target.size() + 1;
+        } else if (i < data.size()) {
+            ++i;  // the empty target of a delete pair
+        }
+        pairs.emplace_back(std::move(source), std::move(target));
+    }
+    return true;
+}
 }  // namespace
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
@@ -32,7 +86,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "2.5.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "2.6.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -170,7 +224,7 @@ DUI_NSIS_EXPORT(AskRetry) {
     nsis::Push(result);
 }
 
-// ShowFinish -> pushes website flag (1|0), readme flag (1|0), then action (launch|finish):
+// ShowFinish -> pushes website flag (1|0), readme flag (1|0), then action (launch|finish|close):
 // Pop gives the action, then readme, then website (contract 2.0.0). Silent: finish / 0 / 0 (nothing is opened).
 DUI_NSIS_EXPORT(ShowFinish) {
     DUI_ENTER();
@@ -340,6 +394,42 @@ DUI_NSIS_EXPORT(WhoLocks) {
         RmEndSession(session);
     }
     nsis::Push(result);
+}
+
+// ClearPendingRebootDeletes <path> -> ok | denied | error   (elevated child; contract 2.6.0)
+// Removes only the source/target pairs under <path> from PendingFileRenameOperations / ...2, preserving
+// every other pending operation. Read-only on failure; requires an elevated process to write HKLM.
+DUI_NSIS_EXPORT(ClearPendingRebootDeletes) {
+    DUI_ENTER();
+    const std::wstring path = nsis::Pop();
+    const wchar_t* key = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager";
+    bool denied = false, failed = false;
+    for (const wchar_t* name : {L"PendingFileRenameOperations", L"PendingFileRenameOperations2"}) {
+        std::vector<std::pair<std::wstring, std::wstring>> pairs;
+        if (!ReadPendingPairs(key, name, pairs)) continue;
+        std::vector<wchar_t> output;
+        bool changed = false;
+        for (const auto& pair : pairs) {
+            if (PendingPathUnder(pair.first, path) ||
+                (!pair.second.empty() && PendingPathUnder(pair.second, path))) {
+                changed = true;
+                continue;
+            }
+            output.insert(output.end(), pair.first.begin(), pair.first.end());
+            output.push_back(L'\0');
+            output.insert(output.end(), pair.second.begin(), pair.second.end());
+            output.push_back(L'\0');
+        }
+        if (!changed) continue;
+        output.push_back(L'\0');  // REG_MULTI_SZ terminator
+        const DWORD bytes = static_cast<DWORD>(output.size() * sizeof(wchar_t));
+        const LSTATUS status =
+            SHSetValueW(HKEY_LOCAL_MACHINE, key, name, REG_MULTI_SZ, output.data(), bytes);
+        if (status == ERROR_SUCCESS) continue;
+        if (status == ERROR_ACCESS_DENIED) denied = true;
+        else failed = true;
+    }
+    nsis::Push(denied ? L"denied" : (failed ? L"error" : L"ok"));
 }
 
 // Close

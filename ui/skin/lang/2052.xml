@@ -32,6 +32,7 @@
   <Text id="common.ok" value="确定" />
   <Text id="reboot.pending_title" value="重启删除计划" />
   <Text id="reboot.pending" value="检测到上一次卸载安排了在重启后删除安装目录中的文件。是否现在清除这些计划并继续安装？（需要管理员权限；选“否”将不安装。）" />
+  <Text id="reboot.clear_failed" value="无法清除重启删除计划（可能未获得管理员权限）。请重启电脑后再安装。" />
 
   <Text id="progress.initial" value="准备安装" />
   <Text id="progress.format" value="正在{stage}({percent}%)" />

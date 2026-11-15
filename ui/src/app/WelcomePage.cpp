@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
@@ -207,17 +208,27 @@ void WelcomePage::OnInstall() {
     const std::wstring path = core::NormalizePath(raw);
     if (edit && path != raw) edit->SetText(path.c_str());
 
-    // specs/015: an old uninstaller may have scheduled a path-based delete at reboot. Installing now
+    // specs/015/017: an old uninstaller may have scheduled a path-based delete at reboot. Installing now
     // would create the same path, and the pending delete would remove the new file at the next boot.
+    // Offer to clear just those pending pairs (elevated child); otherwise require a reboot.
     if (HasPendingRebootDelete(path)) {
         DialogSpec spec;
         spec.title = LangText(L"reboot.pending_title");
         spec.body = LangText(L"reboot.pending");
-        spec.buttons = {LangText(L"common.ok")};
+        spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
         spec.cancelIndex = 0;
-        spec.defaultIndex = 0;
-        w_.ShowDialog(spec);
-        return;
+        spec.defaultIndex = 1;
+        if (w_.ShowDialog(spec) != 1) return;
+        if (!TryClearPendingRebootDeletes(path)) {
+            DialogSpec failed;
+            failed.title = LangText(L"reboot.pending_title");
+            failed.body = LangText(L"reboot.clear_failed");
+            failed.buttons = {LangText(L"common.ok")};
+            failed.cancelIndex = 0;
+            failed.defaultIndex = 0;
+            w_.ShowDialog(failed);
+            return;
+        }
     }
 
     const ValidationResult vr = App::Get().Validate(path);
@@ -288,6 +299,29 @@ void WelcomePage::OnBrowse() {
     dlg->Release();
 }
 
+bool WelcomePage::IsDefaultInstallPath(const std::wstring& path) const {
+    // Test hook: lets a smoke test point this at a temp directory without touching the real default.
+    wchar_t overrideDir[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"GGR_DEFAULT_INSTALL_DIR", overrideDir, MAX_PATH) > 0 &&
+        lstrcmpiW(path.c_str(), overrideDir) == 0) {
+        return true;
+    }
+    const std::wstring productDir = App::Get().ProductDir();
+    wchar_t local[MAX_PATH] = {};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local))) {
+        const std::wstring userDefault = std::wstring(local) + L"\\Programs\\" + productDir;
+        if (lstrcmpiW(path.c_str(), userDefault.c_str()) == 0) return true;
+    }
+    wchar_t programFiles[MAX_PATH] = {};
+    DWORD n = GetEnvironmentVariableW(L"ProgramW6432", programFiles, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) n = GetEnvironmentVariableW(L"ProgramFiles", programFiles, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) {
+        const std::wstring machineDefault = std::wstring(programFiles) + L"\\" + productDir;
+        if (lstrcmpiW(path.c_str(), machineDefault.c_str()) == 0) return true;
+    }
+    return false;
+}
+
 bool WelcomePage::HasPendingRebootDelete(const std::wstring& path) const {
     // Test hook: lets a smoke test model a pending delete without writing HKLM.
     wchar_t fake[MAX_PATH] = {};
@@ -336,6 +370,32 @@ bool WelcomePage::HasPendingRebootDelete(const std::wstring& path) const {
     return false;
 }
 
+bool WelcomePage::TryClearPendingRebootDeletes(const std::wstring& path) const {
+    // Test hook: the smoke test models a pending delete and does not need an elevated child.
+    wchar_t fake[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"GGR_PENDING_DELETE_TEST", fake, MAX_PATH) > 0 &&
+        lstrcmpiW(path.c_str(), fake) == 0) {
+        return true;
+    }
+    wchar_t exe[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, exe, MAX_PATH) == 0) return false;
+    // The elevated child is the same installer with a maintenance marker; /D= must stay last.
+    const std::wstring parameters = L"/CLEARPENDING /D=" + path;
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = exe;
+    info.lpParameters = parameters.c_str();
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info) || !info.hProcess) return false;
+    const DWORD wait = WaitForSingleObject(info.hProcess, 60000);
+    DWORD code = 1;
+    if (wait == WAIT_OBJECT_0) GetExitCodeProcess(info.hProcess, &code);
+    CloseHandle(info.hProcess);
+    return wait == WAIT_OBJECT_0 && code == 0;
+}
+
 bool WelcomePage::ConfirmExit() {
     DialogSpec spec;
     spec.title = LangText(L"confirm.exit_title");
@@ -345,30 +405,6 @@ bool WelcomePage::ConfirmExit() {
     spec.defaultIndex = 0;
     return w_.ShowDialog(spec) == 1;
 }
-
-bool WelcomePage::IsDefaultInstallPath(const std::wstring& path) const {
-    // Test hook: lets a smoke test point this at a temp directory without touching the real default.
-    wchar_t overrideDir[MAX_PATH] = {};
-    if (GetEnvironmentVariableW(L"GGR_DEFAULT_INSTALL_DIR", overrideDir, MAX_PATH) > 0 &&
-        lstrcmpiW(path.c_str(), overrideDir) == 0) {
-        return true;
-    }
-    const std::wstring productDir = App::Get().ProductDir();
-    wchar_t local[MAX_PATH] = {};
-    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local))) {
-        const std::wstring userDefault = std::wstring(local) + L"\\Programs\\" + productDir;
-        if (lstrcmpiW(path.c_str(), userDefault.c_str()) == 0) return true;
-    }
-    wchar_t programFiles[MAX_PATH] = {};
-    DWORD n = GetEnvironmentVariableW(L"ProgramW6432", programFiles, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) n = GetEnvironmentVariableW(L"ProgramFiles", programFiles, MAX_PATH);
-    if (n > 0 && n < MAX_PATH) {
-        const std::wstring machineDefault = std::wstring(programFiles) + L"\\" + productDir;
-        if (lstrcmpiW(path.c_str(), machineDefault.c_str()) == 0) return true;
-    }
-    return false;
-}
-
 
 // The license agreement window, after the path checks passed (specs/004-agreement-dialog FR-002 / FR-003).
 bool WelcomePage::AskAgreement() {

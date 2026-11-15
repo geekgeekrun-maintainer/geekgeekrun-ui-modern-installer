@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, and the 2.3.0 running-product check. Implemented by DuiInstaller.dll 2.3.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v2.3.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, and the 2.6.0 pending-reboot-delete cleanup. Implemented by DuiInstaller.dll 2.6.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v2.6.0）
 
-**Status**: Implemented (DuiInstaller.dll 2.3.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 2.6.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `2.3.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `2.6.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -75,10 +75,10 @@
 
 - 停止轮播与扫光，切换到完成页（关闭按钮恢复可用），模态运行直至用户点击 “立刻启动” / “完成安装” / 关闭。
 - 返回（三次压栈，先 `Pop` 得到动作，2.0.0 起）：
-  1. `launch` | `finish`
+  1. `launch` | `finish` | `close`
   2. `1` | `0`（“查看Readme”，默认勾选）
   3. `1` | `0`（“访问 example.com”，默认勾选）
-- 关闭按钮等同“完成安装”，两个选项按当前勾选状态返回。
+- 关闭按钮返回 `close`（2.4.0）：安装器应直接退出，不执行完成页动作；两个选项固定为 `0`，即使页面上仍勾选。
 - 静默模式不应调用；若调用返回 `finish`、`0`、`0`（静默时不打开任何东西）。
 
 ### `ShowError <message>` — UI 线程
@@ -215,7 +215,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 | 函数 | 1.x | 2.0.0 |
 |------|-----|-------|
 | `ShowWelcome` | `next` \| `cancel` | 先 `next` \| `cancel`，再 `1` \| `0`（创建桌面快捷方式） |
-| `ShowFinish` | 先动作，再 `1` \| `0`（创建桌面快捷方式） | 先动作，再 `1` \| `0`（查看Readme），再 `1` \| `0`（访问 example.com） |
+| `ShowFinish` | 先动作（`launch` \| `finish` \| `close`），再 `1` \| `0`（创建桌面快捷方式） | 先动作，再 `1` \| `0`（查看Readme），再 `1` \| `0`（访问 example.com；`close` 时两者均为 `0`） |
 
 - “创建桌面快捷方式”从完成页移到首页（`welcome.xml` 的 `chk_shortcut`），快捷方式改在安装区段内创建，回滚时一并删除。
 - 完成页的 `chk_shortcut` 换成 `chk_readme`、`chk_website`；由脚本在钩子点 6 之后打开 `$INSTDIR\readme.txt`（当前用户安装用记事本；所有用户安装经 Explorer 用默认编辑器，避免以管理员身份运行）与网址
@@ -233,11 +233,12 @@ specs/004-agreement-dialog/contracts/agreement-page.md。测试开关：`DUI_AGR
 
 - `RegisterCallback "agreement" <addr>`：插件在显示用户协议窗口之前同步调用；NSIS 函数把 `$R9` 设为 `skip` 时不显示协议、
   `ShowWelcome` 直接返回 `next`。未注册或返回其它值时行为同 2.0.0。
-- 本项目的用法（`installer.nsi` 的 `DuiAgreementCheck`）：`~/ABCD_INSTALLED_FLAG.txt`（`$PROFILE\${PRODUCT_NAME}_INSTALLED_FLAG.txt`）
-  的内容包含字符串 `1234`（`INSTALLED_FLAG_TOKEN`）时返回 `skip`；文件不存在、无法读取或不含该字符串时返回 `show`。
-  该文件在安装区段最后写入（内容即 `1234`），安装失败回滚时删除；卸载时随用户配置处理：勾选“保留所有配置”（静默卸载
-  总是保留）时保留，否则删除。
-- 测试构建（`TEST_HOOKS`）从环境变量 `ABCD_FLAG_DIR` 读取标记文件所在目录，冒烟测试不会碰到真实的主目录。
+- 本项目的用法（`installer.nsi` 的 `DuiAgreementCheck`）：应用首次运行标志
+  `~/.geekgeekrun/storage/ui-first-launch-notice-flag` 存在时返回 `skip`，不存在时返回 `show`
+  （specs/013-agreement-follows-first-run-flag）。安装状态与
+  `~/ABCD_INSTALLED_FLAG.txt`（`$PROFILE\${PRODUCT_NAME}_INSTALLED_FLAG.txt`）都不再参与该判断；
+  后者仍作为安装成功标记写入/删除，并随用户配置保留或删除（004 FR-020）。
+- 测试构建（`TEST_HOOKS`）用 `GGR_FLAG_DIR` 重定向前者，`ABCD_FLAG_DIR` 仍用于旧标记文件目录。
 - `GetVersion` 返回 `2.1.0`。
 
 ## v2.2.0：安装范围与路径锁定（只新增）
@@ -256,6 +257,33 @@ specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户�
 - 范围选择行可见时切换范围，会把路径框更新为新范围的默认目录，**但用户手动改过路径后不再覆盖**（FR-031）。
 - 新增控件名：`lbl_path_locked`、`scope_row`、`radio_scope_all`、`radio_scope_current`；新增语言键 `scope.all` / `scope.current`。
 - `GetVersion` 返回 `2.2.0`。
+
+## v2.6.0：清除待重启删除（只新增）
+
+`ClearPendingRebootDeletes <path> -> ok | denied | error`：从 `PendingFileRenameOperations` / `...2` 中
+删除源或目标位于 `<path>` 下的成对条目，保留其它待重启操作。需要进程已提权（写 HKLM）。
+安装器在发现目标目录待删项时询问用户；选“是”会以管理员权限启动自身 `/CLEARPENDING /D=<path>`
+运行该导出，失败则提示重启。只新增导出，不改变已有函数。
+
+- `GetVersion` 返回 `2.6.0`。
+
+## v2.5.0：锁诊断（只新增）
+
+`WhoLocks <path>` 使用 Windows Restart Manager 查询当前持有该文件的进程，返回
+`pid|image;pid|image`（没有则为空串）。卸载器在删除文件失败时调用它，把结果追加到
+`~/.geekgeekrun/log/uninstall-lock.log`；测试构建用 `GGR_LOCK_LOG` 重定向前者。只读，不改变已有函数。
+
+- `GetVersion` 返回 `2.5.0`。
+
+## v2.4.0：完成页关闭动作（只新增）
+
+完成页（`ShowFinish`）的动作值增加 `close`：右上角关闭按钮或窗口被外部关闭时返回它，两个选项固定为 `0`。
+安装脚本收到 `close` 时只调用 `Close`，不执行 `finish_closed` 钩子、Readme / 网站 / 启动动作；
+“立刻启动 / 完成安装”行为不变。返回压栈顺序不变。
+
+- 契约测试：`tests/contract/Contract.Tests.ps1` 的 `GetVersion`；
+- 冒烟：`tests/smoke/UiFlow.Tests.ps1` 的完成页 X 用例。
+- `GetVersion` 返回 `2.4.0`。
 
 ## v2.3.0：产品运行检查（只新增）
 
@@ -292,4 +320,4 @@ specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户�
 - 新增语言键：`product.running.title`、`product.running.body`、`product.running.un.body`、`product.running.waiting`、
   `running.btn.cancel`、`running.btn.kill`、`running.btn.quit`、`running.btn.retry`。
 - 契约测试：`tests/contract/running.nsi`；冒烟测试：`tests/smoke/RunningApp.Tests.ps1`。
-- `GetVersion` 返回 `2.3.0`。
+- 本版本发布时 `GetVersion` 返回 `2.3.0`（当前版本见文首）。
