@@ -13,9 +13,9 @@ $script:UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstal
 # imports this module, so clearing it here gives each file a clean slate.
 Remove-Item $script:UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
 
-# ~/ABCD_INSTALLED_FLAG.txt (004 agreement skip): test builds put it in ABCD_FLAG_DIR instead of the home folder.
-# Every process started by the tests inherits this session folder (silent installs / uninstalls); Start-Installer
-# gives each UI launch a fresh folder, so a flag left by an earlier test never skips the agreement by accident.
+# ~/ABCD_INSTALLED_FLAG.txt (install marker; specs/009 no longer uses it to skip the agreement): test builds
+# put it in ABCD_FLAG_DIR instead of the home folder. Every process started by the tests inherits this session
+# folder (silent installs / uninstalls); Start-Installer gives each UI launch a fresh folder.
 function New-FlagDir { Join-Path ([IO.Path]::GetTempPath()) ('abcd-flag-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
 $env:ABCD_FLAG_DIR = New-FlagDir
 # ~/.geekgeekrun/storage/ui-first-launch-notice-flag (008): test builds take the ~ stand-in from

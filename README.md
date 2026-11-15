@@ -66,7 +66,10 @@ WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控�
 模态框，而机器级安装必然提权（见 `AgreementWindow::StartEngine`）。每一条款都勾选后，
 “我已经阅读，并同意上方协议全部内容”才会继续安装；否则网页高亮未勾选的条款并提示剩余条数。网页与原生窗口的接口
 （全局方法 `checkAgreement()`）见 [contracts/agreement-page.md](specs/004-agreement-dialog/contracts/agreement-page.md)。
-安装成功后在 `~` 写入 `ABCD_INSTALLED_FLAG.txt`（内容 `1234`；卸载时随“保留所有配置”保留或删除）；文件内容包含 `1234` 时不再显示用户协议，点击“开始安装”后直接安装。
+安装成功后在 `~` 写入 `ABCD_INSTALLED_FLAG.txt`（内容 `1234`；卸载时随“保留所有配置”保留或删除）。
+是否显示用户协议取决于应用的首次运行标志 `~/.geekgeekrun/storage/ui-first-launch-notice-flag`：
+标志存在时（应用已完成首次运行流程，或本安装器在同意后写入）不再显示；标志缺失时，全新安装和升级都显示。
+安装状态与该标记文件都不再参与该判断。
 WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmake`，构建时从本机 NuGet 缓存或 nuget.org 获取并校验）。
 
 完成页默认勾选“查看Readme”“访问 example.com”，点击“立刻启动 / 完成安装”后用记事本打开 `readme.txt`（当前用户模式；

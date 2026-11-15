@@ -62,10 +62,11 @@ Target x86-unicode
     !define PRODUCT_ID "${PRODUCT_NAME}"
   !endif
 !endif
-; ~/ABCD_INSTALLED_FLAG.txt: written after a successful install, deleted by the uninstaller. While it exists the
-; installer does not show the license agreement (callback "agreement", DuiAgreementCheck).
+; ~/ABCD_INSTALLED_FLAG.txt: written after a successful install, deleted by the uninstaller (with the configuration).
+; It is a compatibility marker only: whether the agreement is shown follows the app's first-run flag
+; (DuiAgreementCheck, specs/013), not this file.
 !define INSTALLED_FLAG_NAME "${PRODUCT_NAME}_INSTALLED_FLAG.txt"
-!define INSTALLED_FLAG_TOKEN "1234"   ; written by the installer; the agreement is skipped only when the file contains it
+!define INSTALLED_FLAG_TOKEN "1234"   ; written by the installer; no longer read by DuiAgreementCheck
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_ID}"
 
 Name "${PRODUCT_NAME}"
@@ -250,56 +251,19 @@ FunctionEnd
 
 !ifndef BASELINE
 ; Callback "agreement" (contract 2.1.0): called by DuiInstaller after "开始安装" passed the path checks, right before
-; the agreement window. Out: $R9 = skip (the installed flag contains ${INSTALLED_FLAG_TOKEN}: continue without the
-; agreement) | show (missing, unreadable, or without the token).
+; the agreement window. Out: $R9 = skip (the app's first-run flag exists: the user already accepted the terms) |
+; show (no agreement record).
 Function DuiAgreementCheck
-  Push $0
-  Push $1
-  Push $2
-  Push $3
-  Push $4
-  Push $5
   StrCpy $R9 "show"
   StrCpy $AgreementSkipped "0"
-  ; An upgrade is not a fresh install: the user accepted the terms when they installed the old
-  ; version, and the old flag file may never have existed for the early package (FR-023).
-  ${If} $LegacyFound == "1"
+  ; specs/013-agreement-follows-first-run-flag: the app's first-run flag is the user's agreement record.
+  ; It is written by the app after the first-run flow and by this installer after an accepted agreement.
+  ; The install state and the legacy GeekGeekRun_INSTALLED_FLAG.txt no longer decide this: a reinstall /
+  ; upgrade with the flag missing must show the agreement again.
+  ${If} ${FileExists} "$FirstRunFlag"
     StrCpy $R9 "skip"
     StrCpy $AgreementSkipped "1"
-    Goto done
   ${EndIf}
-  StrLen $4 "${INSTALLED_FLAG_TOKEN}"
-  ClearErrors
-  FileOpen $0 "$InstalledFlag" r
-  ${IfNot} ${Errors}
-    ${Do}
-      ClearErrors
-      FileRead $0 $1           ; one line (or 1024 characters) at a time
-      ${If} ${Errors}
-        ${Break}
-      ${EndIf}
-      StrLen $2 $1
-      IntOp $2 $2 - $4         ; last start position of a match
-      StrCpy $3 0
-      ${DoWhile} $3 <= $2
-        StrCpy $5 $1 $4 $3     ; substring at offset $3
-        ${If} $5 == "${INSTALLED_FLAG_TOKEN}"
-          StrCpy $R9 "skip"
-          StrCpy $AgreementSkipped "1"
-          ${Break}
-        ${EndIf}
-        IntOp $3 $3 + 1
-      ${Loop}
-    ${LoopUntil} $R9 == "skip"
-    FileClose $0
-  ${EndIf}
-done:
-  Pop $5
-  Pop $4
-  Pop $3
-  Pop $2
-  Pop $1
-  Pop $0
 FunctionEnd
 !endif
 
