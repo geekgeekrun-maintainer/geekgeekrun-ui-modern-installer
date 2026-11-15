@@ -16,8 +16,8 @@
 | id | zh-CN | en-US |
 |----|-------|-------|
 | `license.title`（保留） | 用户协议 | License Agreement |
-| `agreement.disagree` | 我不同意上方协议(D) | I do not agree (D) |
-| `agreement.agree` | 我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(A) | I have read and accept the risks above, and choose to continue (A) |
+| `agreement.disagree` | 我不同意上方协议(&D) | I do not agree (&D) |
+| `agreement.agree` | 我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(&A) | I have read and accept the risks above, and choose to continue (&A) |
 | `agreement.toast` | 您还有{n}条没有读完，读完就打勾标记一下吧 | {n} item(s) not read yet. Check each one once you have read it. |
 | `agreement.clause` | 条款 {n} | Clause {n} |
 | `agreement.err` | 无法显示用户协议 | Unable to display the License Agreement |

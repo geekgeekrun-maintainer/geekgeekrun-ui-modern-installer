@@ -60,8 +60,8 @@
   <Text id="running.btn.retry" value="&amp;Retry" />
 
   <Text id="license.title" value="License Agreement" />
-  <Text id="agreement.disagree" value="I do not agree (D)" />
-  <Text id="agreement.agree" value="I have read and accept the risks above, and choose to continue (A)" />
+  <Text id="agreement.disagree" value="I do not agree (&amp;D)" />
+  <Text id="agreement.agree" value="I have read and accept the risks above, and choose to continue (&amp;A)" />
   <Text id="agreement.toast" value="{n} item(s) not read yet. Check each one once you have read it." />
   <Text id="agreement.clause" value="Clause {n}" />
   <Text id="agreement.err" value="Unable to display the License Agreement" />
