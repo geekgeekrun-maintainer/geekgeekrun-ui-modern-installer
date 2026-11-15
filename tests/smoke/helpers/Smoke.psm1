@@ -18,6 +18,9 @@ Remove-Item $script:UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
 # gives each UI launch a fresh folder, so a flag left by an earlier test never skips the agreement by accident.
 function New-FlagDir { Join-Path ([IO.Path]::GetTempPath()) ('abcd-flag-' + [guid]::NewGuid().ToString('N').Substring(0, 8)) }
 $env:ABCD_FLAG_DIR = New-FlagDir
+# ~/.geekgeekrun/storage/ui-first-launch-notice-flag (008): test builds take the ~ stand-in from
+# GGR_FLAG_DIR, so agreeing in a smoke run never writes the real home folder.
+$env:GGR_FLAG_DIR = New-FlagDir
 
 function Get-TestInstaller {
     param([switch] $Slow, [switch] $Hooks)
@@ -255,6 +258,7 @@ function Start-Installer {
     }
     $Environment = $Environment.Clone()
     if (-not $Environment.ContainsKey('ABCD_FLAG_DIR')) { $Environment.ABCD_FLAG_DIR = New-FlagDir }
+    if (-not $Environment.ContainsKey('GGR_FLAG_DIR')) { $Environment.GGR_FLAG_DIR = New-FlagDir }
     Start-ProcessDirect -FilePath $Path -Arguments $Arguments -Environment $Environment -PassThru
 }
 

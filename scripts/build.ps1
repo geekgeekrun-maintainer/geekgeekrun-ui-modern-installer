@@ -33,7 +33,10 @@ param(
     # does not sign: a release is packaged without this switch.
     [switch] $Sign,
     # Use this certificate instead (a real one for release builds); implies signing.
-    [string] $SignThumbprint
+    [string] $SignThumbprint,
+    # Product agreement page built by the product repo (page.html or its folder). Its folder replaces
+    # ui/skin/agreement in the skin; without it the demo page is used (specs/008-product-agreement-page).
+    [string] $AgreementPage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,9 +62,20 @@ if (-not (Test-Path (Join-Path $root 'third_party\duilib\DuiLib\UIlib.h'))) {
     if ($LASTEXITCODE) { throw 'git submodule update failed' }
 }
 
-if (-not $InstallerOnly) {
+$agreementPagePath = ''
+if ($AgreementPage) {
+    if (-not (Test-Path -LiteralPath $AgreementPage)) { throw "Agreement page not found: $AgreementPage" }
+    $agreementPagePath = (Resolve-Path -LiteralPath $AgreementPage).Path
+}
+
+# A changed agreement page has to be re-packed into the skin, so -InstallerOnly cannot skip CMake then.
+if (-not $InstallerOnly -or $agreementPagePath) {
     Step "CMake configure ($preset)"
-    & $cmake --preset $preset -S $root
+    $configureArgs = @('--preset', $preset, '-S', $root)
+    # Always pass it: an empty value clears a page chosen by an earlier build, otherwise the CMake cache
+    # would keep injecting that product page into later demo builds.
+    $configureArgs += "-DAGREEMENT_PAGE=$agreementPagePath"
+    & $cmake @configureArgs
     if ($LASTEXITCODE) { throw 'CMake configure failed' }
 
     Step "CMake build ($Config)"

@@ -44,6 +44,30 @@ bool ReadText(const std::wstring& name, std::wstring& out) {
     return true;
 }
 
+bool ReadEntries(const std::wstring& prefix, std::vector<SkinEntry>& out) {
+    HZIP hz = static_cast<HZIP>(CPaintManagerUI::GetResourceZipHandle());
+    if (!hz) return false;
+    ZIPENTRY count{};
+    if (GetZipItem(hz, -1, &count) != 0) return false;
+    bool found = false;
+    for (int i = 0; i < count.index; ++i) {
+        ZIPENTRY ze{};
+        if (GetZipItem(hz, i, &ze) != 0) continue;
+        if (ze.attr & FILE_ATTRIBUTE_DIRECTORY) continue;
+        const std::wstring name = ze.name;
+        if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0) continue;
+        if (ze.unc_size <= 0) continue;
+        SkinEntry entry;
+        entry.name = name;
+        entry.bytes.resize(static_cast<size_t>(ze.unc_size));
+        const ZRESULT r = UnzipItem(hz, i, entry.bytes.data(), static_cast<unsigned int>(entry.bytes.size()));
+        if (r != 0 && r != 0x00000600) continue;  // ZR_OK / ZR_MORE
+        out.push_back(std::move(entry));
+        found = true;
+    }
+    return found;
+}
+
 bool LoadLanguage(int langId, const std::wstring& productName) {
     std::wstring xml;
     int lang = langId;

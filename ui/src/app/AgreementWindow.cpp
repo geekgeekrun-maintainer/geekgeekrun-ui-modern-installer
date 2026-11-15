@@ -4,6 +4,11 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 
+#include <algorithm>
+#include <filesystem>
+#include <system_error>
+#include <vector>
+
 #include "a11y/AccessibleWindow.h"
 #include "app/Log.h"
 #include "app/ModalLoop.h"
@@ -40,6 +45,31 @@ bool WriteUtf8(const std::wstring& path, const std::wstring& text) {
     CloseHandle(f);
     return ok;
 }
+
+bool ReadUtf8(const std::vector<BYTE>& bytes, std::wstring& out) {
+    size_t offset = 0;
+    if (bytes.size() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) offset = 3;
+    const char* src = reinterpret_cast<const char*>(bytes.data()) + offset;
+    const int len = static_cast<int>(bytes.size() - offset);
+    const int n = MultiByteToWideChar(CP_UTF8, 0, src, len, nullptr, 0);
+    out.assign(static_cast<size_t>(n), L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, src, len, out.data(), n);
+    return true;
+}
+
+bool WriteBytes(const std::wstring& path, const std::vector<BYTE>& bytes) {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool ok = bytes.empty() || (WriteFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
+                                      written == bytes.size());
+    CloseHandle(f);
+    return ok;
+}
+
+// Puts the whole agreement/ folder of the skin on disk under $PLUGINSDIR\agreement before showing it:
+// the page is a multi-file build (page.html + JS/CSS), so it cannot be served straight from the zip.
+std::wstring AgreementDir(const std::wstring& pluginDir) { return pluginDir + L"\\agreement"; }
 }  // namespace
 
 AgreementWindow::Result AgreementWindow::Show(HWND owner) {
@@ -93,33 +123,72 @@ AgreementWindow::Result AgreementWindow::Run(HWND owner) {
     if (IsWindow(m_hWnd)) DestroyWindow(m_hWnd);
     a11y::SetActiveWindow(previousAcc_);
     SetForegroundWindow(owner);
-    DeleteFileW((pluginDir_ + L"\\agreement.html").c_str());
+    std::error_code cleanupError;
+    std::filesystem::remove_all(AgreementDir(pluginDir_), cleanupError);
+    DeleteFileW((pluginDir_ + L"\\agreement.html").c_str());  // a page written by an older build
     return result_ == Result::None ? Result::Declined : result_;
 }
 
 bool AgreementWindow::WritePage() {
-    std::wstring page, body;
-    if (!skin::ReadText(L"agreement/page.html", page)) return false;
+    std::vector<skin::SkinEntry> entries;
+    if (!skin::ReadEntries(L"agreement/", entries)) return false;
+
+    const std::wstring dir = AgreementDir(pluginDir_);
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+
     const int lang = skin::CurrentLanguage();
-    if (!skin::ReadText(L"agreement/" + std::to_wstring(lang) + L".html", body) && !skin::ReadText(L"agreement/1033.html", body))
-        return false;
     const std::wstring product = core::HtmlEscape(App::Get().ProductName());
-    body = core::ComposeAgreementPage(body, {{L"product", product}});
-    page = core::ComposeAgreementPage(page, {
+    // The product page (landing-page build) is self-contained and has no body fragment; the demo page
+    // still ships agreement/<lang>.html. Both are supported.
+    const skin::SkinEntry* body = nullptr;
+    const std::wstring localized = L"agreement/" + std::to_wstring(lang) + L".html";
+    for (const auto& entry : entries) {
+        if (entry.name == localized) { body = &entry; break; }
+    }
+    if (!body) {
+        for (const auto& entry : entries) {
+            if (entry.name == L"agreement/1033.html") { body = &entry; break; }
+        }
+    }
+
+    std::vector<std::pair<std::wstring, std::wstring>> pageVars = {
         {L"lang", lang == 2052 ? L"zh-CN" : L"en"},
         {L"motion", UiState::TransitionsEnabled() ? L"motion" : L"no-motion"},
         {L"title", core::HtmlEscape(LangText(L"license.title"))},
         {L"toast", core::HtmlEscape(LangText(L"agreement.toast"))},
         {L"clause_label", core::HtmlEscape(LangText(L"agreement.clause"))},
         {L"product", product},
-        {L"body", body},
-    });
-    const std::wstring path = pluginDir_ + L"\\agreement.html";
-    if (!WriteUtf8(path, page)) return false;
+    };
+
+    bool wrotePage = false;
+    for (const auto& entry : entries) {
+        std::wstring rel = entry.name.substr(std::wstring(L"agreement/").size());
+        std::replace(rel.begin(), rel.end(), L'/', L'\\');
+        const std::wstring path = dir + L"\\" + rel;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
+        if (entry.name == L"agreement/page.html") {
+            std::wstring page;
+            if (!ReadUtf8(entry.bytes, page)) return false;
+            if (body) {
+                std::wstring bodyText;
+                if (!ReadUtf8(body->bytes, bodyText)) return false;
+                pageVars.emplace_back(L"body", core::ComposeAgreementPage(bodyText, {{L"product", product}}));
+            }
+            if (!WriteUtf8(path, core::ComposeAgreementPage(page, pageVars))) return false;
+            wrotePage = true;
+        } else if (!WriteBytes(path, entry.bytes)) {
+            return false;
+        }
+    }
+    if (!wrotePage) return false;
+
     wchar_t url[2084] = {};
     DWORD len = 2084;
-    if (FAILED(UrlCreateFromPathW(path.c_str(), url, &len, 0))) return false;
+    if (FAILED(UrlCreateFromPathW((dir + L"\\page.html").c_str(), url, &len, 0))) return false;
     url_ = url;
+    url_ += L"#/term-of-use";  // the landing-page route; the demo page ignores the hash
     Log(L"agreement: page %s", url_.c_str());
     return true;
 }

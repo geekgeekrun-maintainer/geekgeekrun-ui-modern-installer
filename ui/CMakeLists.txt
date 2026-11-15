@@ -9,11 +9,26 @@ file(GLOB_RECURSE DUIINSTALLER_SOURCES CONFIGURE_DEPENDS
 
 # Skin: ui/skin/** -> build/<preset>/skin.zip -> embedded as RCDATA.
 set(SKIN_ZIP "${CMAKE_BINARY_DIR}/skin.zip")
+# Product agreement page built by the product repo (specs/008-product-agreement-page). Its folder
+# replaces ui/skin/agreement entirely; empty keeps the demo page for test builds.
+set(AGREEMENT_PAGE "" CACHE FILEPATH "Product agreement page.html; its folder replaces ui/skin/agreement")
 file(GLOB_RECURSE SKIN_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/skin/*")
+set(PACK_SKIN_ARGS
+  -SkinDir "${CMAKE_CURRENT_SOURCE_DIR}/skin"
+  -OutFile "${SKIN_ZIP}")
+if(AGREEMENT_PAGE)
+  if(NOT EXISTS "${AGREEMENT_PAGE}")
+    message(FATAL_ERROR "AGREEMENT_PAGE does not exist: ${AGREEMENT_PAGE}")
+  endif()
+  list(APPEND PACK_SKIN_ARGS -AgreementPage "${AGREEMENT_PAGE}")
+  get_filename_component(AGREEMENT_DIR "${AGREEMENT_PAGE}" DIRECTORY)
+  file(GLOB_RECURSE AGREEMENT_FILES CONFIGURE_DEPENDS "${AGREEMENT_DIR}/*")
+  list(APPEND SKIN_FILES ${AGREEMENT_FILES} "${AGREEMENT_PAGE}")
+endif()
 add_custom_command(
   OUTPUT "${SKIN_ZIP}"
   COMMAND powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_SOURCE_DIR}/scripts/pack-skin.ps1"
-          -SkinDir "${CMAKE_CURRENT_SOURCE_DIR}/skin" -OutFile "${SKIN_ZIP}"
+          ${PACK_SKIN_ARGS}
   DEPENDS ${SKIN_FILES} "${CMAKE_SOURCE_DIR}/scripts/pack-skin.ps1"
   COMMENT "Packing skin.zip"
   VERBATIM)

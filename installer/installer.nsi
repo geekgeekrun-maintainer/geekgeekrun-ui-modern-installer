@@ -178,6 +178,9 @@ Var DesktopShortcut   ; 1 | 0  welcome page checkbox (always 1 when silent, FR-0
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
 Var InstalledFlag ; full path of ${INSTALLED_FLAG_NAME} ($PROFILE, i.e. ~)
 Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
+Var AgreementSkipped  ; 1 when callback "agreement" said the terms were already accepted
+Var AgreementAccepted ; 1 when this run's welcome flow accepted the agreement (never in silent mode)
+Var FirstRunFlag      ; full path of ~/.geekgeekrun/storage/ui-first-launch-notice-flag
 
 ; $InstalledFlag = $PROFILE\${INSTALLED_FLAG_NAME}. Test builds take the folder from ABCD_FLAG_DIR when set, so the
 ; smoke tests never touch the real home folder (tests/smoke/helpers/Smoke.psm1). Uses $0.
@@ -188,6 +191,18 @@ Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
     ${If} $0 != ""
       CreateDirectory "$0"
       StrCpy $InstalledFlag "$0\${INSTALLED_FLAG_NAME}"
+    ${EndIf}
+  !endif
+!macroend
+
+; $FirstRunFlag = ~/.geekgeekrun/storage/ui-first-launch-notice-flag (the app's first-run gate).
+; Test builds take the root from GGR_FLAG_DIR so smoke tests never touch the real home folder.
+!macro DuiInitFirstRunFlagPath
+  StrCpy $FirstRunFlag "$PROFILE\.geekgeekrun\storage\ui-first-launch-notice-flag"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $0 GGR_FLAG_DIR
+    ${If} $0 != ""
+      StrCpy $FirstRunFlag "$0\storage\ui-first-launch-notice-flag"
     ${EndIf}
   !endif
 !macroend
@@ -225,7 +240,10 @@ Function .onInit
     ${EndIf}
   !endif
   StrCpy $DesktopShortcut "1"
+  StrCpy $AgreementSkipped "0"
+  StrCpy $AgreementAccepted "0"
   !insertmacro DuiInitFlagPath
+  !insertmacro DuiInitFirstRunFlagPath
   ${DuiHookInit}
   ${DuiHookSetShortcut} $DesktopShortcut
 FunctionEnd
@@ -242,10 +260,12 @@ Function DuiAgreementCheck
   Push $4
   Push $5
   StrCpy $R9 "show"
+  StrCpy $AgreementSkipped "0"
   ; An upgrade is not a fresh install: the user accepted the terms when they installed the old
   ; version, and the old flag file may never have existed for the early package (FR-023).
   ${If} $LegacyFound == "1"
     StrCpy $R9 "skip"
+    StrCpy $AgreementSkipped "1"
     Goto done
   ${EndIf}
   StrLen $4 "${INSTALLED_FLAG_TOKEN}"
@@ -265,6 +285,7 @@ Function DuiAgreementCheck
         StrCpy $5 $1 $4 $3     ; substring at offset $3
         ${If} $5 == "${INSTALLED_FLAG_TOKEN}"
           StrCpy $R9 "skip"
+          StrCpy $AgreementSkipped "1"
           ${Break}
         ${EndIf}
         IntOp $3 $3 + 1
@@ -349,6 +370,11 @@ Function WelcomeCreate
     ${If} $0 == "cancel"
       DuiInstaller::Close
       Quit
+    ${EndIf}
+    ; "next" means the agreement was shown and accepted - unless it was skipped because this user already
+    ; accepted it (upgrades / the installed flag). Only an explicit acceptance creates the app's flag.
+    ${If} $AgreementSkipped != "1"
+      StrCpy $AgreementAccepted "1"
     ${EndIf}
     ; The selector may have changed the range; an existing install always wins (FR-006).
     !ifndef BASELINE
@@ -707,6 +733,20 @@ Section "Install" SEC_INSTALL
     StrCpy $DuiWroteFlag "1"
     FileWrite $9 "${INSTALLED_FLAG_TOKEN}"
     FileClose $9
+  ${EndIf}
+
+  ; The app's first-run agreement gate (specs/008-product-agreement-page). Silent installs never showed
+  ; the agreement, so they must not claim the user accepted it; a skipped one was accepted earlier.
+  ${IfNot} ${Silent}
+  ${AndIf} $AgreementAccepted == "1"
+    ${GetParent} "$FirstRunFlag" $0
+    CreateDirectory "$0"
+    ClearErrors
+    FileOpen $9 "$FirstRunFlag" w
+    ${IfNot} ${Errors}
+      FileWrite $9 "${PRODUCT_VERSION}"
+      FileClose $9
+    ${EndIf}
   ${EndIf}
   FileClose $DuiLog
 SectionEnd
