@@ -64,7 +64,8 @@ git submodule update --init --recursive
 WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控件（测试开关 `DUI_AGREEMENT_ENGINE=ie`）。
 **进程是提权的时候直接用 IE**：WebView2 不支持在提权进程里运行，会弹出「无法读取和写入其数据目录」的
 模态框，而机器级安装必然提权（见 `AgreementWindow::StartEngine`）。每一条款都勾选后，
-“我已经阅读，并同意上方协议全部内容”才会继续安装；否则网页高亮未勾选的条款并提示剩余条数。网页与原生窗口的接口
+“我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(A)”才会继续安装；否则网页高亮未勾选的条款并提示剩余条数。
+点击“我不同意上方协议(D)”、关闭或按 Esc 会先弹出“退出安装”确认（否返回首页，是退出安装）。网页与原生窗口的接口
 （全局方法 `checkAgreement()`）见 [contracts/agreement-page.md](specs/004-agreement-dialog/contracts/agreement-page.md)。
 安装成功后在 `~` 写入 `ABCD_INSTALLED_FLAG.txt`（内容 `1234`；卸载时随“保留所有配置”保留或删除）。
 是否显示用户协议取决于应用的首次运行标志 `~/.geekgeekrun/storage/ui-first-launch-notice-flag`：

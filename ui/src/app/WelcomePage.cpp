@@ -134,13 +134,7 @@ void WelcomePage::Enter(const std::wstring& initialPath) {
     w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });
     w_.SetKeyHandler([this](WPARAM k) { return OnKey(k); });
     w_.SetCloseHandler([this] {
-        DialogSpec spec;
-        spec.title = LangText(L"confirm.exit_title");
-        spec.body = LangText(L"confirm.exit");
-        spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
-        spec.cancelIndex = 0;
-        spec.defaultIndex = 0;
-        if (w_.ShowDialog(spec) == 1) result_ = Result::Cancel;
+        if (ConfirmExit()) result_ = Result::Cancel;
     });
     w_.ShowPage(InstallerWindow::Page::Welcome);
 }
@@ -265,6 +259,16 @@ void WelcomePage::OnBrowse() {
     dlg->Release();
 }
 
+bool WelcomePage::ConfirmExit() {
+    DialogSpec spec;
+    spec.title = LangText(L"confirm.exit_title");
+    spec.body = LangText(L"confirm.exit");
+    spec.buttons = {LangText(L"common.no"), LangText(L"common.yes")};
+    spec.cancelIndex = 0;
+    spec.defaultIndex = 0;
+    return w_.ShowDialog(spec) == 1;
+}
+
 // The license agreement window, after the path checks passed (specs/004-agreement-dialog FR-002 / FR-003).
 bool WelcomePage::AskAgreement() {
     if (agreed_) return true;
@@ -279,7 +283,10 @@ bool WelcomePage::AskAgreement() {
         ShowError(LangText(L"agreement.err"));  // FR-016: no way around the agreement
         return false;
     default:
-        return false;  // "I do not agree" / close / Esc: stay on the welcome page (FR-011)
+        // "I do not agree" / close / Esc / Alt+D: ask before cancelling the whole install (specs/014).
+        // "否" stays on the welcome page; "是" cancels the install without writing anything.
+        if (ConfirmExit()) result_ = Result::Cancel;
+        return false;
     }
 }
 

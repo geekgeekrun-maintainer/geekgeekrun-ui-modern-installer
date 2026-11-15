@@ -14,8 +14,11 @@ public:
     struct Callbacks {
         std::function<void()> ready;            // the page has loaded: checkAgreement() can be called
         std::function<void()> failed;           // the engine cannot show the page (may come asynchronously)
-        std::function<void()> escape;           // Esc pressed inside the page
+        std::function<void()> escape;           // Esc pressed inside the page (decline)
+        std::function<void()> agree;            // Alt+A inside the page (same as the agree button)
         std::function<void(bool forward)> tabOut;  // Tab / Shift+Tab left the page
+        // The page asked to open an external URL (ggr-open-external:<url>); the navigation is already cancelled.
+        std::function<void(const std::wstring&)> external;
     };
     virtual ~WebPane() = default;
 

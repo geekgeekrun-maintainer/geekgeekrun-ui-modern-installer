@@ -21,9 +21,9 @@
     <VerticalLayout name="web_host" bkcolor="#FFFFFFFF" accname="a11y.agreement_page" />
     <HorizontalLayout name="agreement_buttons" height="72" bkcolor="#FFF5F5F5" inset="0,17,28,17" childpadding="14">
       <Control />
-      <GradientButton name="btn_disagree" width="176" style="outline" radius="6" font="1" textcolor="#FF333333"
+      <GradientButton name="btn_disagree" width="190" style="outline" radius="6" font="1" textcolor="#FF333333"
                       resourcetext="true" text="agreement.disagree" accname="@text" />
-      <GradientButton name="btn_agree" width="300" style="fill" radius="6" font="1" textcolor="#FFFFFFFF"
+      <GradientButton name="btn_agree" width="480" style="fill" radius="6" font="1" textcolor="#FFFFFFFF"
                       resourcetext="true" text="agreement.agree" accname="@text" />
     </HorizontalLayout>
   </VerticalLayout>

@@ -82,8 +82,19 @@ public:
     }
 
     // CWebBrowserEventHandler
-    void BeforeNavigate2(CWebBrowserUI*, IDispatch*, VARIANT*&, VARIANT*&, VARIANT*&, VARIANT*&, VARIANT*&,
+    void BeforeNavigate2(CWebBrowserUI*, IDispatch*, VARIANT*& url, VARIANT*&, VARIANT*&, VARIANT*&, VARIANT*&,
                          VARIANT_BOOL*& cancel) override {
+        if (url && url->vt == VT_BSTR && url->bstrVal) {
+            const std::wstring target = url->bstrVal;
+            // The page's external links come through as this scheme; cancel the navigation and let the
+            // agreement window open the URL in the user's browser.
+            const std::wstring prefix = L"ggr-open-external:";
+            if (target.size() > prefix.size() && target.compare(0, prefix.size(), prefix) == 0) {
+                *cancel = VARIANT_TRUE;
+                if (cb_.external) cb_.external(target.substr(prefix.size()));
+                return;
+            }
+        }
         if (navigations_++ > 0) *cancel = VARIANT_TRUE;  // only our own page
     }
     void NavigateError(CWebBrowserUI*, IDispatch*, VARIANT*&, VARIANT*&, VARIANT*& status, VARIANT_BOOL*&) override {
@@ -111,8 +122,19 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE TranslateAccelerator(CWebBrowserUI*, LPMSG msg, const GUID*, DWORD) override {
-        if (!msg || msg->message != WM_KEYDOWN) return S_FALSE;
+        if (!msg || (msg->message != WM_KEYDOWN && msg->message != WM_SYSKEYDOWN)) return S_FALSE;
         const bool ctrl = GetKeyState(VK_CONTROL) < 0;
+        const bool alt = GetKeyState(VK_MENU) < 0;
+        // Alt+D / Alt+A mirror the native buttons (specs/014).
+        if (alt && msg->wParam == 'D') {
+            if (cb_.escape) cb_.escape();
+            return S_OK;
+        }
+        if (alt && msg->wParam == 'A') {
+            if (cb_.agree) cb_.agree();
+            return S_OK;
+        }
+        if (msg->message != WM_KEYDOWN) return S_FALSE;
         if (msg->wParam == VK_ESCAPE) {
             if (cb_.escape) cb_.escape();
             return S_OK;

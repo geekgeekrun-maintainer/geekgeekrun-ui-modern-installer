@@ -56,8 +56,8 @@
   <Text id="running.btn.retry" value="重试(&amp;R)" />
 
   <Text id="license.title" value="用户协议" />
-  <Text id="agreement.disagree" value="我不同意上方协议" />
-  <Text id="agreement.agree" value="我已经阅读，并同意上方协议全部内容" />
+  <Text id="agreement.disagree" value="我不同意上方协议(D)" />
+  <Text id="agreement.agree" value="我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(A)" />
   <Text id="agreement.toast" value="您还有{n}条没有读完，读完就打勾标记一下吧" />
   <Text id="agreement.clause" value="条款 {n}" />
   <Text id="agreement.err" value="无法显示用户协议" />

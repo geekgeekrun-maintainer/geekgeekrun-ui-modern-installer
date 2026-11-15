@@ -5,6 +5,7 @@
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <cwchar>
 #include <filesystem>
 #include <system_error>
 #include <vector>
@@ -70,6 +71,42 @@ bool WriteBytes(const std::wstring& path, const std::vector<BYTE>& bytes) {
 // Puts the whole agreement/ folder of the skin on disk under $PLUGINSDIR\agreement before showing it:
 // the page is a multi-file build (page.html + JS/CSS), so it cannot be served straight from the zip.
 std::wstring AgreementDir(const std::wstring& pluginDir) { return pluginDir + L"\\agreement"; }
+
+bool StartsWithNoCase(const std::wstring& text, const wchar_t* prefix) {
+    const int n = static_cast<int>(wcslen(prefix));
+    return text.size() >= static_cast<size_t>(n) &&
+           CompareStringOrdinal(text.c_str(), n, prefix, n, TRUE) == CSTR_EQUAL;
+}
+
+// Opens the page's external link in the user's default browser. Explorer is used instead of ShellExecute:
+// a per-machine install runs elevated, and ShellExecute would start the browser with the admin token.
+// DUI_EXTERNAL_URL_FILE (tests) records the URL instead of launching anything.
+void OpenUrlInBrowser(const std::wstring& url) {
+    if (!StartsWithNoCase(url, L"https://") && !StartsWithNoCase(url, L"http://")) {
+        Log(L"agreement: external URL rejected");
+        return;
+    }
+    const std::wstring record = GetEnv(L"DUI_EXTERNAL_URL_FILE");
+    if (!record.empty()) {
+        WriteUtf8(record, url);
+        Log(L"agreement: external URL recorded");
+        return;
+    }
+    wchar_t windows[MAX_PATH] = {};
+    if (!GetWindowsDirectoryW(windows, MAX_PATH)) return;
+    const std::wstring explorer = std::wstring(windows) + L"\\explorer.exe";
+    std::wstring command = L"\"" + explorer + L"\" \"" + url + L"\"";
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(explorer.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        Log(L"agreement: opening external URL");
+    } else {
+        Log(L"agreement: cannot open external URL (error %lu)", GetLastError());
+    }
+}
 }  // namespace
 
 AgreementWindow::Result AgreementWindow::Show(HWND owner) {
@@ -202,7 +239,9 @@ void AgreementWindow::StartEngine(bool ie) {
     cb.ready = [this] { OnWebReady(); };
     cb.failed = [this] { ::PostMessageW(m_hWnd, kMsgWebFailed, 0, 0); };
     cb.escape = [this] { result_ = Result::Declined; };
+    cb.agree = [this] { OnAgree(); };
     cb.tabOut = [this](bool forward) { FocusButton(forward ? L"btn_disagree" : L"btn_agree"); };
+    cb.external = [](const std::wstring& url) { OpenUrlInBrowser(url); };
     const int scale = static_cast<int>(m_pm.GetDPIObj()->GetScale());
     // WebView2 does not run in an elevated process: the runtime reports it as a data-folder problem
     // and puts up its own modal box, which nobody clicks mid-install. A per-machine install is always
@@ -312,6 +351,19 @@ void AgreementWindow::Notify(TNotifyUI& msg) {
 }
 
 LRESULT AgreementWindow::MessageHandler(UINT uMsg, WPARAM wParam, LPARAM lParam, bool& bHandled) {
+    if (uMsg == WM_SYSKEYDOWN) {
+        // Alt+D / Alt+A mirror the native buttons when focus is on the window or a button (specs/014).
+        if (wParam == 'D') {
+            result_ = Result::Declined;
+            bHandled = true;
+            return 0;
+        }
+        if (wParam == 'A') {
+            OnAgree();
+            bHandled = true;
+            return 0;
+        }
+    }
     if (uMsg == WM_KEYDOWN) {
         if (wParam == VK_ESCAPE) {
             result_ = Result::Declined;  // Esc anywhere = "I do not agree" (FR-011)

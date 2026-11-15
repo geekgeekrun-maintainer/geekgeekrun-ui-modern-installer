@@ -7,7 +7,7 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'helpers\Smoke.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot 'helpers\Uia.psm1') -Force
     $script:installer = Get-TestInstaller
-    $script:agreeName = '我已经阅读，并同意上方协议全部内容'
+    $script:agreeName = '我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(A)'
 
     # Starts the installer, enters the path, clicks "开始安装" and returns the agreement window.
     function script:Open-Agreement([string] $Target, [hashtable] $Environment = @{}) {
@@ -48,7 +48,7 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
             $boxes = Get-AgreementCheckBoxes $s.A
             ($boxes | ForEach-Object { $_.Current.Name }) -join ',' | Should -Be '条款 1,条款 2,条款 3,条款 4,条款 5,条款 6,条款 7'
             Find-UiaElement $s.A '用户协议' | Should -Not -BeNullOrEmpty
-            Find-UiaElement $s.A '我不同意上方协议' | Should -Not -BeNullOrEmpty
+            Find-UiaElement $s.A '我不同意上方协议(D)' | Should -Not -BeNullOrEmpty
             Find-UiaElement $s.A $script:agreeName | Should -Not -BeNullOrEmpty
             Find-UiaElement $s.A '欢迎使用 ABCD' | Should -Not -BeNullOrEmpty   # product name in the page
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
@@ -77,14 +77,15 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
 
-    It '"我不同意上方协议", the close button and Esc keep the welcome page; reopening starts unchecked' {
+    It '"我不同意上方协议(D)", the close button and Esc keep the welcome page; reopening starts unchecked' {
         Remove-TestInstall $script:target
         $s = Open-Agreement $script:target
         try {
             $boxes = Get-AgreementCheckBoxes $s.A
             Set-UiaToggle $boxes[0] $true
-            Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议')
+            Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议(D)')
             Wait-Closed $s
+            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)   # exit confirmation: stay
             Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
             Test-Path $script:target | Should -BeFalse
 
@@ -92,6 +93,7 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
             Get-UiaToggle (Get-AgreementCheckBoxes $s.A)[0] | Should -BeFalse   # FR-011: reset
             Invoke-UiaElement (Find-UiaElement $s.A '关闭对话框')
             Wait-Closed $s
+            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)
 
             Reopen $s
             $h = [IntPtr]$s.A.Current.NativeWindowHandle
@@ -99,7 +101,37 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
             [void][DuiTest.Win32]::PostMessage($h, 0x0100, [IntPtr]0x1B, [IntPtr]1)
             [void][DuiTest.Win32]::PostMessage($h, 0x0101, [IntPtr]0x1B, [IntPtr]0xC0000001)
             Wait-Closed $s
+            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)
             $s.P.HasExited | Should -BeFalse
+            Test-Path $script:target | Should -BeFalse
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+
+    It 'Alt+A accepts after every clause is checked' {
+        Remove-TestInstall $script:target
+        $s = Open-Agreement $script:target
+        try {
+            $boxes = Get-AgreementCheckBoxes $s.A
+            foreach ($b in $boxes) { Set-UiaToggle $b $true }
+            $h = [IntPtr]$s.A.Current.NativeWindowHandle
+            Import-Module (Join-Path $PSScriptRoot 'helpers\Win32.psm1') -Force
+            [void][DuiTest.Win32]::PostMessage($h, 0x0104, [IntPtr][int][char]'A', [IntPtr]0)
+            Wait-Closed $s
+            Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 60 | Should -Not -BeNullOrEmpty
+        } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
+    }
+
+    It 'Alt+D opens the exit confirmation; 否 keeps the welcome page' {
+        Remove-TestInstall $script:target
+        $s = Open-Agreement $script:target
+        try {
+            $h = [IntPtr]$s.A.Current.NativeWindowHandle
+            Import-Module (Join-Path $PSScriptRoot 'helpers\Win32.psm1') -Force
+            [void][DuiTest.Win32]::PostMessage($h, 0x0104, [IntPtr][int][char]'D', [IntPtr]0)
+            Wait-Closed $s
+            Find-UiaElement $s.W '退出安装' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+            Invoke-UiaElement (Find-UiaElement $s.W '否(N)')
+            Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
             Test-Path $script:target | Should -BeFalse
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
@@ -168,34 +200,39 @@ Describe 'Agreement window (IE fallback)' {
         }
     }
 
-    It '"我不同意上方协议" closes the IE agreement and keeps the welcome page' {
+    It '"我不同意上方协议(D)" closes the IE agreement and keeps the welcome page' {
         Remove-TestInstall $script:target
         $s = Open-Agreement $script:target $script:ieEnv
         try {
             Wait-Until { (Get-AgreementEngine $s.A) -eq 'ie' } -TimeoutSec 20 -Message 'IE page'
-            Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议')
+            Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议(D)')
             Wait-Closed $s
+            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)   # exit confirmation: stay
             Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
             Test-Path $script:target | Should -BeFalse
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
 }
 
-Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
-    # Test builds read the flag folder from ABCD_FLAG_DIR, so these tests never touch the real home folder.
+Describe 'Agreement follows ui-first-launch-notice-flag (specs/013)' {
+    # Test builds read the first-run flag folder from GGR_FLAG_DIR and the legacy marker from ABCD_FLAG_DIR.
     BeforeAll {
         $script:target = New-TestTarget 'agree-flag'
         $script:flagDir = New-FlagDir
         $script:flag = Join-Path $script:flagDir 'ABCD_INSTALLED_FLAG.txt'
-        $script:flagEnv = @{ DUI_AUTOMATION = '1'; ABCD_FLAG_DIR = $script:flagDir }
+        $script:ggr = New-FlagDir
+        $script:appFlag = Join-Path $script:ggr 'storage\ui-first-launch-notice-flag'
+        $script:flagEnv = @{ DUI_AUTOMATION = '1'; ABCD_FLAG_DIR = $script:flagDir; GGR_FLAG_DIR = $script:ggr }
     }
     AfterAll {
         Remove-TestInstall $script:target
         Remove-Item $script:flagDir -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item $script:ggr -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    It 'is written by a successful install, with the content "1234"' {
+    It 'is written by a successful install, and the agreement writes the app first-run flag' {
         $script:flag | Should -Not -Exist
+        $script:appFlag | Should -Not -Exist
         $s = Open-Agreement $script:target $script:flagEnv
         try {
             Set-AgreementClauses $s.A
@@ -205,37 +242,48 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
             $s.P.WaitForExit(15000) | Should -BeTrue
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
         Get-Content $script:flag -Raw | Should -Be '1234'
+        $script:appFlag | Should -Exist
     }
 
-    It 'skips the agreement while the flag contains "1234"' {
-        Set-Content $script:flag 'installed: 1234 (any text around it)'
-        $p = Start-Installer $script:installer -Environment $script:flagEnv
+    It 'skips the agreement when the app first-run flag exists' {
+        # The previous case installed $target and wrote the app flag. Start directly: Start-Installer
+        # deletes the uninstall key to model a fresh machine.
+        $p = Start-ProcessDirect -FilePath $script:installer -Environment $script:flagEnv -PassThru
         try {
             $w = Get-InstallerWindowElement -Process $p
             Wait-WelcomeReady $w
             $edit = Find-UiaElement $w '安装路径'
-            Wait-Until { Set-UiaValue $edit $script:target; (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'path set'
+            Wait-Until { (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'locked path'
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)          # existing install -> overwrite
-            Get-AgreementWindow $w -TimeoutSec 3 -Optional | Should -BeNullOrEmpty  # no agreement this time
+            Get-AgreementWindow $w -TimeoutSec 3 -Optional | Should -BeNullOrEmpty  # skipped: flag exists
             Invoke-UiaElement (Find-UiaElement $w '完成安装(F)' -TimeoutSec 60)
             $p.WaitForExit(15000) | Should -BeTrue
         } finally { if (-not $p.HasExited) { $p.Kill() } }
-        Get-Content $script:flag -Raw | Should -Be '1234'                          # rewritten by the install
+        $script:appFlag | Should -Exist
     }
 
-    It 'shows the agreement when the flag does not contain "1234" or cannot be read' {
-        $fresh = New-TestTarget 'agree-flag2'                  # empty folder: no overwrite question first
+    It 'shows the agreement on an existing install when the app first-run flag is missing' {
+        Remove-Item -LiteralPath $script:appFlag -Force -ErrorAction SilentlyContinue
+        $p = Start-ProcessDirect -FilePath $script:installer -Environment $script:flagEnv -PassThru
         try {
-            Set-Content $script:flag '123 4'
-            $s = Open-Agreement $fresh $script:flagEnv          # throws if the agreement window does not appear
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            $edit = Find-UiaElement $w '安装路径'
+            Wait-Until { (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'locked path'
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)          # existing install -> overwrite
+            Get-AgreementWindow $w -TimeoutSec 10 | Should -Not -BeNullOrEmpty       # show: flag missing
+        } finally { if (-not $p.HasExited) { $p.Kill() } }
+    }
+
+    It 'shows the agreement on a fresh install when the app first-run flag is missing' {
+        $fresh = New-TestTarget 'agree-fresh'
+        $freshGgr = New-FlagDir
+        $freshEnv = @{ DUI_AUTOMATION = '1'; ABCD_FLAG_DIR = $script:flagDir; GGR_FLAG_DIR = $freshGgr }
+        try {
+            $s = Open-Agreement $fresh $freshEnv
             $s.P.Kill()
-            Set-Content $script:flag '1234'
-            $lock = [IO.File]::Open($script:flag, 'Open', 'Read', 'None')   # exclusive: the installer cannot read it
-            try {
-                $s = Open-Agreement $fresh $script:flagEnv
-                $s.P.Kill()
-            } finally { $lock.Dispose() }
         } finally { Remove-TestInstall $fresh }
     }
 
@@ -250,23 +298,24 @@ Describe 'Installed flag (~/ABCD_INSTALLED_FLAG.txt)' {
 
 AfterAll { Stop-TestProcesses }
 
-Describe 'Upgrade (specs/006 SC-006)' {
+Describe 'Upgrade (specs/006 SC-006 / 013)' {
     AfterEach { Remove-LegacyFixture }
 
-    It 'installs without ever showing the agreement window' {
+    It 'installs without showing the agreement when the app first-run flag exists' {
         $old = Join-Path (Split-Path (New-TestTarget 'agree-upgrade') -Parent) 'old'
         New-Item -ItemType Directory -Force $old | Out-Null
         New-LegacyFixture -InstallDir $old -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
-        $p = Start-Installer $script:installer
+        $ggr = New-FlagDir
+        New-Item -ItemType Directory -Force (Join-Path $ggr 'storage') | Out-Null
+        Set-Content (Join-Path $ggr 'storage\ui-first-launch-notice-flag') '0.17.5'
+        $p = Start-Installer $script:installer -Environment @{ GGR_FLAG_DIR = $ggr }
         try {
             $w = Get-InstallerWindowElement -Process $p
             Wait-WelcomeReady $w
             Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false   # decided here, not on the finish page
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
 
-            # The agreement was accepted when the old version was installed; asking again on upgrade is
-            # what SC-006 forbids. Reaching the progress page is the assertion - the agreement window is
-            # modal, so an install that showed it could not have got here.
+            # The app flag records the user's previous acceptance; an upgrade with it must not ask again.
             Find-UiaElement $w '产品介绍' -TimeoutSec 30 | Should -Not -BeNullOrEmpty
             Get-AgreementWindow $w -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
 
@@ -277,6 +326,30 @@ Describe 'Upgrade (specs/006 SC-006)' {
         } finally {
             if (-not $p.HasExited) { $p.Kill() }
             Remove-TestInstall $old
+            Remove-Item $ggr -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'asks for the agreement on an upgrade when the app first-run flag is missing' {
+        $old = Join-Path (Split-Path (New-TestTarget 'agree-upgrade-noflag') -Parent) 'old'
+        New-Item -ItemType Directory -Force $old | Out-Null
+        New-LegacyFixture -InstallDir $old -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
+        $ggr = New-FlagDir      # no ui-first-launch-notice-flag
+        $p = Start-Installer $script:installer -Environment @{ GGR_FLAG_DIR = $ggr }
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
+            Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            # specs/013: no agreement record -> show the agreement even though an old install exists.
+            Complete-Agreement $w
+            $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 90
+            Invoke-UiaElement $finish
+            $p.WaitForExit(15000) | Should -BeTrue
+            Join-Path $old 'abcd.exe' | Should -Exist
+        } finally {
+            if (-not $p.HasExited) { $p.Kill() }
+            Remove-TestInstall $old
+            Remove-Item $ggr -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
 }

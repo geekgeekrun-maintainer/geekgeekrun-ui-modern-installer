@@ -204,7 +204,7 @@ function Complete-Agreement {
     param([Parameter(Mandatory)] $Window, [int] $TimeoutSec = 20)
     $a = Get-AgreementWindow $Window -TimeoutSec $TimeoutSec
     Set-AgreementClauses $a
-    Invoke-UiaElement (Find-UiaElement $a '我已经阅读，并同意上方协议全部内容')
+    Invoke-UiaElement (Find-UiaElement $a '我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(A)')
     Wait-Until { -not (Get-AgreementWindow $Window -TimeoutSec 0 -Optional) } -TimeoutSec 10 -Message 'agreement closed'
 }
 

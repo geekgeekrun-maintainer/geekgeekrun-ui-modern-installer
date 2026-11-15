@@ -32,6 +32,10 @@ private:
     void OnInstall();
     void OnBrowse();
     bool AskAgreement();
+    bool ConfirmExit();  // "退出安装" dialog shared by the window close and a declined agreement
+    bool IsDefaultInstallPath(const std::wstring& path) const;  // %LOCALAPPDATA%\Programs\<dir> / %ProgramFiles%\<dir>
+    bool HasPendingRebootDelete(const std::wstring& path) const;  // PendingFileRenameOperations under the install path
+    bool TryClearPendingRebootDeletes(const std::wstring& path) const;  // elevated /CLEARPENDING child
     void ShowError(const std::wstring& text);
     void ClearError();
     void ApplyState();               // pushes the locked/selector state onto the controls
@@ -72,7 +76,7 @@ private:
 // Finish page (FR-040..044, figure 5).
 class FinishPage {
 public:
-    enum class Result { None, Launch, Finish };
+    enum class Result { None, Launch, Finish, Closed };
     explicit FinishPage(InstallerWindow& w) : w_(w) {}
     void Enter();
     Result Run();

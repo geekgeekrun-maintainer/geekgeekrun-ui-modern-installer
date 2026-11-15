@@ -187,6 +187,19 @@ private:
         webview_->add_NavigationStarting(
             Callback<ICoreWebView2NavigationStartingEventHandler>(
                 [this](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                    LPWSTR raw = nullptr;
+                    if (SUCCEEDED(args->get_Uri(&raw)) && raw) {
+                        const std::wstring uri = raw;
+                        CoTaskMemFree(raw);
+                        // The page's external links come through as this scheme; cancel the navigation and
+                        // let the agreement window open the URL in the user's browser.
+                        const std::wstring prefix = L"ggr-open-external:";
+                        if (uri.size() > prefix.size() && uri.compare(0, prefix.size(), prefix) == 0) {
+                            args->put_Cancel(TRUE);
+                            if (cb_.external) cb_.external(uri.substr(prefix.size()));
+                            return S_OK;
+                        }
+                    }
                     if (navigations_++ > 0) args->put_Cancel(TRUE);
                     return S_OK;
                 })
@@ -221,9 +234,22 @@ private:
                     UINT key = 0;
                     args->get_KeyEventKind(&kind);
                     args->get_VirtualKey(&key);
-                    if (key == VK_ESCAPE && kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) {
-                        args->put_Handled(TRUE);
-                        if (cb_.escape) cb_.escape();
+                    if (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) {
+                        // Alt+D / Alt+A mirror the native buttons (specs/014).
+                        if (GetKeyState(VK_MENU) < 0 && key == 'D') {
+                            args->put_Handled(TRUE);
+                            if (cb_.escape) cb_.escape();
+                            return S_OK;
+                        }
+                        if (GetKeyState(VK_MENU) < 0 && key == 'A') {
+                            args->put_Handled(TRUE);
+                            if (cb_.agree) cb_.agree();
+                            return S_OK;
+                        }
+                        if (key == VK_ESCAPE) {
+                            args->put_Handled(TRUE);
+                            if (cb_.escape) cb_.escape();
+                        }
                     }
                     return S_OK;
                 })
