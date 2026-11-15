@@ -246,6 +246,79 @@ Describe 'Uninstall flow' {
         }
     }
 
+    It 'leaves a locked file and logs the process holding it, with no reboot delete' {
+        $lockPath = Join-Path $script:target 'abcd.exe'
+        $log = Join-Path ([IO.Path]::GetTempPath()) ('lock-log-' + [guid]::NewGuid().ToString('N') + '.txt')
+        $savedLog = $env:GGR_LOCK_LOG
+        $env:GGR_LOCK_LOG = $log
+        $lock = [IO.File]::Open($lockPath, 'Open', 'Read', 'Read')
+        try {
+            $p = Start-Uninstaller $script:target
+            $w = Get-InstallerWindowElement -Process $p
+            Walk-ToProgress $w | Out-Null
+            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
+            Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
+            Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+            $p.WaitForExit(10000) | Should -BeTrue
+            $lockPath | Should -Exist
+            $log | Should -Exist
+            $text = Get-Content -LiteralPath $log -Raw
+            $text | Should -Match 'locked: .*abcd\.exe'
+            $text | Should -Match 'holders: \d+\|'   # the test process itself holds the handle
+            $pending = @()
+            try {
+                $pending = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' `
+                    -Name PendingFileRenameOperations -ErrorAction Stop).PendingFileRenameOperations
+            } catch { }
+            @($pending | Where-Object { $_ -like "*$script:target*" }).Count | Should -Be 0
+        } finally {
+            $lock.Dispose()
+            $env:GGR_LOCK_LOG = $savedLog
+            Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'removes a read-only file via the tombstone path, leaving no pending delete under the install path' {
+        # specs/018: a file that Delete cannot remove (simulated by GGR_TOMBSTONE_TEST in the test
+        # build) is renamed into a unique sibling directory; the read-only attribute is cleared there
+        # and the file removed. $INSTDIR never enters PendingFileRenameOperations.
+        $roPath = Join-Path $script:target 'abcd.exe'
+        Set-ItemProperty -LiteralPath $roPath -Name IsReadOnly -Value $true
+        $parent = Split-Path $script:target -Parent
+        $log = Join-Path ([IO.Path]::GetTempPath()) ('tomb-log-' + [guid]::NewGuid().ToString('N') + '.txt')
+        $savedLog = $env:GGR_LOCK_LOG
+        $savedHook = $env:GGR_TOMBSTONE_TEST
+        $env:GGR_LOCK_LOG = $log
+        $env:GGR_TOMBSTONE_TEST = 'abcd.exe'   # test build: skip Delete for this file
+        try {
+            $p = Start-Uninstaller $script:target
+            $w = Get-InstallerWindowElement -Process $p
+            Walk-ToProgress $w | Out-Null
+            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
+            Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
+            Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+            $p.WaitForExit(10000) | Should -BeTrue
+            $roPath | Should -Not -Exist
+            $script:target | Should -Not -Exist
+            $log | Should -Exist
+            (Get-Content -LiteralPath $log -Raw) | Should -Match 'tombstoned: .*abcd\.exe'
+            @(Get-ChildItem -LiteralPath $parent -Directory -Filter '.ggr-uninstall-*' -ErrorAction SilentlyContinue).Count | Should -Be 0
+            $pending = @()
+            try {
+                $pending = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' `
+                    -Name PendingFileRenameOperations -ErrorAction Stop).PendingFileRenameOperations
+            } catch { }
+            @($pending | Where-Object { $_ -like "*$script:target*" }).Count | Should -Be 0
+        } finally {
+            if (Test-Path -LiteralPath $roPath) {
+                Set-ItemProperty -LiteralPath $roPath -Name IsReadOnly -Value $false -ErrorAction SilentlyContinue
+            }
+            $env:GGR_LOCK_LOG = $savedLog
+            $env:GGR_TOMBSTONE_TEST = $savedHook
+            Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'deletes the configuration when "保留所有配置" is unchecked' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p

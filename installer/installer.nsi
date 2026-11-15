@@ -180,6 +180,8 @@ Var DesktopShortcut   ; 1 | 0  welcome page checkbox (always 1 when silent, FR-0
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
 Var InstalledFlag ; full path of ${INSTALLED_FLAG_NAME} ($PROFILE, i.e. ~)
 Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
+Var DuiTombstone ; specs/018: unique dir a locked file was renamed into (empty = none)
+Var DuiTombstoneUsed ; 1 once at least one file was moved into $DuiTombstone
 Var AgreementSkipped  ; 1 when callback "agreement" said the terms were already accepted
 Var AgreementAccepted ; 1 when this run's welcome flow accepted the agreement (never in silent mode)
 Var FirstRunFlag      ; full path of ~/.geekgeekrun/storage/ui-first-launch-notice-flag
@@ -576,13 +578,46 @@ Function ${UN}DuiRemoveLogged
       StrCpy $3 $1 "" 2
       ${If} $2 == "F|"
         !if "${UN}" == "un."
+          !ifdef TEST_HOOKS
+            ; specs/018 smoke hook: pretend this file cannot be deleted, so the tombstone path runs.
+            ReadEnvStr $R9 GGR_TOMBSTONE_TEST
+            StrCmp $R9 "$3" 0 +2
+            Goto +2
+          !endif
           Delete "$INSTDIR\$3"
           ; specs/015: never use /REBOOTOK under $INSTDIR. A pending delete is path-based and would remove
           ; a file re-installed at the same path at the next boot. A locked file stays for a later uninstall.
           ${If} ${FileExists} "$INSTDIR\$3"
-            DetailPrint "in use, left behind: $INSTDIR\$3"
+            ; specs/018: try a tombstone rename before giving up. Renaming frees the original path,
+            ; so a later reinstall writes a fresh file that no pending delete can hit. Only the unique
+            ; tombstone path is scheduled for reboot; $INSTDIR never is.
             !ifndef BASELINE
-              Call un.DuiLogLockedFile
+              Call un.DuiTombstoneInit
+              ${If} $DuiTombstone != ""
+                StrCpy $R7 "$INSTDIR\$3"
+                StrCpy $R6 "$DuiTombstone\$3"
+                ${GetParent} "$R6" $R8
+                CreateDirectory "$R8"
+                System::Call 'kernel32::MoveFileW(w R7, w R6) i .R5'
+                ${If} $R5 != 0
+                  StrCpy $DuiTombstoneUsed "1"
+                  Call un.DuiLogTombstone
+                  SetFileAttributes "$R6" NORMAL ; a read-only source can be renamed but not deleted
+                  Delete "$R6"
+                  ${If} ${FileExists} "$R6"
+                    Delete /REBOOTOK "$R6" ; unique tombstone path, never the reinstall target
+                  ${EndIf}
+                  DetailPrint "moved to tombstone: $R6"
+                ${Else}
+                  DetailPrint "in use, left behind: $INSTDIR\$3"
+                  Call un.DuiLogLockedFile
+                ${EndIf}
+              ${Else}
+                DetailPrint "in use, left behind: $INSTDIR\$3"
+                Call un.DuiLogLockedFile
+              ${EndIf}
+            !else
+              DetailPrint "in use, left behind: $INSTDIR\$3"
             !endif
           ${EndIf}
           !ifdef SLOW_PAYLOAD
@@ -628,6 +663,61 @@ FunctionEnd
 !insertmacro DuiRemoveLoggedFunc "un."
 
 !ifndef BASELINE
+; specs/018-tombstone-locked-files: create (once per uninstall) a unique directory next to $INSTDIR.
+; A locked file that can be renamed goes there; only that unique path is scheduled for reboot.
+; Falls back to a unique subdirectory of $INSTDIR when the parent is not writable.
+Function un.DuiTombstoneInit
+  Push $0
+  Push $1
+  Push $2
+  ${If} $DuiTombstone == ""
+    System::Call 'kernel32::GetTickCount() i .r0'
+    ${GetParent} "$INSTDIR" $1
+    StrCpy $2 "$1\.ggr-uninstall-$0"
+    ClearErrors
+    CreateDirectory "$2"
+    ${If} ${Errors}
+      StrCpy $2 "$INSTDIR\.ggr-uninstall-$0"
+      ClearErrors
+      CreateDirectory "$2"
+    ${EndIf}
+    ${IfNot} ${Errors}
+      StrCpy $DuiTombstone "$2"
+    ${EndIf}
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+; specs/016-lock-diagnostics: a file the uninstaller cannot delete is reported with the process(es)
+; Restart Manager says hold it. Appends to ~/.geekgeekrun/log/uninstall-lock.log; test builds redirect
+; the log with GGR_LOCK_LOG (in: $3 = path relative to $INSTDIR).
+Function un.DuiLogTombstone
+  Push $0
+  Push $1
+  Push $2
+  ; $3 = original path relative to $INSTDIR, $R6 = tombstone path
+  StrCpy $1 "$PROFILE\.geekgeekrun\log\uninstall-lock.log"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $2 GGR_LOCK_LOG
+    ${If} $2 != ""
+      StrCpy $1 "$2"
+    ${EndIf}
+  !endif
+  ${GetParent} "$1" $2
+  CreateDirectory "$2"
+  ClearErrors
+  FileOpen $2 "$1" a
+  ${IfNot} ${Errors}
+    FileWrite $2 "--- tombstoned: $INSTDIR\$3 -> $R6$\r$\n"
+    FileClose $2
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function un.DuiLogLockedFile
   Push $0
   Push $1
@@ -794,6 +884,8 @@ Function un.onInit
     ${EndIf}
   !endif
   StrCpy $KeepConfig "1"
+  StrCpy $DuiTombstone ""
+  StrCpy $DuiTombstoneUsed "0"
   !insertmacro DuiInitFlagPath
   ${DuiHookInit}
 FunctionEnd
@@ -1016,6 +1108,15 @@ Section "Uninstall"
         ; specs/015: never schedule $INSTDIR for reboot deletion; a path-based delete would remove a
         ; later reinstall. A locked file stays until the next uninstall / manual cleanup.
       ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ; specs/018: clean the tombstone directory. Empty -> remove now; non-empty -> schedule only this
+  ; unique directory (never $INSTDIR), so a reinstall to the original path is unaffected.
+  ${If} $DuiTombstone != ""
+    ${If} $DuiTombstoneUsed == "1"
+      RMDir /r /REBOOTOK "$DuiTombstone"
+    ${Else}
+      RMDir /r "$DuiTombstone"
     ${EndIf}
   ${EndIf}
   ${DuiUnProgress} 100
