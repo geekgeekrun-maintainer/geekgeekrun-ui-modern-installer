@@ -29,6 +29,9 @@
   <Text id="confirm.overwrite" value="&quot;{path}&quot; already contains files or an older version. Files with the same name will be overwritten. Continue?" />
   <Text id="common.yes" value="&amp;Yes" />
   <Text id="common.no" value="&amp;No" />
+  <Text id="common.ok" value="OK" />
+  <Text id="reboot.pending_title" value="Scheduled reboot delete" />
+  <Text id="reboot.pending" value="A previous uninstall scheduled files in the install folder for deletion at the next restart. Clear those pending deletes and continue? (Administrator permission is required; choosing No will not install.)" />
 
   <Text id="progress.initial" value="Preparing" />
   <Text id="progress.format" value="{stage}... ({percent}%)" />

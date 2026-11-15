@@ -1,7 +1,10 @@
 #include <windows.h>
 
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <shobjidl.h>
+
+#include <vector>
 
 #include "app/AgreementWindow.h"
 #include "app/InstallerWindow.h"
@@ -204,6 +207,19 @@ void WelcomePage::OnInstall() {
     const std::wstring path = core::NormalizePath(raw);
     if (edit && path != raw) edit->SetText(path.c_str());
 
+    // specs/015: an old uninstaller may have scheduled a path-based delete at reboot. Installing now
+    // would create the same path, and the pending delete would remove the new file at the next boot.
+    if (HasPendingRebootDelete(path)) {
+        DialogSpec spec;
+        spec.title = LangText(L"reboot.pending_title");
+        spec.body = LangText(L"reboot.pending");
+        spec.buttons = {LangText(L"common.ok")};
+        spec.cancelIndex = 0;
+        spec.defaultIndex = 0;
+        w_.ShowDialog(spec);
+        return;
+    }
+
     const ValidationResult vr = App::Get().Validate(path);
     if (vr.code == L"ok") {
         if (AskAgreement()) result_ = Result::Next;
@@ -270,6 +286,54 @@ void WelcomePage::OnBrowse() {
         }
     }
     dlg->Release();
+}
+
+bool WelcomePage::HasPendingRebootDelete(const std::wstring& path) const {
+    // Test hook: lets a smoke test model a pending delete without writing HKLM.
+    wchar_t fake[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"GGR_PENDING_DELETE_TEST", fake, MAX_PATH) > 0 &&
+        lstrcmpiW(path.c_str(), fake) == 0) {
+        return true;
+    }
+    const wchar_t* key = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager";
+    const std::wstring prefix = path + L"\\";
+    for (const wchar_t* value : {L"PendingFileRenameOperations", L"PendingFileRenameOperations2"}) {
+        DWORD type = 0, size = 0;
+        if (SHGetValueW(HKEY_LOCAL_MACHINE, key, value, &type, nullptr, &size) != ERROR_SUCCESS ||
+            type != REG_MULTI_SZ || size < sizeof(wchar_t)) {
+            continue;
+        }
+        std::vector<wchar_t> data(size / sizeof(wchar_t) + 1, L'\0');
+        DWORD bytes = size;
+        if (SHGetValueW(HKEY_LOCAL_MACHINE, key, value, &type, data.data(), &bytes) != ERROR_SUCCESS) continue;
+        // PendingFileRenameOperations is a sequence of source/target pairs; a delete has an empty
+        // target. Do not stop at the first empty string - the entry we care about may be in a later pair.
+        for (size_t i = 0; i < data.size();) {
+            if (data[i] == L'\0') {
+                ++i;
+                continue;
+            }
+            std::wstring entry(&data[i]);
+            i += entry.size() + 1;
+            // Delete entries carry a "*<n>" marker; paths use the NT "\??\" prefix.
+            size_t start = 0;
+            if (start < entry.size() && entry[start] == L'*') {
+                ++start;
+                while (start < entry.size() && entry[start] >= L'0' && entry[start] <= L'9') ++start;
+            }
+            std::wstring candidate = entry.substr(start);
+            const size_t nt = candidate.find(L"\\??\\");
+            if (nt != std::wstring::npos) candidate = candidate.substr(nt + 4);
+            if (candidate.empty()) continue;
+            if (lstrcmpiW(candidate.c_str(), path.c_str()) == 0) return true;
+            if (candidate.size() > prefix.size() &&
+                CompareStringOrdinal(candidate.c_str(), static_cast<int>(prefix.size()), prefix.c_str(),
+                                     static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 bool WelcomePage::ConfirmExit() {

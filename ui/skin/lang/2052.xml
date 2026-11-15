@@ -29,6 +29,9 @@
   <Text id="confirm.overwrite" value="“{path}” 已存在文件或旧版本，继续安装将覆盖同名文件。是否继续？" />
   <Text id="common.yes" value="是(&amp;Y)" />
   <Text id="common.no" value="否(&amp;N)" />
+  <Text id="common.ok" value="确定" />
+  <Text id="reboot.pending_title" value="重启删除计划" />
+  <Text id="reboot.pending" value="检测到上一次卸载安排了在重启后删除安装目录中的文件。是否现在清除这些计划并继续安装？（需要管理员权限；选“否”将不安装。）" />
 
   <Text id="progress.initial" value="准备安装" />
   <Text id="progress.format" value="正在{stage}({percent}%)" />

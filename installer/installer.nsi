@@ -559,7 +559,12 @@ Function ${UN}DuiRemoveLogged
       StrCpy $3 $1 "" 2
       ${If} $2 == "F|"
         !if "${UN}" == "un."
-          Delete /REBOOTOK "$INSTDIR\$3" ; a locked file is removed at the next reboot instead of stopping (FR-030)
+          Delete "$INSTDIR\$3"
+          ; specs/015: never use /REBOOTOK under $INSTDIR. A pending delete is path-based and would remove
+          ; a file re-installed at the same path at the next boot. A locked file stays for a later uninstall.
+          ${If} ${FileExists} "$INSTDIR\$3"
+            DetailPrint "in use, left behind: $INSTDIR\$3"
+          ${EndIf}
           !ifdef SLOW_PAYLOAD
             Sleep 250 ; test builds: visible progress
           !endif
@@ -882,7 +887,7 @@ Function un.onUninstSuccess
   ; skips the section: the file cannot be removed while it is the running image, hence the reboot
   ; fallback.
   ${If} ${FileExists} "$INSTDIR\uninstall.exe"
-    Delete /REBOOTOK "$INSTDIR\uninstall.exe"
+    Delete "$INSTDIR\uninstall.exe"  ; specs/015: no /REBOOTOK under $INSTDIR (it would delete a later reinstall)
   ${EndIf}
 FunctionEnd
 
@@ -954,7 +959,9 @@ Section "Uninstall"
       StrLen $2 $1
       StrCpy $3 "$INSTDIR\" $2
       ${If} $3 != $1
-        RMDir /r /REBOOTOK "$INSTDIR"
+        RMDir /r "$INSTDIR"
+        ; specs/015: never schedule $INSTDIR for reboot deletion; a path-based delete would remove a
+        ; later reinstall. A locked file stays until the next uninstall / manual cleanup.
       ${EndIf}
     ${EndIf}
   ${EndIf}
