@@ -34,6 +34,13 @@ Var DuiTmp
 ; to retry or exit inside the modern UI; exit aborts the install, which triggers the rollback.
 !macro _DuiFile SRC DEST
   ${Do}
+    ; specs/019: if the destination already exists and cannot be written, move it to a unique
+    ; tombstone first; the original path is then free for the new file.
+    !ifndef BASELINE
+      StrCpy $DuiInstallPreCleanFile "$INSTDIR\${DEST}"
+      StrCpy $DuiInstallPreCleanRel "${DEST}"
+      Call DuiInstallPreClean
+    !endif
     ClearErrors
     SetOverwrite try
     File "/oname=$INSTDIR\${DEST}" "${SRC}"

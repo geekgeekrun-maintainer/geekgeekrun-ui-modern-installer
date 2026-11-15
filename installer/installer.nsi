@@ -182,6 +182,12 @@ Var InstalledFlag ; full path of ${INSTALLED_FLAG_NAME} ($PROFILE, i.e. ~)
 Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
 Var DuiTombstone ; specs/018: unique dir a locked file was renamed into (empty = none)
 Var DuiTombstoneUsed ; 1 once at least one file was moved into $DuiTombstone
+Var DuiInstallPreCleanFile ; specs/019: full destination currently checked
+Var DuiInstallPreCleanRel  ; its path relative to $INSTDIR
+Var DuiInstallPreCleanMoved ; 1 when the destination was moved aside
+Var DuiInstallTombstone ; specs/019: unique install-side tombstone dir
+Var DuiInstallTombstoneUsed ; 1 once a destination file was moved there
+Var DuiInstallTombstonePath ; full path of the current tombstone file
 Var AgreementSkipped  ; 1 when callback "agreement" said the terms were already accepted
 Var AgreementAccepted ; 1 when this run's welcome flow accepted the agreement (never in silent mode)
 Var FirstRunFlag      ; full path of ~/.geekgeekrun/storage/ui-first-launch-notice-flag
@@ -447,6 +453,9 @@ FunctionEnd
 !endif
 
 Function .onInstSuccess
+  !ifndef BASELINE
+    Call DuiInstallTombstoneCleanup
+  !endif
   ${If} ${Silent}
     ; Silent: hook points 5 and 6 after the install succeeded, with the silent defaults (FR-023): nothing is opened.
     ${DuiHookSetFinish} finish 0 0
@@ -463,6 +472,9 @@ Function .onInstFailed
   ; Rollback: remove exactly what dui-install.log recorded (research R8). Files that existed before and
   ; were not overwritten, and any user files, are left untouched. Does not need uninstall.exe, which is
   ; only written after the payload (see the Install section).
+  !ifndef BASELINE
+    Call DuiInstallTombstoneCleanup
+  !endif
   FileClose $DuiLog
   Call DuiRemoveLogged
   Delete "$INSTDIR\uninstall.exe"
@@ -747,6 +759,169 @@ Function un.DuiLogLockedFile
   Pop $2
   Pop $1
   Pop $0
+FunctionEnd
+!endif
+
+!ifndef BASELINE
+; specs/019-install-preclean-locked-files: a destination that cannot be opened for append (read-only,
+; locked, or not writable) is moved to a unique sibling directory before extraction. The original path
+; is then free; only this unique tombstone path may be scheduled for reboot.
+Function DuiInstallTombstoneInit
+  Push $0
+  Push $1
+  Push $2
+  ${If} $DuiInstallTombstone == ""
+    System::Call 'kernel32::GetTickCount() i .r0'
+    ${GetParent} "$INSTDIR" $1
+    StrCpy $2 "$1\.ggr-install-$0"
+    ClearErrors
+    CreateDirectory "$2"
+    ${If} ${Errors}
+      StrCpy $2 "$INSTDIR\.ggr-install-$0"
+      ClearErrors
+      CreateDirectory "$2"
+    ${EndIf}
+    ${IfNot} ${Errors}
+      StrCpy $DuiInstallTombstone "$2"
+    ${EndIf}
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function DuiInstallLogTombstone
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $1 "$PROFILE\.geekgeekrun\log\install-lock.log"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $2 GGR_INSTALL_LOCK_LOG
+    ${If} $2 != ""
+      StrCpy $1 "$2"
+    ${EndIf}
+  !endif
+  ${GetParent} "$1" $2
+  CreateDirectory "$2"
+  ClearErrors
+  FileOpen $2 "$1" a
+  ${IfNot} ${Errors}
+    FileWrite $2 "--- tombstoned: $INSTDIR\$DuiInstallPreCleanRel -> $DuiInstallTombstonePath$\r$\n"
+    FileClose $2
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function DuiInstallLogLocked
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $1 "$PROFILE\.geekgeekrun\log\install-lock.log"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $2 GGR_INSTALL_LOCK_LOG
+    ${If} $2 != ""
+      StrCpy $1 "$2"
+    ${EndIf}
+  !endif
+  ${GetParent} "$1" $2
+  CreateDirectory "$2"
+  DuiInstaller::WhoLocks "$DuiInstallPreCleanFile"
+  Pop $0
+  ClearErrors
+  FileOpen $2 "$1" a
+  ${IfNot} ${Errors}
+    FileWrite $2 "--- locked: $DuiInstallPreCleanFile$\r$\n"
+    ${If} $0 != ""
+      FileWrite $2 "holders: $0$\r$\n"
+    ${Else}
+      FileWrite $2 "holders: (none reported)$\r$\n"
+    ${EndIf}
+    FileClose $2
+  ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function DuiInstallPreClean
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  StrCpy $DuiInstallPreCleanMoved "0"
+  ${IfNot} ${FileExists} "$DuiInstallPreCleanFile"
+    Goto dui_preclean_done
+  ${EndIf}
+  StrCpy $1 "$DuiInstallPreCleanFile"
+  System::Call 'kernel32::GetFileAttributesW(w r1) i .r0'
+  IntOp $2 $0 & 0x10   ; FILE_ATTRIBUTE_DIRECTORY: never move a user directory
+  ${If} $2 != 0
+    Goto dui_preclean_done
+  ${EndIf}
+  IntOp $2 $0 & 0x400  ; FILE_ATTRIBUTE_REPARSE_POINT: leave links alone
+  ${If} $2 != 0
+    Goto dui_preclean_done
+  ${EndIf}
+  !ifdef TEST_HOOKS
+    ReadEnvStr $3 GGR_INSTALL_TOMBSTONE_TEST
+    ${If} $3 == "$DuiInstallPreCleanRel"
+      StrCpy $0 "1"
+    ${Else}
+      StrCpy $0 "0"
+    ${EndIf}
+  !else
+    StrCpy $0 "0"
+  !endif
+  ${If} $0 != "1"
+    ; Append open does not change content; it only proves the file accepts writes.
+    ClearErrors
+    FileOpen $0 "$DuiInstallPreCleanFile" a
+    ${IfNot} ${Errors}
+      FileClose $0
+      Goto dui_preclean_done
+    ${EndIf}
+  ${EndIf}
+  Call DuiInstallTombstoneInit
+  ${If} $DuiInstallTombstone == ""
+    Goto dui_preclean_failed
+  ${EndIf}
+  StrCpy $DuiInstallTombstonePath "$DuiInstallTombstone\$DuiInstallPreCleanRel"
+  ${GetParent} "$DuiInstallTombstonePath" $0
+  CreateDirectory "$0"
+  StrCpy $1 "$DuiInstallPreCleanFile"
+  StrCpy $2 "$DuiInstallTombstonePath"
+  System::Call 'kernel32::MoveFileW(w r1, w r2) i .r3'
+  ${If} $3 == 0
+    Goto dui_preclean_failed
+  ${EndIf}
+  StrCpy $DuiInstallTombstoneUsed "1"
+  StrCpy $DuiInstallPreCleanMoved "1"
+  Call DuiInstallLogTombstone
+  SetFileAttributes "$DuiInstallTombstonePath" NORMAL
+  Delete "$DuiInstallTombstonePath"
+  ${If} ${FileExists} "$DuiInstallTombstonePath"
+    Delete /REBOOTOK "$DuiInstallTombstonePath" ; unique tombstone path, never $INSTDIR
+  ${EndIf}
+  Goto dui_preclean_done
+  dui_preclean_failed:
+  Call DuiInstallLogLocked
+  dui_preclean_done:
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function DuiInstallTombstoneCleanup
+  ${If} $DuiInstallTombstone != ""
+    ${If} $DuiInstallTombstoneUsed == "1"
+      RMDir /r /REBOOTOK "$DuiInstallTombstone"
+    ${Else}
+      RMDir /r "$DuiInstallTombstone"
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 !endif
 

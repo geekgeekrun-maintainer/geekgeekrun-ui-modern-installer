@@ -71,6 +71,9 @@ WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控�
 是否显示用户协议取决于应用的首次运行标志 `~/.geekgeekrun/storage/ui-first-launch-notice-flag`：
 标志存在时（应用已完成首次运行流程，或本安装器在同意后写入）不再显示；标志缺失时，全新安装和升级都显示。
 安装状态与该标记文件都不再参与该判断。
+安装/升级写入每个文件前会检查目标是否可写：只读或可改名的锁文件先移到安装目录旁唯一的
+`.ggr-install-<tick>`，原路径空出后再写入；改名失败则把占用者写进 `~/.geekgeekrun/log/install-lock.log`
+并进入“重试 / 退出安装”。只对墓碑路径安排重启删除。
 WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmake`，构建时从本机 NuGet 缓存或 nuget.org 获取并校验）。
 
 完成页默认勾选“查看Readme”“访问 example.com”，点击“立刻启动 / 完成安装”后用记事本打开 `readme.txt`（当前用户模式；
