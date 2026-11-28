@@ -6,12 +6,13 @@
 param([string] $SkinDir = (Join-Path $PSScriptRoot '..\ui\skin'))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+. (Join-Path $PSScriptRoot 'lib\BuildEnv.ps1')
 
 $scales = 125, 150, 175, 200, 250
 $skin = (Resolve-Path $SkinDir).Path
 $refs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($xml in Get-ChildItem $skin -Filter *.xml -Recurse) {
-    $text = Get-Content $xml.FullName -Raw
+    $text = Read-Utf8Text -Path $xml.FullName
     foreach ($m in [regex]::Matches($text, '\b(?:image|bkimage|foreimage|normalimage|hotimage|pushedimage|disabledimage)="([^"]+)"')) {
         $v = $m.Groups[1].Value
         $file = if ($v -match "file='([^']+)'") { $Matches[1] } else { $v }

@@ -19,7 +19,7 @@
 | Visual Studio 2022 | 17.14，MSVC 工具集 14.44，Windows SDK 10.0.22621.0 |
 | CMake | 3.31.x（VS 17.14 自带） |
 | NSIS | 3.13 |
-| PowerShell | 7.x；测试需要 Pester ≥ 5.5（`Install-Module Pester -Scope CurrentUser`） |
+| PowerShell | 7.x；构建脚本也可在 Windows PowerShell 5.1 下运行（产品侧 wrapper 就是这么调的），测试需要 Pester ≥ 5.5（`Install-Module Pester -Scope CurrentUser`） |
 
 ```powershell
 git clone <repo> nsis-modern-ui-demo

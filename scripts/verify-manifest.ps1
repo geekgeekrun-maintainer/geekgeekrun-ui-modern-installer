@@ -5,12 +5,13 @@
 param([Parameter(Mandatory)] [string] $Exe)
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Toolchain.psm1') -Force
+. (Join-Path $PSScriptRoot 'lib\BuildEnv.ps1')
 
 $exePath = (Resolve-Path $Exe).Path
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("dui-verify-" + [guid]::NewGuid().ToString('N') + '.manifest')
 & (Get-MtExe) -nologo "-inputresource:$exePath;#1" "-out:$tmp" | Out-Null
 if ($LASTEXITCODE) { Write-Error "Could not extract manifest from $exePath"; exit 1 }
-$xml = Get-Content $tmp -Raw
+$xml = Read-Utf8Text -Path $tmp
 Remove-Item -LiteralPath $tmp -Force
 
 $awareness = [regex]::Match($xml, '<dpiAwareness[^>]*>([^<]+)</dpiAwareness>').Groups[1].Value

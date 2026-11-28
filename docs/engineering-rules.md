@@ -145,3 +145,21 @@ Enter）下，契约测试里 `ShowFinish` 之后点关闭有 4/5 会卡到 30 �
 可以放心用来出其余测试包。测试侧现在会先检查条款框是不是在 `label.clause` 里
 （`Test-IeClauseBox`），不是就直接报「The agreement page is not the demo page」并指出这一条，而不是
 等 20 秒超时。
+
+## 7. 构建缓存跟着访问路径换位，不要手工改名
+
+同一份 checkout 在两台机器上是两个绝对路径（工作站 `D:\repos\nsis-modern-ui-demo`，devbox 经 SMB
+映射是 `Y:\nsis-modern-ui-demo`）。CMake 把 configure 时的源码目录写进 `build\win32-release\CMakeCache.txt`，
+换一条路径再构建就报 "CMakeCache.txt directory ... is different"（2026-11-28 打产品包时撞到，当时是手工
+把缓存目录改名绕过去的）。
+
+`scripts/build.ps1` 现在在 configure 之前自动处理（`scripts/lib/BuildEnv.ps1` 的 `Resolve-BuildDirForPath`）：
+
+- 缓存记录的路径与当前路径不一致 → 整个目录改名为 `build\win32-release@<hash8(记录路径)>`；
+- 当前路径对应的 `@<hash8(当前路径)>` 存在 → 换回 `build\win32-release`，复用热缓存。
+
+**不要手工改名**：手工名字（`win32-release.workstation-bak-*` 之类）不会被识别，宁可让它重建一次。
+`build\win32-release` 必须始终是规范位置——`scripts/test.ps1` 的陈旧判定、契约测试和第 6 条都按这个
+路径找 `DuiInstaller.dll`。
+
+`@<hash8>` 目录按访问路径各留一份；确认不再使用后可整目录删除，下一次 configure 会重新生成。

@@ -45,6 +45,13 @@ Import-Module (Join-Path $PSScriptRoot 'Toolchain.psm1') -Force
 $root = Get-RepoRoot
 $preset = "win32-$($Config.ToLower())"
 $buildDir = Join-Path $root "build\$preset"
+# The same checkout is reachable through another absolute path on the other machine (E:\ here, Y:\ from
+# the devbox). CMake refuses a cache recorded for a different source path, so park that one and restore
+# the cache that belongs to this path (specs/020-build-path-portability).
+. (Join-Path $PSScriptRoot 'lib\BuildEnv.ps1')
+$buildDir = Resolve-BuildDirForPath -BuildDir $buildDir -RepoRoot $root -Log {
+    param($message) Write-Host "==> $message" -ForegroundColor DarkGray
+}
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
@@ -171,7 +178,7 @@ $legacy = [ordered]@{
 $configPath = ''
 if ($ProductConfig) {
     $configPath = (Resolve-Path -LiteralPath $ProductConfig).Path
-    $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    $cfg = Read-Utf8Text -Path $configPath | ConvertFrom-Json
     foreach ($p in @('name', 'dir', 'exe', 'version', 'publisher', 'description', 'copyright', 'branding',
                      'guid', 'icon', 'finishWebsiteUrl', 'uninstallDoneUrl')) {
         if ($cfg.PSObject.Properties.Name -contains $p) { $identity[$p] = [string] $cfg.$p }
