@@ -198,6 +198,8 @@ Describe 'FR-026 - the cleanup stage says which record it is working on' {
             Wait-WelcomeReady $w
             Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
+            # specs/013: a fresh flag directory has no ui-first-launch-notice-flag, so the agreement shows.
+            Complete-Agreement $w
             Find-UiaElement $w '完成安装(F)' -TimeoutSec 90 | Should -Not -BeNullOrEmpty
             # The log has no BOM; the default decoding would turn the Chinese into noise.
             $text = [IO.File]::ReadAllText($log, [Text.Encoding]::UTF8)

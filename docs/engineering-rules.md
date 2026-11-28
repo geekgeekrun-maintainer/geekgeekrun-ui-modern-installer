@@ -99,3 +99,49 @@ Deny ACE：覆盖 `ReadKey` 的拒绝规则连安全描述符一起挡住，之�
   它们带回产品分支。
 - 产品打包必须在产品分支上做；`packages/ui/scripts/build-nsis-installer.ps1` 会检查分支并拒绝其它分支。
 - 不要为某个产品在 `master` 上加硬编码名字——加配置项。
+
+## 5. 先装好页面（`Enter` / `Attach`），再 `Reveal()` 窗口
+
+`App::ShowWelcome` / `ShowFinish` / `ShowUninstallConfirm` / `AttachProgress` /
+`AttachUninstallProgress` 里，页面的 `Enter()`（或 `Attach()`）必须在 `window_->Reveal()` **之前**。
+
+**为什么**：窗口一 `ShowWindow`，控件对 UIA / 鼠标就是可见可点的，但页面的 `notify` / `close`
+处理器要到 `Enter()` 里才装好。`Reveal()` 自己会泵消息——开动画时是 180 ms 淡入，开 `DUI_LOG`
+时还有一段 `RunFor(50)`——这段时间里到达的点击（包括无障碍层 `Defer` 过来的默认动作）找不到处理器，
+被静默丢弃：表现是「窗口出现了，但点关闭 / 点按钮没反应」，而不是报错。以前的顺序（先 Reveal 再
+Enter）下，契约测试里 `ShowFinish` 之后点关闭有 4/5 会卡到 30 秒超时，卸载确认页 0 ms 内点
+「暂不卸载」3/3 无效；改成先 Enter 后两者全过。
+
+**怎么改**：新加页面或调整 `Show*` / `Attach*` 时，保持「装处理器 → 设默认值 → `ShowPage` →
+`Reveal` → `BringToFront`」的顺序。测试侧不要用「点一下、睡一会儿、再点一下」来绕——那会把同样的
+竞态带回产品里。`Wait-WelcomeReady` 这类等待仍然保留：它们等的是页面内容就绪，与竞态无关。
+
+**换过来的代价：第一帧得由 `Reveal()` 自己点名要。** 页面在窗口还隐藏时就 `Enter` 了，`ShowPage` 的
+失效发生在控件还没有布局矩形的时候（`CControlUI::Invalidate` 在矩形为空时什么都不标脏），
+`ShowWindow` + `UpdateWindow` 不会因此补一次绘制。少了 `Reveal()` 里那句 `m_pm.Invalidate()`，
+窗口会一直**不布局、不给焦点**，直到用户第一次动鼠标或按键：
+
+- 键盘用例里第一个 Tab 只是把默认焦点落下来，`安装路径 → 浏览 → 快捷方式 → 开始安装` 少走一格；
+- 鼠标用例拿到的 UIA 矩形是空的，`Hover` 于是把指针挪到无效坐标，读到的光标是 `ARROW` 而不是 `HAND`。
+
+两种表现都像"偶发的 UI 测试不稳"，其实是同一个根因。`Reveal()` 里「`m_pm.Invalidate()` → 循环
+`UpdateWindow`」这段不能删。
+
+## 6. `AGREEMENT_PAGE` 会被 CMake 缓存记住：做完产品页的包，测试包要重新配置
+
+`scripts/build.ps1 -AgreementPage <产品>/dist/page.html` 会把 `AGREEMENT_PAGE` 写进 `build/win32-release`
+的 CMake 缓存，**之后不带这个开关的构建仍然会打进产品协议页**——除非再跑一次 `scripts/build.ps1`
+（它每次都显式传 `-DAGREEMENT_PAGE=`，见脚本里那句注释）。
+
+**为什么危险**：产品协议页是 Element UI 的十来个 `.el-checkbox`，`label.clause` 的 demo 页结构完全不同。
+测试里的 `Agreement.Tests`（7 个条款、`.clause` 高亮）以及 `Set-AgreementClauses` 都是按 demo 页写的，
+打到产品页的包上就表现为：点完条款、按「同意」，产品日志是 `agreement: check -> 0`，窗口不关，
+10 秒后测试报 `Timed out ... waiting for agreement closed`。契约测试更隐蔽——它们直接用
+`build\win32-release\ui\Release\DuiInstaller.dll` 编译临时安装包，所以只重建一次产品页的包，就能让
+之后所有契约用例的协议页都换成产品页，看起来像"提权下才失败"。
+
+**怎么避免**：做产品页的包（`setup-product-test.exe`，`ProductAgreement.Tests` 用）之后，立刻重跑一次
+不带 `-AgreementPage` 的 `scripts/build.ps1` 恢复缓存；`scripts/build.ps1 -InstallerOnly` 不会碰缓存，
+可以放心用来出其余测试包。测试侧现在会先检查条款框是不是在 `label.clause` 里
+（`Test-IeClauseBox`），不是就直接报「The agreement page is not the demo page」并指出这一条，而不是
+等 20 秒超时。

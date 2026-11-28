@@ -100,13 +100,13 @@ Describe 'ShowFinish' {
         $r.website | Should -Be '1'
     }
 
-    It 'treats the caption close button like "finish"' {
+    It 'returns "close" for the caption close button (specs/011)' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Invoke-UiaElement (Find-UiaElement $w '关闭')
         }
-        $r.action | Should -Be 'finish'
+        $r.action | Should -Be 'close'
     }
 }
 
@@ -116,6 +116,7 @@ Describe 'validate callback' {
         $r = Invoke-ContractNsi (Build-ContractNsi validate -Defines '/DCODE=ok' -Tag ok) -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
             Set-UiaValue (Find-UiaElement $w '安装路径') $target
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Complete-Agreement $w
@@ -155,6 +156,7 @@ Describe 'validate callback' {
         $r = Invoke-ContractNsi (Build-ContractNsi validate -Defines '/DCODE=ok' -Tag pathrule) -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
             Set-UiaValue (Find-UiaElement $w '安装路径') 'relative\path'
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Find-UiaElement $w '请输入完整路径*' -Like | Out-Null

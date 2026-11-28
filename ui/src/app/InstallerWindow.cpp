@@ -135,8 +135,13 @@ void InstallerWindow::Reveal() {
     if (fade) m_pm.SetLayeredOpacity(0);
     ShowWindow(true, true);
     shadow->DisableShadow(true);  // WM_SHOWWINDOW has just shown it again
-    // Paint the first frame now. DuiLib's first WM_PAINT may only lay out and invalidate again (layered
-    // opacity changed), so allow a few passes; each is a no-op once nothing is invalid.
+    // Ask for the first frame explicitly. A page prepared before the window was shown (App::Show*, engineering
+    // rule 5) invalidated its controls while they still had their pre-layout rects, which invalidates nothing:
+    // left alone, the window stays unlaid-out and unfocused until the first mouse move or key press - the
+    // keyboard then spends its first Tab merely placing the initial focus, and a hover reads empty rects.
+    m_pm.Invalidate();
+    // DuiLib's first WM_PAINT may only lay out and invalidate again (layered opacity changed), so allow a few
+    // passes; each is a no-op once nothing is invalid.
     for (int i = 0; i < 3; ++i) ::UpdateWindow(m_hWnd);
     BringToFront();
     if (fade) Fade(0, 255, 180);

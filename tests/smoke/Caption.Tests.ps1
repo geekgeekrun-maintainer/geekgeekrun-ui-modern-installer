@@ -14,6 +14,7 @@ Describe 'Welcome close' {
         $p = Start-Installer (Get-TestInstaller)
         try {
             $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
             Set-UiaValue (Find-UiaElement $w '安装路径') $target
             Invoke-UiaElement (Find-UiaElement $w '关闭')
             Find-UiaElement $w '确定要退出 ABCD 的安装吗？' | Should -Not -BeNullOrEmpty
@@ -34,6 +35,7 @@ Describe 'While installing' {
         $script:target = New-TestTarget 'caption'
         $script:p = Start-Installer (Get-TestInstaller -Slow)
         $script:w = Get-InstallerWindowElement -Process $script:p
+        Wait-WelcomeReady $script:w
         Set-UiaValue (Find-UiaElement $script:w '安装路径') $script:target
         Set-UiaToggle (Find-UiaElement $script:w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $script:w '开始安装(I)')

@@ -254,8 +254,9 @@ Describe 'Agreement follows ui-first-launch-notice-flag (specs/013)' {
             Wait-WelcomeReady $w
             $edit = Find-UiaElement $w '安装路径'
             Wait-Until { (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'locked path'
+            # specs/012: the directory holds dui-install.log, so it is treated as an upgrade directory and the
+            # overwrite prompt does not appear; "开始安装" goes straight on to the agreement callback.
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-            Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)          # existing install -> overwrite
             Get-AgreementWindow $w -TimeoutSec 3 -Optional | Should -BeNullOrEmpty  # skipped: flag exists
             Invoke-UiaElement (Find-UiaElement $w '完成安装(F)' -TimeoutSec 60)
             $p.WaitForExit(15000) | Should -BeTrue
@@ -271,8 +272,8 @@ Describe 'Agreement follows ui-first-launch-notice-flag (specs/013)' {
             Wait-WelcomeReady $w
             $edit = Find-UiaElement $w '安装路径'
             Wait-Until { (Get-UiaValue $edit) -eq $script:target } -TimeoutSec 10 -Message 'locked path'
+            # specs/012: dui-install.log in the directory -> upgrade, no overwrite prompt.
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-            Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)          # existing install -> overwrite
             Get-AgreementWindow $w -TimeoutSec 10 | Should -Not -BeNullOrEmpty       # show: flag missing
         } finally { if (-not $p.HasExited) { $p.Kill() } }
     }

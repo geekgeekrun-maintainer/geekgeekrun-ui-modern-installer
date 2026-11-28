@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Runs every automated check: doctest unit tests, NSIS plug-in contract tests, smoke tests.
-  Smoke tests use per-user test installers (no elevation); they are built when missing.
+  Smoke tests use per-user test installers (no elevation); they are built when missing or older than the
+  plug-in / skin / payload they package.
 
 .DESCRIPTION
   The suite is split by what the session's privileges allow, and the split is chosen automatically:
@@ -49,6 +50,30 @@ if ($Explain) { exit 0 }
 
 function Step($name) { Write-Host "==> $name" -ForegroundColor Cyan }
 
+# Everything a test installer is built from. An exe older than any of these is a stale build: it packages an
+# old plug-in / skin / payload, and the suite would then report failures that only that old binary has
+# (a 2026-11 devbox run tested a slow installer whose agreement page still had 10 clauses).
+$installerInputs = @(
+    (Join-Path $root "build\win32-$($Config.ToLower())\ui\$Config\DuiInstaller.dll"),
+    (Join-Path $root "build\demo-app\$Config\abcd.exe"),
+    (Join-Path $PSScriptRoot 'gen-payload.ps1')
+)
+foreach ($dir in @('ui\skin', 'installer', 'demo-app')) {
+    $path = Join-Path $root $dir
+    if (Test-Path $path) {
+        $installerInputs += @(Get-ChildItem $path -Recurse -File | Select-Object -ExpandProperty FullName)
+    }
+}
+
+function Test-StaleInstaller([string] $Exe) {
+    if (-not (Test-Path $Exe)) { return $true }
+    $written = (Get-Item $Exe).LastWriteTimeUtc
+    foreach ($input in $installerInputs) {
+        if ((Test-Path $input) -and (Get-Item $input).LastWriteTimeUtc -gt $written) { return $true }
+    }
+    return $false
+}
+
 if ($Rebuild -or -not (Test-Path (Join-Path $root "build\win32-$($Config.ToLower())\ui\$Config\DuiInstaller.dll"))) {
     Step 'Building'
     & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -NoBaseline -Sign:$Sign
@@ -69,7 +94,9 @@ if ('smoke' -notin $Skip) {
     # Hashtables, not string arrays: array splatting passes '-TestHooks' as a positional value (the payload path).
     foreach ($flags in @(@{ TestHooks = $true }, @{ TestHooks = $true; Slow = $true }, @{ TestHooks = $true; Hooks = $hooksCfg })) {
         $name = if ($flags.Slow) { 'setup-hooks-slow.exe' } elseif ($flags.Hooks) { 'setup-hooks-withhooks.exe' } else { 'setup-hooks.exe' }
-        if ($Rebuild -or -not (Test-Path (Join-Path $root "dist\$name"))) {
+        $exe = Join-Path $root "dist\$name"
+        if ($Rebuild -or (Test-StaleInstaller $exe)) {
+            if (-not $Rebuild -and (Test-Path $exe)) { Write-Host "stale: $name is older than its inputs" }
             Step "Building $name"
             & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallerOnly -NoBaseline -SkipTests -Sign:$Sign @flags
             if ($LASTEXITCODE) { throw "build of $name failed" }

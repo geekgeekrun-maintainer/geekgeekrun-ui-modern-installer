@@ -151,9 +151,10 @@ Describe 'DuiInstaller 1.2.0 hook support' {
         $r.cb_dialog | Should -Be 'ok'
         $r.cb_wait | Should -Be 'ok'
         $r.busy_done | Should -Be '1'
-        # The deferred close was applied after SetBusy 0, and ShowFinish still returned its own values.
-        $r.action | Should -Be 'finish'
-        $r.readme | Should -Be '1'
-        $r.website | Should -Be '1'
+        # The deferred close was applied after SetBusy 0; the X still reports "close" (specs/011).
+        # The X ignores the finish options (FR-003), so both flags come back unchecked.
+        $r.action | Should -Be 'close'
+        $r.readme | Should -Be '0'
+        $r.website | Should -Be '0'
     }
 }

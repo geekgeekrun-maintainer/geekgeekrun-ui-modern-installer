@@ -59,6 +59,7 @@ BeforeAll {
         Remove-Item (Get-UninstallKeyPath) -Recurse -Force -ErrorAction SilentlyContinue
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
+        Wait-WelcomeReady $w
         Set-UiaValue (Find-UiaElement $w '安装路径') $Target
         if ($NoShortcut) { Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false }
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')

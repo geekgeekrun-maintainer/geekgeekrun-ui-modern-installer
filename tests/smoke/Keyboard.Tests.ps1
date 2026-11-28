@@ -14,6 +14,7 @@ BeforeAll {
     $script:p = Start-Installer (Get-TestInstaller)
     $script:w = Get-InstallerWindowElement -Process $script:p
     $script:h = Wait-InstallerWindow -Process $script:p
+    Wait-WelcomeReady $script:w
     Set-UiaValue (Find-UiaElement $script:w '安装路径') $script:target
 
     function Post-Key([int] $vk) {
@@ -103,6 +104,8 @@ Describe 'Keyboard' {
         [void][DuiTest.Win32]::PostMessage($ah, 0x0100, [IntPtr]0x1B, [IntPtr]1)            # Esc to the agreement window
         [void][DuiTest.Win32]::PostMessage($ah, 0x0101, [IntPtr]0x1B, [IntPtr]0xC0000001)
         Wait-Until { -not (Get-AgreementWindow $script:w -TimeoutSec 0 -Optional) } -TimeoutSec 5 -Message 'agreement declined'
+        # specs/014 FR-004: declining asks whether to quit; "否" goes back to the welcome page.
+        Invoke-UiaElement (Find-UiaElement $script:w '否(N)' -TimeoutSec 10)
         Find-UiaElement $script:w '开始安装(I)' | Should -Not -BeNullOrEmpty
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
     }

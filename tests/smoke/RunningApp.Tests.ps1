@@ -22,17 +22,20 @@ BeforeAll {
         $p
     }
 
-    # Reinstall over the silent install above: the record makes this an upgrade, so the welcome page has a locked
-    # path and no agreement - the running check comes right after "开始安装".
+    # Reinstall over the silent install above: the record makes this an upgrade and gives the welcome page a
+    # locked path. The silent install never wrote ui-first-launch-notice-flag, so specs/013 shows the agreement;
+    # the running check comes right after it.
     function script:Start-UiInstaller {
-        Start-ProcessDirect -FilePath $script:installer -Environment @{ DUI_AUTOMATION = '1' } -PassThru
+        Start-ProcessDirect -FilePath $script:installer -Environment @{
+            DUI_AUTOMATION = '1'; ABCD_FLAG_DIR = New-FlagDir; GGR_FLAG_DIR = New-FlagDir
+        } -PassThru
     }
 
     function script:Open-RunningDialog([System.Diagnostics.Process] $Process) {
         $w = Get-InstallerWindowElement -Process $Process
         Wait-WelcomeReady $w
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-        Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)   # the installed folder is not empty
+        Complete-Agreement $w   # specs/012: dui-install.log -> no overwrite prompt; specs/013: flag missing -> show
         Find-UiaElement $w 'ABCD 正在运行' -TimeoutSec 15 | Should -Not -BeNullOrEmpty
         $w
     }

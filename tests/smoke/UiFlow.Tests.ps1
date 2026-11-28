@@ -29,6 +29,7 @@ Describe 'Install through the UI' {
     It 'installs without a desktop shortcut (welcome page), finishes without opening the readme / website' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
+        Wait-WelcomeReady $w
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
         Set-UiaToggle (Find-UiaElement $w '创建桌面快捷方式(D)') $false
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
@@ -51,9 +52,10 @@ Describe 'Install through the UI' {
     It '"立刻启动" starts the product within 5 s and opens the readme / website (overwrite install, default shortcut)' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
+        Wait-WelcomeReady $w
         Set-UiaValue (Find-UiaElement $w '安装路径') $script:target
         Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
-        Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)  # folder not empty -> overwrite
+        # specs/012: the previous install left dui-install.log, so there is no overwrite prompt.
         Complete-Agreement $w
         $launch = Find-UiaElement $w '立刻启动(L)' -TimeoutSec 60
         Invoke-UiaElement $launch
@@ -75,6 +77,7 @@ Describe 'Finish page close' {
         $p = Start-Installer $script:installer
         try {
             $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
             Set-UiaValue (Find-UiaElement $w '安装路径') $script:closeTarget
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Complete-Agreement $w

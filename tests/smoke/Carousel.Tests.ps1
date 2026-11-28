@@ -9,6 +9,7 @@ BeforeAll {
     $script:target = New-TestTarget 'carousel'
     $script:p = Start-Installer (Get-TestInstaller -Slow)
     $script:w = Get-InstallerWindowElement -Process $script:p
+    Wait-WelcomeReady $script:w
     Set-UiaValue (Find-UiaElement $script:w '安装路径') $script:target
     Invoke-UiaElement (Find-UiaElement $script:w '开始安装(I)')
     Complete-Agreement $script:w

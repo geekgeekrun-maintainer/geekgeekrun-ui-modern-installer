@@ -55,6 +55,7 @@ Describe 'Rollback after a write failure' {
         try {
             $p = Start-Installer $script:installer
             $w = Get-InstallerWindowElement -Process $p
+            Wait-WelcomeReady $w
             Set-UiaValue (Find-UiaElement $w '安装路径') $s.Target
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Invoke-UiaElement (Find-UiaElement $w '是(Y)' -TimeoutSec 10)            # folder not empty

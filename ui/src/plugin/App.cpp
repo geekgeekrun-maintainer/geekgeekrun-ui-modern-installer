@@ -218,15 +218,19 @@ std::wstring App::ShowRunningApp(const std::wstring& exeName) {
     return result;
 }
 
+// Every Show* / Attach* prepares its page (Enter / Attach) BEFORE Reveal(): Reveal() pumps messages
+// (the fade, and DumpTree after RunFor when DUI_LOG is on), so a click that arrives between the window
+// appearing and the page installing its notify / close handler is dispatched to nobody and dropped.
+// Preparing first means the window is only ever visible with a page that can act on input.
 std::wstring App::ShowWelcome(bool& shortcut) {
     shortcut = true;
     if (!initialized_ || !window_) return L"next";
-    window_->Reveal();
     if (welcome_) {
         welcome_->SetPathLocked(pathLocked_, pathLockReason_);
         welcome_->SetScopeSelector(scopeVisible_, scopeDefault_);
     }
     welcome_->Enter(nsis::GetVar(INST_INSTDIR));
+    window_->Reveal();
     window_->BringToFront();
     const auto result = welcome_->Run();
     shortcut = welcome_->CreateShortcut();
@@ -235,8 +239,8 @@ std::wstring App::ShowWelcome(bool& shortcut) {
 
 void App::AttachProgress() {
     if (!initialized_ || !window_) return;
-    window_->Reveal();
     progress_->Attach(nsis::Parent());
+    window_->Reveal();
     window_->BringToFront();
 }
 
@@ -308,8 +312,8 @@ void App::ShowFinish(std::wstring& action, bool& readme, bool& website) {
     if (!initialized_ || !window_) return;
     progress_->FinishGracefully();
     progress_->Detach();
-    window_->Reveal();
     finish_->Enter();
+    window_->Reveal();
     window_->BringToFront();
     if (finishShownAddress_) {
         const int address = finishShownAddress_;
@@ -332,8 +336,8 @@ void App::ShowUninstallConfirm(bool& start, bool& keepConfig) {
     start = false;
     keepConfig = true;
     if (!initialized_ || !window_ || !confirm_) return;
-    window_->Reveal();
     confirm_->Enter();
+    window_->Reveal();
     window_->BringToFront();
     start = confirm_->Run() == ConfirmPage::Result::Start;
     keepConfig = confirm_->KeepConfig();
@@ -341,8 +345,8 @@ void App::ShowUninstallConfirm(bool& start, bool& keepConfig) {
 
 void App::AttachUninstallProgress() {
     if (!initialized_ || !window_ || !uprogress_) return;
-    window_->Reveal();
     uprogress_->Attach();
+    window_->Reveal();
     window_->BringToFront();
     SetTimer(dispatcher_.Hwnd(), kAdvanceTimer, 100, AdvanceTimer);
 }
