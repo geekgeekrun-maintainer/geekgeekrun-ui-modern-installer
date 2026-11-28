@@ -47,6 +47,10 @@
       '…\build\win32-release@764e65cd'`，按 `P:` 配置新缓存，产出 `dist\smoke-020-alias.exe`（2.01 MB）；
     - 回到 `D:\…` 跑 `-InstallerOnly` → `parked … 'P:/nsis-modern-ui-demo' at '…@e280490e'` 与
       `restored … '…@764e65cd' -> '…\build\win32-release'`，产出 `dist\smoke-020-back.exe`（3.44 MB）。
+  - devbox 实机验证（`Y:\nsis-modern-ui-demo`，HEAD `7f54411`）：`parked … 'D:/repos/…' at
+    '…@764e65cd'` + `restored … '…@4cf7ac71' -> '…\build\win32-release'`；configure 0.5s 直接复用
+    缓存（未重新探测编译器），增量构建产出 `dist\smoke-020-devbox.exe`（2.01 MB）。随后在宿主机跑
+    一次 `-InstallerOnly`，把 `@4cf7ac71` 停放、`@764e65cd` 换回，两边状态复原。
   - 清理：两个 smoke 产物与 `P:` 缓存已删除；devbox 的手工备份
     `win32-release.devbox-bak-20261128-1745` 改名为 `build\win32-release@4cf7ac71`
     （`Get-PathFingerprint 'Y:\nsis-modern-ui-demo'`），devbox 下次构建可直接换回热缓存。
@@ -54,6 +58,5 @@
     dot-source `scripts/lib/BuildEnv.ps1` 并调用 `Read-Utf8Text`，与 `build.ps1` 同一条路径，便于用例覆盖。
 
   **未验证**
-  - devbox 上真实 `Y:\` 访问路径的构建（需在 devbox 跑一次 `scripts/build.ps1`）；
   - `InstallPreclean` 等既有冒烟套件未重跑（本次未改安装器 NSIS/插件代码）；
   - 5.1 缺失时的 skip 分支未实跑（本机 5.1 存在）。
