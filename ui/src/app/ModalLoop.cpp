@@ -27,7 +27,7 @@ LRESULT CALLBACK GetMessageProc(int code, WPARAM wParam, LPARAM lParam) {
 }
 }  // namespace
 
-bool Run(const std::function<bool()>& done) {
+bool Run(const std::function<bool()>& done, const std::function<bool(const MSG&)>& filter) {
     MSG msg;
     while (!done()) {
         const BOOL r = GetMessageW(&msg, nullptr, 0, 0);
@@ -36,6 +36,7 @@ bool Run(const std::function<bool()>& done) {
             return false;
         }
         if (r < 0) return false;
+        if (filter && !filter(msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }

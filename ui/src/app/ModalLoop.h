@@ -9,7 +9,8 @@
 namespace dui::modal {
 
 // Pumps messages until done() returns true. Returns false if WM_QUIT was received (it is re-posted).
-bool Run(const std::function<bool()>& done);
+// An optional `filter` decides whether a retrieved message is dispatched: returning false discards it.
+bool Run(const std::function<bool()>& done, const std::function<bool(const MSG&)>& filter = nullptr);
 
 // Pumps messages for at most `ms` milliseconds (or until done()).
 void RunFor(DWORD ms, const std::function<bool()>& done = nullptr);

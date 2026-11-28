@@ -3,6 +3,19 @@
 #include "app/Pages.h"
 
 namespace dui {
+namespace {
+// Once the finish page is up, ole32 starts posting WM_USER+3 to its main-thread window and every
+// dispatched one makes it post the next: the loop never goes idle (~115k messages/s measured), the
+// window stops repainting and mouse input is never delivered - the installer looks frozen. Nothing on
+// this page needs those callbacks: it only collects a button choice, and launching the product /
+// opening the readme happen in NSIS after Run() returns. So the loop drops them.
+bool Dispatchable(const MSG& msg) {
+    if (!msg.hwnd) return true;
+    wchar_t cls[64] = {};
+    if (!GetClassNameW(msg.hwnd, cls, ARRAYSIZE(cls))) return true;
+    return wcscmp(cls, L"OleMainThreadWndClass") != 0;
+}
+}  // namespace
 
 void FinishPage::Enter() {
     result_ = Result::None;
@@ -24,7 +37,7 @@ void FinishPage::Enter() {
 }
 
 FinishPage::Result FinishPage::Run() {
-    modal::Run([this] { return result_ != Result::None; });
+    modal::Run([this] { return result_ != Result::None; }, Dispatchable);
     if (result_ == Result::None) result_ = Result::Closed;  // window quit: exit, no finish actions
     return result_;
 }
