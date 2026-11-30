@@ -57,6 +57,12 @@ void RunFor(DWORD ms, const std::function<bool()>& done) {
             }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
+            // The budget also has to hold inside the drain. PeekMessage only fails once the queue has
+            // run empty, so a producer that (re-)posts while its message is being handled - a COM call
+            // flood on the OLE main-thread window did exactly that (2026-11-28) - would keep this loop
+            // going forever. The callers here are page fades: not returning leaves ShowPage() /
+            // ShowFinish() stuck inside the plugin call and NSIS waiting on a UI that never repaints.
+            if (static_cast<LONG>(end - GetTickCount()) <= 0) return;
         }
     }
 }

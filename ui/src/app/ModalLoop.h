@@ -12,7 +12,8 @@ namespace dui::modal {
 // An optional `filter` decides whether a retrieved message is dispatched: returning false discards it.
 bool Run(const std::function<bool()>& done, const std::function<bool(const MSG&)>& filter = nullptr);
 
-// Pumps messages for at most `ms` milliseconds (or until done()).
+// Pumps messages for at most `ms` milliseconds (or until done()). The budget is a hard bound: it holds
+// even while messages keep arriving, so a caller never waits longer than `ms` for the queue to go idle.
 void RunFor(DWORD ms, const std::function<bool()>& done = nullptr);
 
 void InstallGetMessageHook();
