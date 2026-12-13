@@ -26,7 +26,7 @@ struct DialogSpec {
 // The single layered DuiLib window hosting all pages (research R3, R5).
 class InstallerWindow : public WindowImplBase {
 public:
-    enum class Page { Welcome = 0, Progress = 1, Finish = 2 };  // uninstaller: confirm / survey+progress / done
+    enum class Page { Welcome = 0, Progress = 1, Finish = 2 };  // uninstaller: confirm / placeholder progress / done
     enum class Mode { Install, Uninstall };
     void SetMode(Mode mode) { mode_ = mode; }  // before CreateHidden()
     Mode GetMode() const { return mode_; }

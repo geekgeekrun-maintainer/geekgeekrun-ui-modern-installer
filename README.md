@@ -67,7 +67,7 @@ WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控�
 “我已经阅读，并接受上方所提及的相关风险，并决定继续使用本程序(A)”才会继续安装；否则网页高亮未勾选的条款并提示剩余条数。
 点击“我不同意上方协议(D)”、关闭或按 Esc 会先弹出“退出安装”确认（否返回首页，是退出安装）。网页与原生窗口的接口
 （全局方法 `checkAgreement()`）见 [contracts/agreement-page.md](specs/004-agreement-dialog/contracts/agreement-page.md)。
-安装成功后在 `~` 写入 `ABCD_INSTALLED_FLAG.txt`（内容 `1234`；卸载时随“保留所有配置”保留或删除）。
+安装成功后在 `~` 写入 `ABCD_INSTALLED_FLAG.txt`（内容 `1234`；卸载时随“保留所有程序配置和用户记录”保留或删除）。
 是否显示用户协议取决于应用的首次运行标志 `~/.geekgeekrun/storage/ui-first-launch-notice-flag`：
 标志存在时（应用已完成首次运行流程，或本安装器在同意后写入）不再显示；标志缺失时，全新安装和升级都显示。
 安装状态与该标记文件都不再参与该判断。
@@ -82,11 +82,16 @@ WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmak
 
 ## 卸载界面
 
-`uninstall.exe` 同样使用现代化界面（设计与验收见 [specs/002-modern-uninstaller-ui](specs/002-modern-uninstaller-ui/spec.md)）：
-确认页（“暂不卸载”直接退出，不再二次确认）→ 带卸载调查问卷的进度页（卸载完成前“下一步”不可点；点击时把问卷以
-HTTP POST 发到 `http://127.0.0.1/uninstall_survey`，不等待响应）→ 完成页（关闭后用默认浏览器打开
-`http://example.com/uninstall-survey?os=<系统>&version=<版本>&product=<产品>`，各参数经 URL 编码；网址前缀可用
-`/DUNINSTALL_DONE_URL=` 覆盖）。本机收问卷：`./scripts/survey-listener.ps1`。静默卸载（`/S`）不显示界面、保留用户配置。
+`uninstall.exe` 同样使用现代化界面（见 [specs/002-modern-uninstaller-ui](specs/002-modern-uninstaller-ui/spec.md) 与
+[specs/008-uninstaller-retention-feedback](specs/008-uninstaller-retention-feedback/spec.md)）：
+
+确认页（“暂不卸载”直接退出；取消勾选“保留所有程序配置和用户记录”会先弹出窗口内确认对话框，默认按钮是“取消”）→
+卸载前先运行产品配置的预卸载命令（geekgeekrun 为 `geekgeekrun --uninstall`：命令自己优雅停止所有进程、等待 5 秒并
+`taskkill /F /IM`；安装器限时等待，失败/超时自己兜底 taskkill）→ 占位过程页（“期待再见!” + 进度条 + 状态文字，没有调查
+表单和“下一步”）→ 进度 100% 后自动进入完成页（“我期望反馈卸载原因”默认勾选；勾选时关闭后用默认浏览器打开产品配置的
+反馈网址，正文预填版本号(构建号)、提交、操作系统信息的 footer）。
+
+旧的 `http://127.0.0.1/uninstall_survey` 问卷已移除。静默卸载（`/S`）不显示界面、执行同样的预卸载、保留用户配置、不打开网页。
 卸载完成后会递归清理并删除安装目录（包括自动更新新增、不在 `dui-install.log` 里的文件），再次安装到同一路径不会再问“是否覆盖”；
 停止运行中的产品时使用隐藏的 `CreateProcessW` 启动 `taskkill`，不会闪出控制台窗口。
 

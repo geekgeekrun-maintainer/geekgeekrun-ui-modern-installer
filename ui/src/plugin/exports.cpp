@@ -1,4 +1,4 @@
-// NSIS plug-in exports (docs/plugin-contract.md v2.6.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.0.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
@@ -86,7 +86,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "2.6.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.0.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -311,7 +311,7 @@ DUI_NSIS_EXPORT(SetProgress) {
     }
 }
 
-// ShowUninstallDone   (blocks: waits for Next, posts the survey, shows the done page until it is closed)
+// ShowUninstallDone   (blocks: completes the bar, shows the done page automatically, returns when it closes)
 DUI_NSIS_EXPORT(ShowUninstallDone) {
     DUI_ENTER();
     if (nsis::IsSilent()) return;
@@ -319,6 +319,36 @@ DUI_NSIS_EXPORT(ShowUninstallDone) {
         App::Get().ShowUninstallDone();
     } catch (...) {
         dui::Log(L"ShowUninstallDone: exception");
+    }
+}
+
+// SetUninstallFeedbackEnabled <0|1>   (UI thread, before ShowUninstallDone)
+DUI_NSIS_EXPORT(SetUninstallFeedbackEnabled) {
+    DUI_ENTER();
+    const int enabled = nsis::PopInt(1);
+    if (nsis::IsSilent()) return;
+    try {
+        App::Get().SetUninstallFeedbackEnabled(enabled != 0);
+    } catch (...) {
+        dui::Log(L"SetUninstallFeedbackEnabled: exception");
+    }
+}
+
+// GetUninstallFeedback -> 1|0   (UI thread, after ShowUninstallDone and before Close)
+DUI_NSIS_EXPORT(GetUninstallFeedback) {
+    DUI_ENTER();
+    nsis::Push(App::Get().GetUninstallFeedback() ? L"1" : L"0");
+}
+
+// WaitMs <ms>   (UI thread; pumps messages for the pre-uninstall wait)
+DUI_NSIS_EXPORT(WaitMs) {
+    DUI_ENTER();
+    const int ms = nsis::PopInt(0);
+    if (nsis::IsSilent()) return;
+    try {
+        App::Get().WaitMs(ms);
+    } catch (...) {
+        dui::Log(L"WaitMs: exception");
     }
 }
 

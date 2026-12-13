@@ -1,0 +1,12 @@
+{
+  "name": "GeekGeekRun",
+  "dir": "geekgeekrun",
+  "exe": "abcd.exe",
+  "version": "0.17.4",
+  "buildVersion": 41,
+  "buildHash": "9d3408d1f3fd5bba0e44736233408e2be2e48536",
+  "uninstallDoneUrl": "https://github.com/geekgeekrun/geekgeekrun/discussions/new?category=uninstall-survey",
+  "preUninstallArgs": "--ignore-installer-request-quit",
+  "preUninstallTimeoutMs": 1500,
+  "dataDirs": ["$PROFILE\\.geekgeekrun"]
+}

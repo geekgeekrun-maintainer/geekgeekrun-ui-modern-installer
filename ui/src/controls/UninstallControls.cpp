@@ -23,47 +23,6 @@ Gdiplus::PointF OnCircle(float cx, float cy, float radius, float deg) {
 }
 }  // namespace
 
-// ---------------------------------------------------------------- GradientBarUI
-
-LPVOID GradientBarUI::GetInterface(LPCTSTR name) {
-    if (_tcsicmp(name, L"GradientBar") == 0) return this;
-    return CControlUI::GetInterface(name);
-}
-
-void GradientBarUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
-    if (_tcsicmp(name, L"colors") != 0) {
-        CControlUI::SetAttribute(name, value);
-        return;
-    }
-    const std::wstring list = value;
-    int n = 0;
-    size_t pos = 0;
-    while (n < 3 && pos < list.size()) {
-        const size_t comma = list.find(L',', pos);
-        const std::wstring token = list.substr(pos, comma == std::wstring::npos ? std::wstring::npos : comma - pos);
-        stops_[n] = gfx::ParseColor(token.c_str(), stops_[n]);
-        ++n;
-        if (comma == std::wstring::npos) break;
-        pos = comma + 1;
-    }
-    if (n >= 2) count_ = n;
-    Invalidate();
-}
-
-bool GradientBarUI::DoPaint(HDC hDC, const RECT&, CControlUI*) {
-    Gdiplus::Graphics g(hDC);
-    const Gdiplus::RectF r = gfx::ToRectF(m_rcItem);
-    Gdiplus::LinearGradientBrush brush(Gdiplus::PointF(r.X, r.Y), Gdiplus::PointF(r.GetRight(), r.Y), stops_[0],
-                                       stops_[count_ - 1]);
-    if (count_ == 3) {
-        const Gdiplus::Color colors[3] = {stops_[0], stops_[1], stops_[2]};
-        const Gdiplus::REAL positions[3] = {0.0f, 0.5f, 1.0f};
-        brush.SetInterpolationColors(colors, positions, 3);
-    }
-    g.FillRectangle(&brush, r);
-    return true;
-}
-
 // ---------------------------------------------------------------- RecycleIconUI
 
 LPVOID RecycleIconUI::GetInterface(LPCTSTR name) {

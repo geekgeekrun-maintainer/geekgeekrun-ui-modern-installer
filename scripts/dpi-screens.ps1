@@ -44,11 +44,18 @@ $legacyKey = 'HKCU:\Software\ABCDTest\Legacy\Uninstall'
 $legacyDir = Join-Path ([IO.Path]::GetTempPath()) 'abcd-dpi-old'
 
 function Add-LegacyRecord {
-    New-Item -ItemType Directory -Force $legacyDir | Out-Null
-    New-Item -Path $legacyKey -Force | Out-Null
-    Set-ItemProperty $legacyKey DisplayName 'Old ABCD'
-    Set-ItemProperty $legacyKey InstallLocation $legacyDir
-    Set-ItemProperty $legacyKey UninstallString '"C:\Windows\System32\cmd.exe"'
+    try {
+        New-Item -ItemType Directory -Force $legacyDir | Out-Null
+        New-Item -Path $legacyKey -Force -ErrorAction Stop | Out-Null
+        Set-ItemProperty $legacyKey DisplayName 'Old ABCD' -ErrorAction Stop
+        Set-ItemProperty $legacyKey InstallLocation $legacyDir -ErrorAction Stop
+        Set-ItemProperty $legacyKey UninstallString '"C:\Windows\System32\cmd.exe"' -ErrorAction Stop
+        return $true
+    } catch {
+        # A sandboxed session may not be allowed to write this key; the locked-state screenshot is optional.
+        Write-Warning "welcome-locked skipped: $_"
+        return $false
+    }
 }
 function Remove-LegacyRecord {
     Remove-Item 'HKCU:\Software\ABCDTest' -Recurse -Force -ErrorAction SilentlyContinue
@@ -56,7 +63,7 @@ function Remove-LegacyRecord {
 
 function Save-WelcomeState {
     param([string] $Name, [int] $Scale, [hashtable] $Extra, [string] $Dir, [switch] $WithLegacy)
-    if ($WithLegacy) { Add-LegacyRecord }
+    if ($WithLegacy) { if (-not (Add-LegacyRecord)) { return } }
     $envs = @{ DUI_AUTOMATION = '1'; DUI_MOTION = 'on'; DUI_FORCE_SCALE = "$Scale" }
     foreach ($k in $Extra.Keys) { $envs[$k] = $Extra[$k] }
     try {
@@ -106,10 +113,42 @@ foreach ($s in $Scales) {
     }
 }
 
+# Uninstall placeholder page (specs/008): install silently, start the uninstaller, click "开始卸载" and
+# capture the "期待再见!" page while the slow payload is still deleting files.
+foreach ($s in $Scales) {
+    Write-Host "== $s% (uninstall placeholder)"
+    $dir = Join-Path $OutDir $s
+    $target = New-TestTarget "unshot$s"
+    $since = Get-Date
+    try {
+        Start-ProcessDirect -FilePath $installer -Arguments @('/S', "/D=$target") -TimeoutMs 120000 | Out-Null
+        $env:DUI_AUTOMATION = '1'; $env:DUI_FORCE_SCALE = "$s"; $env:DUI_MOTION = 'on'
+        $since = Get-Date
+        Start-ProcessDirect -FilePath (Join-Path $target 'uninstall.exe') | Out-Null
+        $deadline = (Get-Date).AddSeconds(15)
+        do {
+            $un = Get-Process Un -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since } | Select-Object -First 1
+            Start-Sleep -Milliseconds 150
+        } while (-not $un -and (Get-Date) -lt $deadline)
+        if (-not $un) { throw 'uninstaller did not start' }
+        $w = Get-InstallerWindowElement -Process $un
+        Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
+        Find-UiaElement $w '期待再见!' -TimeoutSec 15 | Out-Null
+        Start-Sleep -Milliseconds 700
+        $h = Wait-InstallerWindow -Process $un
+        Save-WindowShot -Hwnd $h -Path (Join-Path $dir 'uninstall-progress.png')
+    } finally {
+        Get-Process Un -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $since } | Stop-Process -Force
+        Remove-TestInstall $target
+    }
+}
+
 # Review page: every scale next to the design references.
 $designs = Join-Path $root 'specs\001-modern-installer-ui\assets'
 Copy-Item (Join-Path $designs '*') -Destination (New-Item -ItemType Directory -Force (Join-Path $OutDir 'design')).FullName -Force
-$rows = foreach ($page in 'welcome', 'welcome-locked', 'welcome-scope', 'progress', 'finish') {
+$pages = @('welcome', 'welcome-locked', 'welcome-scope', 'progress', 'finish', 'uninstall-progress') |
+    Where-Object { Test-Path (Join-Path (Join-Path $OutDir $Scales[0]) "$_.png") }
+$rows = foreach ($page in $pages) {
     $cells = ($Scales | ForEach-Object { "<td><div>$_%</div><a href='$_/$page.png'><img src='$_/$page.png'></a></td>" }) -join ''
     "<h2>$page</h2><table><tr>$cells</tr></table>"
 }

@@ -38,8 +38,14 @@ Target x86-unicode
   !uninstfinalize '"${SIGNTOOL}" sign /fd sha256 /sha1 ${SIGN_SHA1} "%1"'
 !endif
 !ifndef UNINSTALL_DONE_URL
-  ; Opened after the uninstall finished (spec FR-041), with ?os=..&version=..&product=.. appended (un.SurveyUrl).
+  ; Opened after the uninstall finished, with ?os=..&version=..&product=..&title=..&body=.. appended (un.FeedbackUrl).
   !define UNINSTALL_DONE_URL "http://example.com/uninstall-survey"
+!endif
+!ifndef UNINSTALL_DONE_SEP
+  !define UNINSTALL_DONE_SEP "?"
+!endif
+!ifndef UNINSTALL_FEEDBACK
+  !define UNINSTALL_FEEDBACK "1"
 !endif
 !ifndef FINISH_WEBSITE_URL
   !define FINISH_WEBSITE_URL "https://example.com/"   ; finish page option "访问 example.com" (demo)
@@ -170,6 +176,8 @@ ManifestSupportedOS all
 !endif
 !include "lang\English.nsh"
 !include "lang\SimpChinese.nsh"
+; After the language files: its DetailPrint uses $(un.stage.stop).
+!include "include\PreUninstall.nsh"
 
 Var CreatedInstDir
 Var DuiRootLogged     ; set by DuiRemoveLogged
@@ -178,6 +186,7 @@ Var DuiWroteShortcut
 Var DuiWroteDesktop   ; 1 once the desktop shortcut was created (rollback)
 Var DesktopShortcut   ; 1 | 0  welcome page checkbox (always 1 when silent, FR-042)
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
+Var UninstallFeedback ; 1 = open the feedback page after the done page closes
 Var InstalledFlag ; full path of ${INSTALLED_FLAG_NAME} ($PROFILE, i.e. ~)
 Var DuiWroteFlag  ; 1 once the installed flag was written (rollback)
 Var DuiTombstone ; specs/018: unique dir a locked file was renamed into (empty = none)
@@ -1052,12 +1061,7 @@ Function un.onInit
   Call un.DuiScopeRead
   Call un.DuiScopeEnsureElevated   ; machine-level only; may Quit (exit code 4)
   Call un.DuiScopeApply
-  ; Silent uninstall: delete nothing while the product runs (exit code 6 when it cannot be stopped).
-  !ifndef BASELINE
-    ${If} ${Silent}
-      !insertmacro DuiRunningAppEnsureSilent
-    ${EndIf}
-  !endif
+  ; The product is stopped in the Uninstall section, after hook point 7 and before anything is deleted.
   StrCpy $KeepConfig "1"
   StrCpy $DuiTombstone ""
   StrCpy $DuiTombstoneUsed "0"
@@ -1109,8 +1113,7 @@ Function un.ConfirmCreate
       DuiInstaller::Close
       Quit
     ${EndIf}
-    ; Deleting the files of a running product fails halfway: wait for it to exit before going on.
-    !insertmacro DuiRunningAppPrompt
+    ; The product is stopped in the Uninstall section, after hook point 7 (specs/008 FR-050..058).
     ; Hook point 7: aborting keeps the user on the confirm page (FR-017).
     !insertmacro DuiHookPoint un_before_progress $1
   ${LoopWhile} $1 == "abort"
@@ -1140,54 +1143,114 @@ Function un.UrlComponent
   Pop $1
 FunctionEnd
 
-; The survey page: ${UNINSTALL_DONE_URL}?os=Windows 11 (10.0.<build>, x64)&version=..&product=.. (encoded) -> $0.
-Function un.SurveyUrl
+; The feedback page: ${UNINSTALL_DONE_URL}<sep>os=..&version=..&product=..&title=..&body=.. (encoded) -> $0.
+; body = intro + blank line + the issue #137 footer:
+;   > 版本号：<version>(<build>)
+;   > 提交：<buildHash first 6>
+;   > 操作系统信息: `Windows_NT` / `<release>` / `<arch>`
+Function un.FeedbackUrl
+  ; $0 is the output: do not push/pop it (a Pop would restore the caller's "start").
   Push $1
   Push $2
-  ${WinVerGetMajor} $0
-  ${WinVerGetMinor} $1
-  ${WinVerGetBuild} $2
-  StrCpy $1 "$0.$1.$2"
+  Push $3
+  Push $4
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+
+  ; OS release + architecture; the OS display is what the old survey URL used (and stays URL-encoded).
+  ${WinVerGetMajor} $R0
+  ${WinVerGetMinor} $R1
+  ${WinVerGetBuild} $R2
+  StrCpy $2 "$R0.$R1.$R2"
   ${If} ${AtLeastWin11}
-    StrCpy $0 "Windows 11"
+    StrCpy $R0 "Windows 11"
   ${Else}
-    StrCpy $0 "Windows 10"
+    StrCpy $R0 "Windows 10"
   ${EndIf}
   ${If} ${IsNativeARM64}
-    StrCpy $2 "arm64"
+    StrCpy $3 "arm64"
   ${ElseIf} ${RunningX64}
-    StrCpy $2 "x64"
+    StrCpy $3 "x64"
   ${Else}
-    StrCpy $2 "x86"
+    StrCpy $3 "ia32"
   ${EndIf}
-  StrCpy $0 "$0 ($1, $2)"
+  StrCpy $4 "$R0 ($2, $3)"
+  StrCpy $0 "$4"
   Call un.UrlComponent
-  StrCpy $1 "${UNINSTALL_DONE_URL}?os=$0"
+  StrCpy $R0 "$0"                 ; encoded os display
+
   StrCpy $0 "${PRODUCT_VERSION}"
   Call un.UrlComponent
-  StrCpy $1 "$1&version=$0"
+  StrCpy $R1 "$0"                 ; encoded version
+
   StrCpy $0 "${PRODUCT_NAME}"
   Call un.UrlComponent
-  StrCpy $0 "$1&product=$0"
+  StrCpy $R4 "$0"                 ; encoded product
+
+  ; title = localized prefix + product + version(build)
+  !ifdef PRODUCT_BUILD
+    StrCpy $0 "${PRODUCT_VERSION}(${PRODUCT_BUILD})"
+  !else
+    StrCpy $0 "${PRODUCT_VERSION}"
+  !endif
+  StrCpy $0 "$(un.fb.title_prefix)${PRODUCT_NAME} $0"
+  Call un.UrlComponent
+  StrCpy $R3 "$0"                 ; encoded title
+
+  ; body = intro + blank line + footer
+  StrCpy $0 "$(un.fb.intro)$\r$\n$\r$\n> $(un.fb.version)"
+  !ifdef PRODUCT_BUILD
+    StrCpy $0 "$0${PRODUCT_VERSION}(${PRODUCT_BUILD})"
+  !else
+    StrCpy $0 "$0${PRODUCT_VERSION}"
+  !endif
+  StrCpy $0 "$0  $\r$\n"
+  !ifdef PRODUCT_COMMIT
+    StrCpy $1 "${PRODUCT_COMMIT}" 6
+    StrCpy $0 "$0> $(un.fb.commit)$1  $\r$\n"
+  !endif
+  StrCpy $0 "$0> $(un.fb.os_info)`Windows_NT` / `$2` / `$3`"
+  Call un.UrlComponent
+
+  StrCpy $1 "${UNINSTALL_DONE_URL}${UNINSTALL_DONE_SEP}os=$R0&version=$R1&product=$R4&title=$R3&body=$0"
+  StrCpy $0 "$1"
+
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+  Pop $4
+  Pop $3
   Pop $2
   Pop $1
 FunctionEnd
 
 Function un.DoneCreate
-  ; Blocks: unlocks "Next", posts the survey, shows the done page until it is closed.
+  ; The progress page completes itself and switches to the done page; no "Next", no survey.
+  DuiInstaller::SetUninstallFeedbackEnabled ${UNINSTALL_FEEDBACK}
   DuiInstaller::ShowUninstallDone
+  DuiInstaller::GetUninstallFeedback
+  Pop $UninstallFeedback
   ${DuiHook} un_done_closed      ; hook point 12, before the window closes and the web page opens
   DuiInstaller::Close
-  Call un.SurveyUrl
-  !ifdef TEST_HOOKS
-    ; Test builds record the URL instead of launching a browser (tests/smoke/Uninstall.Tests.ps1).
-    FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
-    FileWrite $9 "$0"
-    FileClose $9
-  !else
-    ; Through Explorer: the browser runs with the user's normal (non-elevated) token (research R8).
-    Exec '"$WINDIR\explorer.exe" "$0"'
-  !endif
+  ; The compile-time switch also protects products without a feedback URL: GetUninstallFeedback defaults to 1.
+  ${If} "${UNINSTALL_FEEDBACK}" == "1"
+  ${AndIf} $UninstallFeedback == "1"
+    Call un.FeedbackUrl
+    !ifdef TEST_HOOKS
+      ; Test builds record the URL instead of launching a browser (tests/smoke/Uninstall.Tests.ps1).
+      FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
+      FileWrite $9 "$0"
+      FileClose $9
+    !else
+      ; Through Explorer: the browser runs with the user's normal (non-elevated) token (research R8).
+      Exec '"$WINDIR\explorer.exe" "$0"'
+    !endif
+  ${EndIf}
 FunctionEnd
 
 Function un.onUninstFailed
@@ -1214,12 +1277,20 @@ FunctionEnd
 Section "Uninstall"
   ${If} ${Silent}
     ${DuiHook} un_before_progress   ; hook point 7 in silent mode (FR-023): nothing deleted yet
-  !ifndef BASELINE
-  ${Else}
-    ; It may have been started again while the confirm page was up.
-    !insertmacro DuiRunningAppPrompt
-  !endif
   ${EndIf}
+  ; specs/008 FR-050..058: the product's own --uninstall command stops every process, waits 5 s and runs
+  ; taskkill; we only wait for it (bounded) and run a fallback taskkill. Nothing is deleted yet.
+  ${DuiUnStage} un.stage.stop
+  ${DuiUnProgress} 0
+  Call un.DuiStopProduct
+  !ifndef BASELINE
+    ; A product that is still running after the pre-uninstall step gets the usual prompt / silent exit.
+    ${If} ${Silent}
+      !insertmacro DuiRunningAppEnsureSilent
+    ${Else}
+      !insertmacro DuiRunningAppPrompt
+    ${EndIf}
+  !endif
   ${DuiHook} un_before_delete       ; hook point 8: the product is still complete
   ${DuiUnStage} un.stage.delete
   ${DuiUnProgress} 0
@@ -1254,7 +1325,7 @@ Section "Uninstall"
     ${Else}
       SetShellVarContext current
     ${EndIf}
-    ; ~/ABCD_INSTALLED_FLAG.txt goes with the configuration: kept ("保留所有配置", and always when silent), the next
+    ; ~/ABCD_INSTALLED_FLAG.txt goes with the configuration: kept ("保留所有程序配置和用户记录", and always when silent), the next
     ; install skips the agreement; deleted, it shows the agreement again.
     Delete "$InstalledFlag"
   ${EndIf}

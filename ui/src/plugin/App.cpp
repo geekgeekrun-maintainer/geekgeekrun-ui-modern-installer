@@ -9,7 +9,6 @@
 #include "app/ModalLoop.h"
 #include "app/NativeErrorBox.h"
 #include "app/Pages.h"
-#include "app/SurveyClient.h"
 #include "app/SkinResources.h"
 #include "controls/ImageCache.h"
 #include "plugin/NsisBridge.h"
@@ -361,14 +360,7 @@ void App::SetProgress(int percent) {
 void App::ShowUninstallDone() {
     if (!initialized_ || !window_ || !uprogress_ || !done_) return;
     window_->Reveal();
-    uprogress_->Complete();  // FR-025: only now can Next be pressed
-    if (uprogress_->WaitForNext()) {
-        // FR-026: fire and forget; Close() gives the request a moment to leave before the process exits.
-        core::SurveyForm form = uprogress_->CollectSurvey();
-        form.product = productName_;
-        form.lang = skin::CurrentLanguage();
-        survey::Post(core::EncodeSurveyForm(form));
-    }
+    uprogress_->Complete();  // bar to 100 % and its reveal animation; no user click
     uprogress_->Detach();
     done_->Enter();
     window_->BringToFront();
@@ -377,6 +369,22 @@ void App::ShowUninstallDone() {
         dispatcher_.Defer([this, address] { RunPageShownCallback(address); });  // runs inside done_->Run()
     }
     done_->Run();
+}
+
+void App::SetUninstallFeedbackEnabled(bool enabled) {
+    if (!initialized_ || !window_ || !done_) return;
+    dispatcher_.Send([this, enabled] {
+        if (done_) done_->SetFeedbackEnabled(enabled);
+    });
+}
+
+bool App::GetUninstallFeedback() const {
+    return done_ ? done_->FeedbackWanted() : true;
+}
+
+void App::WaitMs(int ms) {
+    if (!initialized_ || !window_ || ms <= 0) return;
+    dispatcher_.Send([ms] { modal::RunFor(static_cast<DWORD>(ms)); });
 }
 
 void App::RunPageShownCallback(int address) {
@@ -435,7 +443,6 @@ void App::Close() {
     done_.reset();
     window_.reset();
     modal::RemoveGetMessageHook();
-    survey::WaitForPending(1500);
     WaitForWebViewExit(3000);  // the agreement's WebView2 data folder lives in $PLUGINSDIR (004 FR-017)
 }
 

@@ -1,4 +1,4 @@
-; Contract: GetVersion -> "2.1.0" (works without any UI, also in silent mode).
+; Contract: GetVersion -> "3.0.0" (works without any UI, also in silent mode).
 !include "common.nsh"
 SilentInstall silent
 

@@ -11,15 +11,6 @@
 namespace dui {
 namespace {
 ShimmerProgressUI* Bar(InstallerWindow& w) { return w.Find<ShimmerProgressUI>(L"progress"); }
-
-// Index in the contact-type drop-down -> stable id sent to the server.
-const wchar_t* ContactTypeId(int index) {
-    switch (index) {
-    case 1: return L"email";
-    case 2: return L"wechat";
-    default: return L"qq";
-    }
-}
 }  // namespace
 
 // ---------------------------------------------------------------- ConfirmPage
@@ -46,7 +37,31 @@ bool ConfirmPage::KeepConfig() const {
     return keep ? keep->IsSelected() : true;
 }
 
+bool ConfirmPage::AskClear() {
+    DialogSpec spec;
+    spec.title = LangText(L"un.clear.title");
+    spec.body = LangText(L"un.clear.body1") + L"\r\n\r\n" + LangText(L"un.clear.body2");
+    spec.buttons = {LangText(L"un.clear.confirm"), LangText(L"un.clear.cancel")};
+    spec.defaultIndex = 1;  // Cancel: the safe action is the primary / Enter button
+    spec.cancelIndex = 1;   // Esc, the dialog's close button, the window's close button
+    return w_.ShowDialog(spec) == 0;
+}
+
 void ConfirmPage::OnNotify(TNotifyUI& msg) {
+    // A mouse click, the keyboard shortcut and a UIA Toggle all send SELECTCHANGED. Undo the toggle and ask
+    // first; only "确认" leaves the box unchecked (R1).
+    if (msg.sType == DUI_MSGTYPE_SELECTCHANGED && msg.pSender && msg.pSender->GetName() == L"chk_keep") {
+        auto* keep = static_cast<COptionUI*>(msg.pSender->GetInterface(DUI_CTR_OPTION));
+        if (keep && !keep->IsSelected() && !suppressKeepNotify_) {
+            keep->Selected(true, false);
+            if (AskClear()) {
+                suppressKeepNotify_ = true;
+                keep->Selected(false, true);
+                suppressKeepNotify_ = false;
+            }
+        }
+        return;
+    }
     if (msg.sType != DUI_MSGTYPE_CLICK || !msg.pSender) return;
     const CDuiString name = msg.pSender->GetName();
     if (name == L"btn_start") result_ = Result::Start;
@@ -59,22 +74,16 @@ UninstallProgressPage::~UninstallProgressPage() { Detach(); }
 
 void UninstallProgressPage::Attach() {
     completed_ = false;
-    next_ = false;
     stage_.clear();
     lastStatus_.clear();
-    if (auto* next = w_.Find<CControlUI>(L"btn_next")) next->SetEnabled(false);  // FR-025
     if (auto* bar = Bar(w_)) {
         bar->Mapper().Reset();
         bar->Mapper().SetRange(0, 100);
     }
     w_.SetKeyHandler(nullptr);
-    w_.SetNotifyHandler([this](TNotifyUI& m) {
-        if (m.sType == DUI_MSGTYPE_CLICK && m.pSender && m.pSender->GetName() == L"btn_next" && completed_) next_ = true;
-    });
-    // FR-028 / FR-031: closing is disabled while uninstalling; afterwards it behaves like "Next".
-    w_.SetCloseHandler([this] {
-        if (completed_) next_ = true;
-    });
+    w_.SetNotifyHandler(nullptr);
+    // Closing is disabled while uninstalling; the done page takes over once the bar reaches 100 %.
+    w_.SetCloseHandler(nullptr);
     w_.ShowPage(InstallerWindow::Page::Progress);
     w_.SetCloseEnabled(false);
     if (auto* bar = Bar(w_)) {
@@ -131,29 +140,7 @@ void UninstallProgressPage::Complete() {
         modal::RunFor(1200, [&] { return bar->Mapper().IsDisplayComplete(std::chrono::steady_clock::now()); });
     }
     completed_ = true;
-    if (auto* next = w_.Find<CControlUI>(L"btn_next")) {
-        next->SetEnabled(true);  // FR-025: unlocks as soon as the uninstall is done
-        a11y::NotifyStateChange(next);
-    }
-    w_.SetCloseEnabled(true);
-    Log(L"uninstall complete: Next unlocked");
-}
-
-bool UninstallProgressPage::WaitForNext() {
-    return modal::Run([this] { return next_; });
-}
-
-core::SurveyForm UninstallProgressPage::CollectSurvey() const {
-    auto& w = const_cast<InstallerWindow&>(w_);
-    core::SurveyForm form;
-    for (int i = 0; i < core::kSurveyReasonCount; ++i) {
-        auto* chk = w.Find<COptionUI>((L"chk_reason_" + std::to_wstring(i)).c_str());
-        form.reasons[i] = chk && chk->IsSelected();
-    }
-    if (auto* memo = w.Find<CControlUI>(L"memo_suggest")) form.suggestion = memo->GetText().GetData();
-    if (auto* combo = w.Find<CComboUI>(L"combo_contact")) form.contactType = ContactTypeId(combo->GetCurSel());
-    if (auto* contact = w.Find<CControlUI>(L"edit_contact")) form.contact = contact->GetText().GetData();
-    return form;
+    Log(L"uninstall complete: bar at 100%%");
 }
 
 void UninstallProgressPage::Detach() {
@@ -165,8 +152,22 @@ void UninstallProgressPage::Detach() {
 
 // ---------------------------------------------------------------- DonePage
 
+void DonePage::SetFeedbackEnabled(bool enabled) {
+    feedbackEnabled_ = enabled;
+    if (auto* chk = w_.Find<COptionUI>(L"chk_feedback")) chk->SetVisible(enabled);
+}
+
+bool DonePage::FeedbackWanted() const {
+    auto* chk = const_cast<InstallerWindow&>(w_).Find<COptionUI>(L"chk_feedback");
+    return chk ? chk->IsSelected() : true;
+}
+
 void DonePage::Enter() {
     closed_ = false;
+    if (auto* chk = w_.Find<COptionUI>(L"chk_feedback")) {
+        chk->Selected(true, false);  // every run starts opted in
+        chk->SetVisible(feedbackEnabled_);
+    }
     w_.SetNotifyHandler([this](TNotifyUI& m) {
         if (m.sType == DUI_MSGTYPE_CLICK && m.pSender && m.pSender->GetName() == L"btn_close_done") closed_ = true;
     });

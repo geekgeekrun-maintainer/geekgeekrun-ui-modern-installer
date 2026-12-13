@@ -1,79 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uninstalling page: survey form + progress (design figure 2, FR-020..029). Vertical budget at 100%:
-     caption 36 + heading 36 + reasons 3x40 + memo title 34 + memo 90 + gap 8 + contact title 34 + contact 28
-     + gap 16 + progress 14 + panel 74 = 490. -->
+<!-- Uninstalling page (design figure 1): placeholder art + progress bar + status. The survey form and "Next"
+     are gone; the bar reaching 100 % advances to the done page automatically (specs/008 FR-040..046). -->
 <Window>
-<VerticalLayout name="page_survey" bkcolor="#FFF7F7F7">
-  <GradientBar name="caption_bg" height="36" colors="#FF4C7BB5,#FF7D4285,#FFA1005B" mouse="false" />
-  <GText name="lbl_survey_title" height="36" font="8" textcolor="#FF222222" valign="vcenter" textpadding="26,8,0,0"
-         resourcetext="true" text="un.survey.title" accname="@text" />
-  <HorizontalLayout height="120" padding="26,0,0,0">
-    <VerticalLayout width="247">
-      <VectorCheckBox name="chk_reason_0" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.0" accname="@text" />
-      <VectorCheckBox name="chk_reason_3" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.3" accname="@text" />
-      <VectorCheckBox name="chk_reason_6" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.6" accname="@text" />
-    </VerticalLayout>
-    <VerticalLayout width="268">
-      <VectorCheckBox name="chk_reason_1" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.1" accname="@text" />
-      <VectorCheckBox name="chk_reason_4" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.4" accname="@text" />
-      <VectorCheckBox name="chk_reason_7" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.7" accname="@text" />
-    </VerticalLayout>
-    <VerticalLayout>
-      <VectorCheckBox name="chk_reason_2" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.2" accname="@text" />
-      <VectorCheckBox name="chk_reason_5" height="40" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
-                      resourcetext="true" text="un.reason.5" accname="@text" />
-      <Control height="40" />
-    </VerticalLayout>
-  </HorizontalLayout>
-  <GText name="lbl_suggest" height="34" font="8" textcolor="#FF222222" valign="vcenter" textpadding="26,0,0,0"
-         resourcetext="true" text="un.survey.suggest" accname="@text" />
-  <RoundBox name="memo_box" height="90" padding="26,0,27,0" boxcolor="#FFF7F7F7" boxborder="#FF222222"
-            boxfocusborder="#FF1F6FD6" boxradius="0" boxborderwidth="1">
-    <!-- multiline: the native EDIT wraps words and brings its own (draggable) scroll bar; see patches/duilib/0003. -->
-    <Edit name="memo_suggest" multiline="true" font="0" textcolor="#FF222222" bkcolor="#FFF7F7F7"
-          nativebkcolor="#FFF7F7F7" textpadding="10,8,6,8" padding="1,1,1,1" maxchar="1000" accname="a11y.memo" />
-  </RoundBox>
-  <Control height="8" />
-  <GText name="lbl_contact" height="34" font="8" textcolor="#FF222222" valign="vcenter" textpadding="26,0,0,0"
-         resourcetext="true" text="un.survey.contact" accname="@text" />
-  <RoundBox name="contact_box" height="28" padding="26,0,27,0" boxcolor="#FFF7F7F7" boxborder="#FF222222"
-            boxfocusborder="#FF1F6FD6" boxradius="0" boxborderwidth="1">
-    <DropDown name="combo_contact" width="102" padding="1,1,0,1" font="7" textcolor="#FF222222" bkcolor="#FFF7F7F7"
-              textpadding="10,0,28,0" itemfont="7" itemtextcolor="#FF222222" itembkcolor="#FFFFFFFF"
-              itemhotbkcolor="#FFE3F2FA" itemselectedbkcolor="#FFFFFFFF" itemtextpadding="10,0,0,0"
-             
-              accname="a11y.combo_contact">
-      <ListLabelElement name="contact_qq" height="26" text="QQ" selected="true" />
-      <ListLabelElement name="contact_email" height="26" text="E-mail" />
-      <ListLabelElement name="contact_wechat" height="26" resourcetext="true" text="un.contact.wechat" />
-    </DropDown>
-    <Control width="1" bkcolor="#FF222222" />
-    <Edit name="edit_contact" font="7" textcolor="#FF222222" bkcolor="#FFF7F7F7" nativebkcolor="#FFF7F7F7"
-          textpadding="10,0,8,0" padding="1,1,1,1" maxchar="200" accname="a11y.edit_contact" />
-  </RoundBox>
-  <Control height="16" />
+<VerticalLayout name="page_progress" bkcolor="#FFF7F7F7">
+  <!-- 402 + 14 + 74 = 490: the status panel keeps the design reference's 74 px height. -->
+  <Container height="402">
+    <ScaledImage name="hero" image="images/hero.jpg" />
+    <HorizontalLayout mouse="false">
+      <GText name="lbl_bye" font="3" textcolor="#FFFFFFFF" valign="vcenter" textpadding="70,26,0,0" mouse="false"
+             resourcetext="true" text="un.progress.bye" accname="@text" />
+      <VerticalLayout width="242" padding="0,0,65,0" mouse="false">
+        <Control height="106" mouse="false" />
+        <RecycleIcon name="recycle_icon" height="190" color="#A6FFFFFF" mouse="false" />
+        <Control mouse="false" />
+      </VerticalLayout>
+    </HorizontalLayout>
+  </Container>
   <ShimmerProgress name="progress" height="14" mouse="false" fill="#FF0070C0,#FF00A89C" track="#FFE9E9E9"
                    shimmercolor="#C0FFFFFF" />
   <HorizontalLayout height="74" bkcolor="#FFF7F7F7">
     <GText name="lbl_status" font="0" textcolor="#FF333333" valign="vcenter" textpadding="26,0,26,0"
            endellipsis="true" accname="@text" />
-    <!-- Design figure 2: 129 x 50, right edge flush with the memo / contact boxes above (27), vertically centred
-         in the panel like the status text. The height must be explicit: without it DuiLib sizes the button
-         to its text (~29). -->
-    <VerticalLayout width="129" padding="0,0,27,0">
-      <Control />
-      <GradientButton name="btn_next" height="50" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6"
-                      hotlight="1.08" font="2" textcolor="#FFFFFFFF" enabled="false" resourcetext="true" text="un.next"
-                      accname="@text" />
-      <Control />
-    </VerticalLayout>
   </HorizontalLayout>
 </VerticalLayout>
 </Window>

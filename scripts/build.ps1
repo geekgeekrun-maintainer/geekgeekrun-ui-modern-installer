@@ -154,19 +154,23 @@ if ($LASTEXITCODE) { throw 'Payload generation failed' }
 # do not survive an ANSI command line, and a generated file keeps the quoting under our control.
 # Without -ProductConfig the demo defaults stay in effect and test builds are unchanged.
 $identity = [ordered]@{
-    name             = 'ABCD'
-    dir              = 'abcd'
-    exe              = $productExe
-    version          = '1.0.0'
-    publisher        = 'ABCD Demo'
-    description      = ''
-    copyright        = ''
-    branding         = ''
-    guid             = ''
-    icon             = ''
-    finishWebsiteUrl = ''
-    uninstallDoneUrl = ''
-    dataDirs         = @()
+    name                  = 'ABCD'
+    dir                   = 'abcd'
+    exe                   = $productExe
+    version               = '1.0.0'
+    publisher             = 'ABCD Demo'
+    description           = ''
+    copyright             = ''
+    branding              = ''
+    guid                  = ''
+    icon                  = ''
+    finishWebsiteUrl      = ''
+    uninstallDoneUrl      = ''
+    buildVersion          = ''
+    buildHash             = ''
+    preUninstallArgs      = ''
+    preUninstallTimeoutMs = '60000'
+    dataDirs              = @()
 }
 # The electron-builder package this installer replaces (installer/include/Legacy.nsh). Empty means
 # there is no separate previous package; the product's own key is still scanned.
@@ -180,7 +184,8 @@ if ($ProductConfig) {
     $configPath = (Resolve-Path -LiteralPath $ProductConfig).Path
     $cfg = Read-Utf8Text -Path $configPath | ConvertFrom-Json
     foreach ($p in @('name', 'dir', 'exe', 'version', 'publisher', 'description', 'copyright', 'branding',
-                     'guid', 'icon', 'finishWebsiteUrl', 'uninstallDoneUrl')) {
+                     'guid', 'icon', 'finishWebsiteUrl', 'uninstallDoneUrl',
+                     'buildVersion', 'buildHash', 'preUninstallArgs', 'preUninstallTimeoutMs')) {
         if ($cfg.PSObject.Properties.Name -contains $p) { $identity[$p] = [string] $cfg.$p }
     }
     if ($cfg.PSObject.Properties.Name -contains 'dataDirs') {
@@ -230,10 +235,30 @@ if ($configPath -or $ProductVersion) {
         @('INSTALLER_ICON', $identity.icon),
         @('FINISH_WEBSITE_URL', $identity.finishWebsiteUrl),
         @('UNINSTALL_DONE_URL', $identity.uninstallDoneUrl),
+        @('PRODUCT_BUILD', $identity.buildVersion),
+        @('PRODUCT_COMMIT', $identity.buildHash),
+        @('PRODUCT_PRE_UNINSTALL_ARGS', $identity.preUninstallArgs),
         @('LEGACY_UNINST_KEY', $legacy.uninstallKey),
         @('LEGACY_EXE', $legacy.exe),
         @('LEGACY_OLD_UNINSTALLER', $legacy.oldUninstaller))) {
         if ($item[1]) { $lines += "!define $($item[0]) $(NsisStr $item[1])" }
+    }
+    if ($identity.preUninstallArgs) {
+        $timeout = 60000
+        if (-not [int]::TryParse([string] $identity.preUninstallTimeoutMs, [ref] $timeout) -or $timeout -le 0) {
+            $timeout = 60000
+        }
+        $lines += "!define PRODUCT_PRE_UNINSTALL_TIMEOUT_MS $timeout"
+    }
+    # Only a real product config disables the feedback checkbox when it has no URL; a -ProductVersion-only
+    # demo build keeps installer.nsi's defaults (UNINSTALL_FEEDBACK=1, example.com).
+    if ($configPath) {
+        $feedback = if ($identity.uninstallDoneUrl) { '1' } else { '0' }
+        $lines += "!define UNINSTALL_FEEDBACK $(NsisStr $feedback)"
+        if ($identity.uninstallDoneUrl) {
+            $sep = if ($identity.uninstallDoneUrl.Contains('?')) { '&' } else { '?' }
+            $lines += "!define UNINSTALL_DONE_SEP $(NsisStr $sep)"
+        }
     }
     [IO.File]::WriteAllLines($productDefines, $lines, (New-Object System.Text.UTF8Encoding($true)))
 

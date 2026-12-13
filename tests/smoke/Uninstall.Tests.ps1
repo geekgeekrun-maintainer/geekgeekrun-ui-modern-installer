@@ -1,5 +1,6 @@
-# specs/002-modern-uninstaller-ui: uninstaller UI through UI Automation (confirm -> survey/progress -> done),
-# survey delivery, configuration keep / delete, quitting without a dialog, silent uninstall.
+# specs/008-uninstaller-retention-feedback: uninstaller UI through UI Automation.
+# Confirm (keep/clear + confirmation dialog) -> placeholder progress -> automatic done page; no survey, no Next.
+# Feedback URL/footer, configuration keep/delete, quitting without a dialog, silent uninstall.
 # Needs dist/setup-hooks-slow.exe (scripts/build.ps1 -TestHooks -Slow): the uninstall of the
 # slow build pauses 250 ms per file so the progress page stays up for a few seconds.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
@@ -73,7 +74,33 @@ public static class UnTestMouse {
     }
     function script:Walk-ToProgress($w) {
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-        Find-UiaElement $w '下一步(N)' -TimeoutSec 10
+        Find-UiaElement $w '期待再见!' -TimeoutSec 10 | Out-Null
+    }
+    function script:Open-ClearDialog($w) {
+        Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置和用户记录 (K)')
+        Find-UiaElement $w '清除配置和记录' -TimeoutSec 5 | Out-Null
+    }
+    function script:Clear-KeepConfig($w) {
+        Open-ClearDialog $w
+        Invoke-UiaElement (Find-UiaElement $w '确认*' -Like -TimeoutSec 5)
+    }
+    function script:Cancel-KeepConfig($w) {
+        Open-ClearDialog $w
+        Invoke-UiaElement (Find-UiaElement $w '取消*' -Like -TimeoutSec 5)
+    }
+    function script:Send-Esc($p) {
+        [void][DuiTest.Win32]::SetForegroundWindow([DuiTest.Win32]::FindWindowOf([uint32]$p.Id, 'DuiInstallerWindow'))
+        Start-Sleep -Milliseconds 200
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 300
+    }
+    function script:Wait-Done($w, [int] $TimeoutSec = 90) {
+        Find-UiaElement $w '关闭(C)' -TimeoutSec $TimeoutSec
+    }
+    function script:UrlPart([string] $Url, [string] $Name) {
+        if ($Url -match "[?&]$Name=([^&]*)") { return [uri]::UnescapeDataString($Matches[1]) }
+        return $null
     }
 }
 
@@ -114,23 +141,49 @@ Describe 'Confirm page' {
         $w = Get-InstallerWindowElement -Process $p
         [void][DuiTest.Win32]::SetForegroundWindow([DuiTest.Win32]::FindWindowOf([uint32]$p.Id, 'DuiInstallerWindow'))
         Start-Sleep -Milliseconds 500
-        foreach ($name in '开始卸载(U)', '暂不卸载(C)', '保留所有配置 (K)', '最小化') {
+        foreach ($name in '开始卸载(U)', '暂不卸载(C)', '保留所有程序配置和用户记录 (K)', '最小化') {
             Hover (Find-UiaElement $w $name)
             [UnTestMouse]::Cursor() | Should -Be 'HAND' -Because $name
         }
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-        Start-Sleep -Milliseconds 1200
-        foreach ($name in '下一步(N)', '关闭') {   # both disabled while the uninstall runs
-            Hover (Find-UiaElement $w $name)
-            [UnTestMouse]::Cursor() | Should -Be 'NO' -Because $name
-        }
+        Find-UiaElement $w '期待再见!' -TimeoutSec 10 | Out-Null
+        Hover (Find-UiaElement $w '关闭')   # disabled while the uninstall runs
+        [UnTestMouse]::Cursor() | Should -Be 'NO'
     }
 
     It 'every button carries a mnemonic and the keep-config box is checked by default' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
-        Get-UiaToggle (Find-UiaElement $w '保留所有配置 (K)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
         foreach ($name in '开始卸载(U)', '暂不卸载(C)') { Find-UiaElement $w $name | Should -Not -BeNullOrEmpty }
+    }
+
+    It 'the clear dialog starts with "取消" focused; 取消 / 关闭对话框 / Esc keep the box checked' {
+        $p = Start-Uninstaller $script:target
+        $w = Get-InstallerWindowElement -Process $p
+        # Cancel button
+        Open-ClearDialog $w
+        (Find-UiaElement $w '取消*' -Like).Current.HasKeyboardFocus | Should -BeTrue
+        Invoke-UiaElement (Find-UiaElement $w '取消*' -Like)
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        # Dialog close button
+        Open-ClearDialog $w
+        Invoke-UiaElement (Find-UiaElement $w '关闭对话框')
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        # Esc
+        Open-ClearDialog $w
+        Send-Esc $p
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+    }
+
+    It '确认 clears the box; clicking it again re-checks without a dialog' {
+        $p = Start-Uninstaller $script:target
+        $w = Get-InstallerWindowElement -Process $p
+        Clear-KeepConfig $w
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeFalse
+        Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置和用户记录 (K)')
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        Find-UiaElement $w '清除配置和记录' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
     }
 }
 
@@ -141,27 +194,34 @@ Describe 'Uninstall flow' {
         Remove-TestInstall $script:target
     }
 
-    It 'locks "下一步" until the uninstall is done, then reaches the done page; keeps the configuration' {
+    It 'shows the placeholder (no survey/Next), auto-advances, keeps the configuration and writes the feedback URL' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
-        $next = Walk-ToProgress $w
-        Test-UiaEnabled $next | Should -BeFalse
-        Find-UiaElement $w '正在删除文件(*%)' -Like -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-        # Bar at 100 % and the last shimmer sweep over: the status text becomes "卸载完成".
-        Find-UiaElement $w '卸载完成' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 5
+        Walk-ToProgress $w
+        Find-UiaElement $w '期待再见!' | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '下一步(N)' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+        Find-UiaElement $w '不能满足我的需求' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+        Find-UiaElement $w '联系方式' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+        Find-UiaElement $w '正在删除文件(*%)' -Like -TimeoutSec 10 | Should -Not -BeNullOrEmpty
+        $close = Wait-Done $w
         Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
-        (Get-Content $script:urlFile -Raw).Trim() |   # opened only after the done page
-            Should -Match '^http://example\.com/uninstall-survey\?os=Windows%201[01]%20%2810\.0\.\d+%2C%20(x64|x86|arm64)%29&version=1\.0\.0&product=ABCD$'
+
+        $url = (Get-Content $script:urlFile -Raw).Trim()
+        $url | Should -Match '^http://example\.com/uninstall-survey\?os=Windows%201[01]%20%2810\.0\.\d+%2C%20(x64|ia32|arm64)%29&version=1\.0\.0&product=ABCD&title=.+&body=.+$'
+        (UrlPart $url 'title') | Should -Be '卸载反馈 - ABCD 1.0.0'
+        $body = UrlPart $url 'body'
+        $body | Should -Match '版本号：1\.0\.0'
+        $body | Should -Match '操作系统信息: `Windows_NT` / `10\.0\.\d+` / `(x64|ia32|arm64)`'
+        $body | Should -Not -Match '提交：'
+        $body | Should -Not -Match '联系方式|QQ|E-mail|微信'
+
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
         Test-Path $script:target | Should -BeFalse               # specs/012: the install directory itself is gone
         Test-UninstallKey | Should -BeFalse
-        Join-Path $script:cfgDir 'settings.ini' | Should -Exist   # "保留所有配置" was checked
-        Flag | Should -Exist                                         # kept with the configuration
+        Join-Path $script:cfgDir 'settings.ini' | Should -Exist
+        Flag | Should -Exist
     }
 
     It 'can install to the same path again without the overwrite prompt' {
@@ -170,9 +230,7 @@ Describe 'Uninstall flow' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
         Walk-ToProgress $w | Out-Null
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+        Invoke-UiaElement (Wait-Done $w)
         $p.WaitForExit(10000) | Should -BeTrue
         Test-Path $script:target | Should -BeFalse
 
@@ -256,9 +314,7 @@ Describe 'Uninstall flow' {
             $p = Start-Uninstaller $script:target
             $w = Get-InstallerWindowElement -Process $p
             Walk-ToProgress $w | Out-Null
-            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-            Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-            Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+            Invoke-UiaElement (Wait-Done $w)
             $p.WaitForExit(10000) | Should -BeTrue
             $lockPath | Should -Exist
             $log | Should -Exist
@@ -294,9 +350,7 @@ Describe 'Uninstall flow' {
             $p = Start-Uninstaller $script:target
             $w = Get-InstallerWindowElement -Process $p
             Walk-ToProgress $w | Out-Null
-            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-            Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-            Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+            Invoke-UiaElement (Wait-Done $w)
             $p.WaitForExit(10000) | Should -BeTrue
             $roPath | Should -Not -Exist
             $script:target | Should -Not -Exist
@@ -319,70 +373,53 @@ Describe 'Uninstall flow' {
         }
     }
 
-    It 'deletes the configuration when "保留所有配置" is unchecked' {
+    It 'deletes the configuration when the keep box is cleared' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
-        Set-UiaToggle (Find-UiaElement $w '保留所有配置 (K)') $false
-        Walk-ToProgress $w | Out-Null
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+        Clear-KeepConfig $w
+        Walk-ToProgress $w
+        $close = Wait-Done $w
+        Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
         $script:cfgDir | Should -Not -Exist
-        Flag | Should -Not -Exist                                    # deleted with the configuration
+        Flag | Should -Not -Exist
     }
 
-    It 'sends the survey on "下一步" and still finishes when nothing listens' {
+    It 'does not send the old survey POST' {
         $out = Join-Path ([IO.Path]::GetTempPath()) ("survey-" + [guid]::NewGuid().ToString('N') + '.txt')
-        $srv = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-File', $script:listener, '-Once', '-OutFile', $out, '-TimeoutSec', '90'
+        $srv = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-File', $script:listener, '-Once', '-OutFile', $out, '-TimeoutSec', '20'
         Start-Sleep -Seconds 2
         try {
             $p = Start-Uninstaller $script:target
             $w = Get-InstallerWindowElement -Process $p
-            Walk-ToProgress $w | Out-Null
-            Set-UiaToggle (Find-UiaElement $w '不能满足我的需求') $true
-            Set-UiaToggle (Find-UiaElement $w '广告太多了') $true
-            Set-UiaValue (Find-UiaElement $w '联系方式') '微信号 abc&x=1'
-            [void][DuiTest.Win32]::SetForegroundWindow([DuiTest.Win32]::FindWindowOf([uint32]$p.Id, 'DuiInstallerWindow'))
-            Hover (Find-UiaElement $w '联系方式类型')
-            [UnTestMouse]::Click()
-            Invoke-UiaElement (Find-UiaElement $w 'E-mail' -TimeoutSec 5)   # item of the in-window list
-            Wait-Until { -not (Find-UiaElement $w 'E-mail' -TimeoutSec 1 -Optional) } -TimeoutSec 5 -Message 'list closed'
-            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-            Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-            Find-UiaElement $w '关闭(C)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-            Wait-Until { Test-Path $out } -TimeoutSec 10 -Message 'survey received'
-            $raw = Get-Content $out -Raw
-            $raw | Should -Match 'POST /uninstall_survey HTTP/1\.1'
-            $raw | Should -Match 'application/x-www-form-urlencoded'
-            $raw | Should -Match 'reasons=unmet_needs%2Cads'
-            $raw | Should -Match 'contact_type=email'
-            $raw | Should -Match 'contact=%E5%BE%AE%E4%BF%A1%E5%8F%B7%20abc%26x%3D1'
-            Invoke-UiaElement (Find-UiaElement $w '关闭(C)')
+            Walk-ToProgress $w
+            Invoke-UiaElement (Wait-Done $w)
             $p.WaitForExit(10000) | Should -BeTrue
+            Start-Sleep -Milliseconds 500
+            $out | Should -Not -Exist
         } finally {
             if (-not $srv.HasExited) { $srv.Kill() }
             Remove-Item $out -ErrorAction SilentlyContinue
         }
     }
 
-    It 'reaches the done page within 2 s of "下一步" even with no server on 127.0.0.1:80' {
+    It 'auto-advances to the done page without a Next click' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
-        Walk-ToProgress $w | Out-Null
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 40 -Message '下一步 enabled'
-        $sw = [Diagnostics.Stopwatch]::StartNew()
-        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        Find-UiaElement $w '关闭(C)' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-        $sw.Elapsed.TotalSeconds | Should -BeLessThan 2
-        Invoke-UiaElement (Find-UiaElement $w '关闭(C)')
+        Walk-ToProgress $w
+        Find-UiaElement $w '下一步(N)' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
+        # The bar completes by itself; no Next exists and none is clicked.
+        $close = Wait-Done $w
+        Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
     }
 }
 
 Describe 'Silent uninstall' {
-    It 'removes the product, keeps the configuration and shows no UI' {
+    It 'removes the product, keeps the configuration, shows no UI and opens no page' {
         $target = Install-Target
+        Remove-Item $script:urlFile -ErrorAction SilentlyContinue
         try {
             Start-ProcessDirect -FilePath (Join-Path $target 'uninstall.exe') -Arguments @('/S') | Out-Null
             Start-Sleep -Seconds 14
@@ -390,6 +427,7 @@ Describe 'Silent uninstall' {
             Test-UninstallKey | Should -BeFalse
             Join-Path $script:cfgDir 'settings.ini' | Should -Exist
             Flag | Should -Exist                                     # silent = keep the configuration
+            $script:urlFile | Should -Not -Exist
             Get-OurUn | Should -BeNullOrEmpty
         } finally { Remove-TestInstall $target }
     }

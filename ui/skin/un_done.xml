@@ -15,6 +15,13 @@
                       accname="@text" />
       <Control />
     </HorizontalLayout>
+    <Control height="26" />
+    <HorizontalLayout height="44">
+      <Control />
+      <VectorCheckBox name="chk_feedback" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
+                      selected="true" shortcut="F" resourcetext="true" text="un.feedback" accname="@text" />
+      <Control />
+    </HorizontalLayout>
     <Control />
   </VerticalLayout>
 </Container>

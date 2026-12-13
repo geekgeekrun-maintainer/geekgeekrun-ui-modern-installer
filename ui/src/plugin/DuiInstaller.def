@@ -24,3 +24,6 @@ EXPORTS
     ShowRunningApp
     WhoLocks
     ClearPendingRebootDeletes
+    SetUninstallFeedbackEnabled
+    GetUninstallFeedback
+    WaitMs

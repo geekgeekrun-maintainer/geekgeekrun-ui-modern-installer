@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, and the 2.6.0 pending-reboot-delete cleanup. Implemented by DuiInstaller.dll 2.6.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v2.6.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs). Implemented by DuiInstaller.dll 3.0.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v3.0.0）
 
-**Status**: Implemented (DuiInstaller.dll 2.6.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 3.0.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `2.6.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `3.0.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -145,13 +145,15 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 | 栈顶 | 含义 |
 |------|------|
 | `start` / `cancel` | 开始卸载 / 退出 |
-| `1` / `0` | 保留所有配置 |
+| `1` / `0` | 保留所有程序配置和用户记录 |
 
-“暂不卸载”、关闭按钮、Esc、Alt+C 均返回 `cancel`，**不弹任何对话框**。
+“暂不卸载”、关闭按钮、Esc、Alt+C 均返回 `cancel`。点击已勾选的复选框试图取消勾选时会先显示窗口内确认对话框（v3.0.0），
+只有“确认”才让复选框保持未勾选；“取消”/Esc/关闭都恢复勾选。
 
 ### `AttachUninstallProgress` — UI 线程，instfiles 页的 show 函数
 
-切换到过程页，禁用关闭按钮，“下一步”置灰，启动进度条，状态文字为“准备卸载”。
+切换到占位过程页（v3.0.0：“期待再见!” + 进度条 + 状态文字；没有调查表单，也没有“下一步”），禁用关闭按钮，启动进度条，
+状态文字为“准备卸载”。区段结束时 `AdvanceTimer` 自动按下 NSIS 隐藏的 Next，进入 `un.DoneCreate`。
 
 ### `SetProgress <percent>` — 任意线程
 
@@ -159,18 +161,18 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 
 ### `ShowUninstallDone` — UI 线程，`UninstPage custom` 的 create 函数
 
-1. 进度条填满到 100%，“下一步”解禁，关闭按钮解禁并等同于“下一步”。
-2. 模态等待“下一步” / 关闭 / Alt+N。
-3. 发送问卷（后台线程，不等待响应）。
-4. 切换到完成页，等待“关闭(C)” / 关闭 / Esc / Enter。
-5. 返回，窗口保持，由脚本随后调用 `Close`。
+v3.0.0 起：
+
+1. 进度条填满到 100%，播放填充/扫光动画；没有“下一步”。
+2. 动画结束后自动切换到完成页。
+3. 不收集、不发送问卷。
+4. 等待“关闭(C)” / 关闭 / Esc / Enter，然后返回；窗口保持，由脚本随后调用 `Close`。
 
 不压栈。
 
-### 问卷 HTTP 约定
+### 问卷 HTTP 约定（v3.0.0 移除）
 
-`POST http://127.0.0.1/uninstall_survey`，`Content-Type: application/x-www-form-urlencoded; charset=UTF-8`，字段见
-[data-model.md](../data-model.md) §2。响应被忽略；任何网络错误静默。
+1.1.0 – 2.3.0 的 `POST http://127.0.0.1/uninstall_survey` 在 3.0.0 中移除：过程页不再有调查表单，卸载不再发送问卷。
 
 ## v1.2.0 新增：生命周期钩子支持（只新增，1.1.0 的函数语义不变）
 
@@ -321,3 +323,47 @@ specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户�
   `running.btn.cancel`、`running.btn.kill`、`running.btn.quit`、`running.btn.retry`。
 - 契约测试：`tests/contract/running.nsi`；冒烟测试：`tests/smoke/RunningApp.Tests.ps1`。
 - 本版本发布时 `GetVersion` 返回 `2.3.0`（当前版本见文首）。
+
+## v3.0.0：卸载过程页、反馈与预卸载等待（MAJOR）
+
+specs/008-uninstaller-retention-feedback 移除了卸载调查表单与“下一步”，并让过程页自动进入完成页；这是
+`ShowUninstallDone` 的可观察语义变化，因此按原则 II 升级为 MAJOR。已有函数签名、返回值与压栈顺序不变。
+
+### `ShowUninstallDone` — 语义变化
+
+| | 2.x | 3.0.0 |
+|---|-----|-------|
+| 进度条 | 填满到 100%，解锁“下一步” | 填满到 100%，播放填充/扫光动画 |
+| 用户操作 | 等待“下一步” / 关闭 / Alt+N | 不等待用户 |
+| 问卷 | 收集 `SurveyForm` 并 POST | 不收集、不发送 |
+| 完成页 | 用户点击后切换 | 动画结束后自动切换 |
+| 返回 | 完成页关闭后 | 完成页关闭后（不变） |
+
+`AttachUninstallProgress` 不再有“下一步”；区段结束时 `AdvanceTimer` 自动按下 NSIS 隐藏的 Next，进入 `un.DoneCreate`。
+
+### 新增导出
+
+| 函数 | 时机 | 输入 | 输出 |
+|------|------|------|------|
+| `SetUninstallFeedbackEnabled <0\|1>` | UI 线程，`ShowUninstallDone` 之前 | 是否显示完成页的反馈复选框 | 无 |
+| `GetUninstallFeedback` | UI 线程，`ShowUninstallDone` 之后、`Close` 之前 | — | `1` \| `0`（无完成页时 `1`） |
+| `WaitMs <ms>` | UI 线程；预卸载命令的轮询与固定等待 | 毫秒 | 无；消息泵等待，窗口保持响应；静默/无 UI 时立即返回 |
+
+脚本 MUST 同时以构建期的 `UNINSTALL_FEEDBACK` 为门：为 `0` 时即使 `GetUninstallFeedback` 返回 `1` 也不得打开网址。
+
+### 预卸载与运行中检查
+
+- 新增 `installer/include/PreUninstall.nsh`：运行产品配置的 `--uninstall` 命令（`PRODUCT_PRE_UNINSTALL_ARGS`），限时等待
+  （`PRODUCT_PRE_UNINSTALL_TIMEOUT_MS`，默认 60000），启动失败/非 0/超时时用 `taskkill /F /IM` 兜底；命令自己负责 5 秒等待
+  与主 taskkill。交互等待用 `WaitMs`，静默/`BASELINE` 用 `Sleep`。
+- 运行中检查的交互对话框从确认页移到过程页的预卸载步骤之后，作为兜底；静默 `DuiRunningAppEnsureSilent` 从 `un.onInit`
+  移到 `Section "Uninstall"` 的预卸载之后。取消行为与退出码 6 不变。
+
+### 移除
+
+- `POST http://127.0.0.1/uninstall_survey`（问卷 HTTP 约定）。
+- 过程页调查控件、`btn_next` / Alt+N / `WaitForNext()`。
+- `GetUninstallSurveyText` 不再新增；问卷数据不存在。
+- 完成页正文只保留引言与 issue #137 格式的 footer：版本号(构建号)、提交、操作系统信息。
+
+- `GetVersion` 返回 `3.0.0`。

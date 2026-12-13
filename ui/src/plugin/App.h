@@ -31,12 +31,12 @@ void Defer(std::function<void()> fn);
 // so silent installs and uninstalls can use it before Init / InitUninstaller.
 bool IsImageRunning(const std::wstring& exeName);
 
-// Implements contracts/plugin-contract.md v1.0.0. All methods except SetStage / AskRetry / ShowError
-// must be called on the UI (NSIS main) thread.
+// Implements contracts/plugin-contract.md. All methods except SetStage / AskRetry / ShowError must be
+// called on the UI (NSIS main) thread.
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"2.6.0";
+    static constexpr const wchar_t* kVersion = L"3.0.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -53,11 +53,14 @@ public:
     void Close();
     void Unload();
 
-    // Uninstaller (contract 1.1.0).
+    // Uninstaller (contract 3.0.0).
     void ShowUninstallConfirm(bool& start, bool& keepConfig);
     void AttachUninstallProgress();
     void SetProgress(int percent);  // any thread
-    void ShowUninstallDone();
+    void ShowUninstallDone();       // completes the bar and shows the done page automatically
+    void SetUninstallFeedbackEnabled(bool enabled);
+    bool GetUninstallFeedback() const;
+    void WaitMs(int ms);  // UI thread; pumps messages for the pre-uninstall wait
 
     // Lifecycle hooks (contract 1.2.0, specs/003-lifecycle-hooks).
     void SetBusy(bool busy);                                                     // any thread

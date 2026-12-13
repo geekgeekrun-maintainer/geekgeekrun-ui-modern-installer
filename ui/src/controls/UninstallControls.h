@@ -8,21 +8,6 @@
 // from 96-DPI values, so there are no bitmaps to keep at six scales (Constitution III / VI).
 namespace dui {
 
-// Horizontal gradient strip (the caption bar of the survey page, design figure 2).
-// Attribute: colors="#FF4C7BB5,#FF7D4285,#FFA1005B" (2-3 colour stops, evenly spaced).
-class GradientBarUI : public CControlUI {
-public:
-    LPCTSTR GetClass() const override { return L"GradientBarUI"; }
-    LPVOID GetInterface(LPCTSTR name) override;
-    void SetAttribute(LPCTSTR name, LPCTSTR value) override;
-    bool DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) override;
-
-private:
-    Gdiplus::Color stops_[3] = {Gdiplus::Color(255, 0x4C, 0x7B, 0xB5), Gdiplus::Color(255, 0x7D, 0x42, 0x85),
-                                Gdiplus::Color(255, 0xA1, 0x00, 0x5B)};
-    int count_ = 3;
-};
-
 // The translucent "recycle" mark of the confirmation page (design figure 1): three arrows chasing each
 // other around the centre. Attribute: color="#A6FFFFFF". Purely decorative (no mouse, no focus).
 class RecycleIconUI : public CControlUI {

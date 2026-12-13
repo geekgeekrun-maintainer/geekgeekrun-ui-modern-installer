@@ -5,7 +5,6 @@
 #include <string>
 
 #include "app/Dui.h"
-#include "core/Survey.h"
 
 namespace dui {
 
@@ -92,7 +91,8 @@ private:
 
 // ---- Uninstaller pages (specs/002-modern-uninstaller-ui) ----------------------------------------------
 
-// Confirmation page (FR-010..014, design figure 1). Quitting never asks again (FR-014).
+// Confirmation page (FR-010..014, design figure 1). Quitting never asks again (FR-014). Unchecking the
+// keep-configuration box asks for confirmation first (specs/008 FR-001..008).
 class ConfirmPage {
 public:
     enum class Result { None, Start, Cancel };
@@ -103,12 +103,14 @@ public:
 
 private:
     void OnNotify(TNotifyUI& msg);
+    bool AskClear();  // true when the user confirmed clearing
     InstallerWindow& w_;
     Result result_ = Result::None;
+    bool suppressKeepNotify_ = false;  // our own Selected(false) must not re-open the dialog
 };
 
-// Survey + progress page (FR-020..031, design figure 2). The bar and status text are driven by SetProgress /
-// SetStage from the uninstall section; "Next" and the close button unlock once Complete() ran.
+// Placeholder progress page (specs/008 FR-040..046, design figure 1): hero art + bar + status. There is no
+// survey and no "Next"; the bar reaching 100 % advances to the done page automatically.
 class UninstallProgressPage {
 public:
     explicit UninstallProgressPage(InstallerWindow& w) : w_(w) {}
@@ -116,9 +118,7 @@ public:
     void Attach();
     void SetStage(const std::wstring& stage);  // UI thread
     void SetProgress(int percent);             // UI thread, monotonic
-    void Complete();                           // bar to 100%, unlock Next / close
-    bool WaitForNext();                        // modal until Next / close; false on WM_QUIT
-    core::SurveyForm CollectSurvey() const;
+    void Complete();                           // bar to 100% and let the reveal animation finish
     void Detach();
     int Percent() const;
 
@@ -128,19 +128,21 @@ private:
     std::wstring stage_;
     std::wstring lastStatus_;
     bool completed_ = false;
-    bool next_ = false;
 };
 
-// Done page (FR-040..042, design figure 3).
+// Done page (FR-040..042, design figure 3, specs/008 feedback checkbox).
 class DonePage {
 public:
     explicit DonePage(InstallerWindow& w) : w_(w) {}
     void Enter();
     void Run();  // modal until the user closes
+    bool FeedbackWanted() const;
+    void SetFeedbackEnabled(bool enabled);  // hidden when the product has no feedback URL
 
 private:
     InstallerWindow& w_;
     bool closed_ = false;
+    bool feedbackEnabled_ = true;
 };
 
 }  // namespace dui

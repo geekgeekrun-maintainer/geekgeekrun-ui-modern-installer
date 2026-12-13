@@ -181,8 +181,7 @@ Describe 'Uninstaller: the product is running' {
             Invoke-UiaElement (Find-UiaElement $w '终止进程*' -Like)
             Wait-Until { $product.HasExited } -TimeoutSec 10 -Message 'product killed'
             Wait-DialogGone $w
-            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 60 -Message '下一步 enabled'
-            Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
+            Find-UiaElement $w '关闭(C)' -TimeoutSec 90 | Out-Null   # auto-advances to the done page
             Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
             $p.WaitForExit(10000) | Should -BeTrue
             Join-Path $target 'abcd.exe' | Should -Not -Exist

@@ -77,9 +77,8 @@ BeforeAll {
         $un = Start-Un $Target
         $w = Get-InstallerWindowElement -Process $un
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 90 -Message '下一步 enabled'
-        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
-        $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 10
+        # The bar completes itself; the done page appears without a "下一步" click.
+        $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 90
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '关闭(C)') } -TimeoutSec 30 -Message 'done page usable'
         Invoke-UiaElement $close
         $un.WaitForExit(60000) | Should -BeTrue
@@ -296,8 +295,7 @@ Describe 'Page hooks (US3)' {
         Join-Path $script:target 'abcd.exe' | Should -Exist
         Wait-Until { Test-UiaEnabled (Find-UiaElement $w '开始卸载(U)') } -TimeoutSec 10 -Message 'confirm usable'
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-        Wait-Until { Test-UiaEnabled (Find-UiaElement $w '下一步(N)') } -TimeoutSec 90 -Message '下一步 enabled'
-        Invoke-UiaElement (Find-UiaElement $w '下一步(N)')
+        Find-UiaElement $w '关闭(C)' -TimeoutSec 90 | Out-Null   # the bar completes and the done page appears automatically
         Wait-Until { (Hooks) -contains 'un_done_shown' } -TimeoutSec 20 -Message 'un_done_shown started'
         try { Invoke-UiaElement (Find-UiaElement $w '关闭(C)') } catch { }   # busy: no effect yet
         Start-Sleep -Seconds 1
