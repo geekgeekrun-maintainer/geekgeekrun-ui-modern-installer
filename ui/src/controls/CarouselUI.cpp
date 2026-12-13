@@ -10,7 +10,8 @@
 namespace dui {
 namespace {
 constexpr UINT kTimer = 1;
-constexpr UINT kTimerMs = 10;  // only while a fade runs (rounds to one 15.6 ms USER tick, research R5)
+constexpr UINT kFadeTimerMs = 10;   // only during a fade (rounds to one 15.6 ms USER tick, research R5)
+constexpr UINT kIdleTimerMs = 100;  // checks the 4 s boundary; the page is not repainted while idle
 using Clock = core::CarouselModel::Clock;
 }  // namespace
 
@@ -40,30 +41,30 @@ void CarouselUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
 
 void CarouselUI::Start() {
     Log(L"carousel start (count %d)", model_.Count());
-    model_.Start();
+    model_.Start(Clock::now());
     lastIndex_ = 0;
+    EnsureTimer(kIdleTimerMs);
     Invalidate();
 }
 
 void CarouselUI::Stop() {
     model_.Stop();
-    EnsureTimer(false);
+    StopTimer();
 }
 
-void CarouselUI::EnsureTimer(bool on) {
-    if (!m_pManager || on == timerOn_) return;
-    if (on) m_pManager->SetTimer(this, kTimer, kTimerMs);
-    else m_pManager->KillTimer(this, kTimer);
-    timerOn_ = on;
+void CarouselUI::EnsureTimer(UINT ms) {
+    if (!m_pManager) return;
+    if (timerOn_ && timerMs_ == ms) return;
+    m_pManager->SetTimer(this, kTimer, ms);
+    timerOn_ = true;
+    timerMs_ = ms;
 }
 
-void CarouselUI::SetProgress(int percent) {
-    const auto now = Clock::now();
-    model_.SetProgress(percent, now);
-    if (model_.IsAnimating(now)) {
-        EnsureTimer(true);
-        OnIndexChanged();
-    }
+void CarouselUI::StopTimer() {
+    if (!m_pManager || !timerOn_) return;
+    m_pManager->KillTimer(this, kTimer);
+    timerOn_ = false;
+    timerMs_ = 0;
 }
 
 void CarouselUI::OnIndexChanged() {
@@ -77,10 +78,17 @@ void CarouselUI::OnIndexChanged() {
 void CarouselUI::DoEvent(TEventUI& event) {
     if (event.Type == UIEVENT_TIMER && event.wParam == kTimer) {
         const auto now = Clock::now();
-        model_.Tick(now);  // ends the fade; starts the next one if progress moved on meanwhile
+        const bool wasAnimating = model_.IsAnimating(now);
+        model_.Tick(now);
         OnIndexChanged();
-        Invalidate();
-        if (!model_.IsAnimating(now)) EnsureTimer(false);  // idle: no repaint (research R5)
+        if (model_.IsAnimating(now)) {
+            EnsureTimer(kFadeTimerMs);
+            Invalidate();
+        } else {
+            // Draw the fade's final frame once, then sleep until the next 4 s boundary.
+            if (wasAnimating) Invalidate();
+            EnsureTimer(kIdleTimerMs);
+        }
         return;
     }
     CControlUI::DoEvent(event);

@@ -58,22 +58,19 @@
 | count | int ≥ 0 | 轮播项数（来自皮肤） |
 | index | int | 当前显示项（淡入中的项） |
 | fromIndex | int | 淡出中的项 |
-| percent | int 0–100 | 最近一次收到的显示进度 |
 | fadeStart | 时间点 / 空 | 淡出淡入开始时刻，空表示静止 |
+| nextSwitch | 时间点 | 下一次自动切换的计划时刻 |
 
-**常量**: `FadeDuration = 300 ms`（ease-in-out）。2026-11-11 起由进度驱动，不再按时间自动轮换、不循环、
-没有箭头 / 圆点（FR-021~024）。
+**常量**: `FadeDuration = 300 ms`、`SlideDuration = 4000 ms`（ease-in-out）。2026-12-13 起按时间驱动：
+每 4 秒切换到下一张，最后一张后回到第一张循环；不随安装进度切换，没有箭头 / 圆点（FR-021~024）。
 
 **操作与状态转移**:
 
 ```text
-IndexFor(percent, count) : count ≤ 1 → 0；否则 min(count-1, clamp(percent,0,100) * count / 100)
-                           （4 张：0–24% → 0，25% → 1，50% → 2，75–100% → 3）
-Start()                  : index = fromIndex = 0, percent = 0, 静止
-SetProgress(p, now)      : percent = p；淡入淡出已满 FadeDuration → 结束
-                           若未在淡入淡出且 IndexFor(p) ≠ index → fromIndex = index, index = IndexFor(p),
-                           fadeStart = now（直接跳到对应项，不排队逐张切换）
-Tick(now)                : = SetProgress(percent, now)（淡入淡出结束后补上期间越过的阈值）
+Start(now)               : index = fromIndex = 0, nextSwitch = now + SlideDuration, 静止
+Tick(now)                : 若运行且 count ≥ 2：淡入淡出已满 FadeDuration → 结束；
+                           now ≥ nextSwitch → fromIndex = index, index = (index + 1) % count,
+                           fadeStart = now, nextSwitch += SlideDuration（落后过多时从 now 重新计时）
 Stop()                   : 离开进度页
 count ≤ 1                : 不切换
 ```

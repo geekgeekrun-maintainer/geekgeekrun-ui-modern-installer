@@ -36,7 +36,7 @@ doctest 2.4.11（仅测试）
 **Project Type**: 桌面安装器，由 NSIS 脚本和原生 C++ UI 插件 DLL 两部分组成
 
 **Performance Goals**: 双击到首页可交互 ≤ 1.5 s；轮播与扫光动画约 60 fps（16 ms 定时器，按真实时间插值）；
-拖动窗口响应 ≤ 100 ms；轮播在进度 25/50/75% 处淡出淡入切换（0.3 s）
+拖动窗口响应 ≤ 100 ms；轮播每 4 秒淡出淡入切换到下一张（0.3 s），最后一张后循环
 
 **Constraints**: 单个 `setup.exe`，不依赖任何运行库；UI 体积增量 ≤ 3 MB（预计约 1.4 MB）；
 支持 100%–250% 缩放并能跨显示器切换；`/S` 静默安装不加载插件；简体中文 / 英文
@@ -162,9 +162,9 @@ CMakeLists.txt、CMakePresets.json  # 顶层：ui、demo-app、tests/unit
 3. **进度条扫光**：`ShimmerProgressUI` 每帧按 `ShimmerModel(t, filledWidth)` 算出高光中心；高光是宽度约为
    进度条 6 倍高度的水平径向渐变，裁剪在已完成区域内。单次扫光 1.5 s，间隔 0.5 s，进度为 0 时不绘制；
    扫过已完成部分 75% 后线性变淡，到右端完全透明；不受系统“动画效果”设置影响。
-4. **轮播**：`CarouselUI` 持有 `CarouselModel`（当前索引、淡出项、淡入起点）。进度页每帧把显示百分比
-   交给轮播：4 张图在 25/50/75% 切换，300 ms 淡出淡入，停在最后一张；没有箭头 / 圆点，不可交互
-   （2026-11-11 变更）。
+4. **轮播**：`CarouselUI` 持有 `CarouselModel`（当前索引、淡出项、淡入起点）。进度页显示期间由控件
+   定时器每 4 秒切到下一张，4 张图循环，300 ms 淡出淡入；与安装进度无关；没有箭头 / 圆点，不可交互
+   （2026-12-13 变更）。
 5. **进度映射**：NSIS 进度范围 0–30000 → 百分比；`ProgressMapper` 平滑插值（200 ms 内追上目标值，不回退）。
 6. **DPI**（R2）：manifest 声明 PMv2；窗口创建时调用 `CDPI::GetDPIOfMonitor(MonitorFromPoint(...))`；
    `WM_DPICHANGED` → `SetDPI` + `ResetDPIAssets` + 按建议矩形 `SetWindowPos` + 重建阴影。

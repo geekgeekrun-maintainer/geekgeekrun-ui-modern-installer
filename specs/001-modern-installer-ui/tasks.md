@@ -339,3 +339,5 @@ T041 PathRules | T042 ProgressMapper | T043 GradientButton | T044 VectorCheckBox
   `tests/smoke/helpers/Win32.psm1`（DPI 正确的截图）、`tests/smoke/helpers/Smoke.psm1`（测试安装包与清理）。- **评审后变更（2026-11-11）**：轮播改为由进度驱动（25/50/75% 切换、0.3 s 淡出淡入、不循环），删除箭头与圆点
   （FR-021 修改，FR-022~024 删除，T059~T062 的实现随之替换：`CarouselModel` / `CarouselUI` 重写，`Carousel.Tests.ps1`
   改为跟随一次慢速安装检查切换点）；扫光自已完成部分 75% 起变淡；扫光与轮播淡出淡入不再受系统“动画效果”影响（FR-054 修改）。
+- **评审后变更（2026-12-13）**：轮播改回按时间驱动，每 4 秒循环一次；`CarouselModel` / `CarouselUI` 与
+  `Carousel.Tests.ps1` 随之调整（FR-021 修改，SC-003 修改）。

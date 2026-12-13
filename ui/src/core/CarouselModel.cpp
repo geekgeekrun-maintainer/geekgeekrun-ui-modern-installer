@@ -6,39 +6,33 @@ namespace dui::core {
 
 void CarouselModel::SetCount(int count) {
     count_ = count < 0 ? 0 : count;
-    if (index_ >= count_) index_ = 0;
+    if (index_ >= count_) index_ = count_ > 0 ? count_ - 1 : 0;
     from_ = index_;
     animating_ = false;
 }
 
-void CarouselModel::Start() {
+void CarouselModel::Start(Clock::time_point now) {
     index_ = 0;
     from_ = 0;
-    percent_ = 0;
     animating_ = false;
     running_ = true;
+    nextSwitch_ = now + kSlideDuration;
 }
 
-int CarouselModel::IndexFor(int percent, int count) {
-    if (count <= 1) return 0;
-    if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
-    const int index = percent * count / 100;
-    return index >= count ? count - 1 : index;
-}
-
-void CarouselModel::SetProgress(int percent, Clock::time_point now) {
-    percent_ = percent;
-    if (animating_ && now - fadeStart_ >= kFadeDuration) animating_ = false;
-    if (!running_ || animating_ || count_ <= 1) return;
-    const int target = IndexFor(percent, count_);
-    if (target == index_) return;
-    // Jump straight to the slide for the current progress (a fast install skips slides rather than
-    // queueing several fades behind the progress bar).
+void CarouselModel::Tick(Clock::time_point now) {
+    if (!running_ || count_ <= 1) return;
+    if (animating_) {
+        if (now - fadeStart_ < kFadeDuration) return;
+        animating_ = false;
+    }
+    if (now < nextSwitch_) return;
     from_ = index_;
-    index_ = target;
+    index_ = (index_ + 1) % count_;
     animating_ = true;
     fadeStart_ = now;
+    // Keep the 4 s cadence; if the tick was very late, do not replay the missed slides.
+    nextSwitch_ += kSlideDuration;
+    if (nextSwitch_ <= now) nextSwitch_ = now + kSlideDuration;
 }
 
 bool CarouselModel::IsAnimating(Clock::time_point now) const {

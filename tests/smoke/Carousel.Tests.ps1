@@ -1,6 +1,6 @@
-# T060 (US2): the carousel follows install progress (FR-021): 4 slides switch at 25 / 50 / 75 %,
-# in order, and stay on the last one (no wrap); there are no arrows or dot indicator (FR-022..024 removed).
-# Uses the slow test installer (~25 s of visible progress).
+# T060 (US2): the carousel is time-driven (FR-021): it advances every 4 s and wraps after the last
+# slide; there are no arrows or dot indicator (FR-022..024 removed). Uses the slow test installer
+# (~25 s of visible progress), which is long enough for the 4 slides plus a wrap.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 BeforeAll {
@@ -16,17 +16,24 @@ BeforeAll {
     $script:slide = Find-UiaElement $script:w '产品介绍' -TimeoutSec 10
     $script:firstValue = Get-UiaValue $script:slide
 
-    # Sample (slide, percent) pairs until the finish page appears.
+    # Sample (slide, elapsed seconds) until the finish page appears.
     $script:samples = [System.Collections.Generic.List[object]]::new()
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalSeconds -lt 90) {
         if (Find-UiaElement $script:w '完成安装(F)' -TimeoutSec 0 -Optional) { break }
-        $status = Find-UiaElement $script:w '正在*' -Like -TimeoutSec 0 -Optional
         $value = try { Get-UiaValue $script:slide } catch { $null }
-        if ($status -and $value -and $status.Current.Name -match '\((\d+)%\)') {
-            $script:samples.Add([pscustomobject]@{ Slide = [int]($value -split '/')[0]; Percent = [int]$Matches[1] })
+        if ($value -match '^(\d+)/') {
+            $script:samples.Add([pscustomobject]@{ Slide = [int]$Matches[1]; At = $sw.Elapsed.TotalSeconds })
         }
         Start-Sleep -Milliseconds 100
+    }
+
+    function script:Get-SlideChanges {
+        $changes = @()
+        for ($i = 1; $i -lt $script:samples.Count; $i++) {
+            if ($script:samples[$i].Slide -ne $script:samples[$i - 1].Slide) { $changes += $script:samples[$i] }
+        }
+        $changes
     }
 }
 
@@ -47,22 +54,23 @@ Describe 'Carousel' {
         Find-UiaElement $script:w '第 1 张' -TimeoutSec 0 -Optional | Should -BeNullOrEmpty
     }
 
-    It 'shows every slide in order, without wrapping, ending on slide 4' {
-        $script:samples.Count | Should -BeGreaterThan 20
-        $order = @($script:samples | ForEach-Object Slide | Select-Object -Unique)
-        ($order -join ',') | Should -Be '1,2,3,4'
-        for ($i = 1; $i -lt $script:samples.Count; $i++) {
-            $script:samples[$i].Slide | Should -BeGreaterOrEqual $script:samples[$i - 1].Slide
+    It 'advances in order and wraps after slide 4' {
+        $changes = @(Get-SlideChanges)
+        $changes.Count | Should -BeGreaterOrEqual 4
+        for ($i = 1; $i -lt $changes.Count; $i++) {
+            $expected = ($changes[$i - 1].Slide % 4) + 1
+            $changes[$i].Slide | Should -Be $expected
         }
+        ($changes | ForEach-Object Slide) -join ',' | Should -Match '(^|,)4,1(,|$)'
     }
 
-    It 'switches at 25 / 50 / 75 %' {
-        foreach ($s in $script:samples) {
-            # Slide k is shown from (k-1) x 25 % on; the two reads are not atomic, so allow 1 % of skew.
-            $s.Percent | Should -BeGreaterOrEqual ((($s.Slide - 1) * 25) - 1) -Because "slide $($s.Slide) at $($s.Percent)%"
-            if ($s.Slide -lt 4) {
-                $s.Percent | Should -BeLessThan (($s.Slide * 25) + 2) -Because "slide $($s.Slide) at $($s.Percent)%"
-            }
+    It 'switches every 4 s' {
+        $changes = @(Get-SlideChanges)
+        $changes.Count | Should -BeGreaterOrEqual 4
+        for ($i = 1; $i -lt $changes.Count; $i++) {
+            $delta = $changes[$i].At - $changes[$i - 1].At
+            $delta | Should -BeGreaterThan 3.5
+            $delta | Should -BeLessThan 4.5
         }
     }
 }

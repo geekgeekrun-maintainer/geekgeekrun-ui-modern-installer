@@ -104,10 +104,10 @@
 
 ## R6. 动画（轮播、扫光、页面过渡）
 
-- **Decision**: 自定义控件 `CarouselUI`、`ShimmerProgressUI` 基于 Duilib 控件定时器（`SetTimer`，10 ms，
-  实际按 15.6 ms 的系统 tick 触发，见 R5 spike 结论）驱动，
+- **Decision**: 自定义控件 `CarouselUI`、`ShimmerProgressUI` 基于 Duilib 控件定时器（`SetTimer`；
+  淡出淡入期间 10 ms，轮播静止时 100 ms 检查 4 s 边界；实际按 15.6 ms 的系统 tick 触发，见 R5 spike 结论）驱动，
   但**动画位置按真实时间计算**（`QueryPerformanceCounter`），定时器抖动不影响速度；
-  轮播下一次切换时刻按“上次计划时刻 + 5 s”累计，避免漂移（SC-003）。
+  轮播下一次切换时刻按“上次计划时刻 + 4 s”累计，避免漂移（SC-003）。
   纯逻辑（状态机、时间→位置映射、缓动函数）放在 `ui/src/core/`，与绘制分离以便单元测试。
 - **Reduced motion**: 读取 `SPI_GETCLIENTAREAANIMATION`；关闭时无页面过渡（FR-054）。2026-11-11 起扫光与
   轮播淡出淡入不受此设置影响（表示安装仍在进行，见 R16）。
@@ -247,6 +247,7 @@ Constitution 原则 V 要求工具链版本“在仓库中固定”，因此下�
 | 零宽原生滚动条（评审反馈） | 自绘滑块无法拖动，只能滚轮 | `ScrollArea` 自己处理滑块拖动和轨道点击 |
 | 系统“动画效果”关闭时扫光不显示（评审反馈，2026-11-11） | 用户认为扫光消失是缺陷 | 决定：扫光与轮播淡出淡入始终播放，只有窗口 / 页面淡入淡出跟随该设置；`DUI_MOTION=off` 仍可关闭扫光（测试用） |
 | 轮播改为进度驱动（评审反馈） | 时间驱动的 5 s 轮换与箭头 / 圆点被删除 | `CarouselModel` 重写：`IndexFor(percent)` + 300 ms 淡出淡入；进度页每帧调用 `SetProgress` |
+| 轮播改回时间驱动（2026-12-13） | 每 4 秒循环一次，与安装进度解耦 | `CarouselModel` 用 `Tick(now)` + `SlideDuration = 4 s`；`CarouselUI` 静止时 100 ms 检查边界，淡出时 10 ms 重绘 |
 | NSIS 只在指令之间更新进度 | 单个超大文件（Firefox `xul.dll` ≈150 MB）解压期间进度停留数秒 | NSIS 自身限制；扫光与轮播持续运动，界面不会显得卡死（FR-027 的目的） |
 
 ## R15. NSIS 插件 API 的来源

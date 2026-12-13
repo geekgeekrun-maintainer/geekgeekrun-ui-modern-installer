@@ -110,8 +110,7 @@ void ProgressPage::UpdateStatus() {
         lastPercent_ = percent;
         a11y::NotifyValueChange(Bar(w_));
     }
-    // The carousel follows the displayed progress: 4 slides switch at 25 / 50 / 75 % (FR-021).
-    if (auto* carousel = Carousel(w_)) carousel->SetProgress(percent);
+    // The carousel runs on its own 4 s timer (CarouselUI), independent of the install progress.
 }
 
 void ProgressPage::FinishGracefully() {

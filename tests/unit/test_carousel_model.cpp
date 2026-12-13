@@ -10,59 +10,43 @@ namespace {
 const Clock::time_point T0 = Clock::time_point{} + 10s;
 }
 
-TEST_CASE("Four slides switch at 25 / 50 / 75 % and stay on the last one") {
-    CHECK(CarouselModel::IndexFor(0, 4) == 0);
-    CHECK(CarouselModel::IndexFor(24, 4) == 0);
-    CHECK(CarouselModel::IndexFor(25, 4) == 1);
-    CHECK(CarouselModel::IndexFor(49, 4) == 1);
-    CHECK(CarouselModel::IndexFor(50, 4) == 2);
-    CHECK(CarouselModel::IndexFor(74, 4) == 2);
-    CHECK(CarouselModel::IndexFor(75, 4) == 3);
-    CHECK(CarouselModel::IndexFor(100, 4) == 3);
-    CHECK(CarouselModel::IndexFor(150, 4) == 3);  // clamped
-    CHECK(CarouselModel::IndexFor(-5, 4) == 0);
-}
-
-TEST_CASE("The step size follows the slide count") {
-    CHECK(CarouselModel::IndexFor(32, 3) == 0);
-    CHECK(CarouselModel::IndexFor(34, 3) == 1);
-    CHECK(CarouselModel::IndexFor(67, 3) == 2);
-    CHECK(CarouselModel::IndexFor(50, 2) == 1);
-    CHECK(CarouselModel::IndexFor(99, 1) == 0);
-    CHECK(CarouselModel::IndexFor(99, 0) == 0);
+TEST_CASE("The slide interval is 4 s and the fade is 300 ms") {
+    CHECK(CarouselModel::kSlideDuration == 4000ms);
+    CHECK(CarouselModel::kFadeDuration == 300ms);
 }
 
 TEST_CASE("Start shows the first slide without animation") {
     CarouselModel m(4);
-    m.Start();
-    m.SetProgress(0, T0);
+    m.Start(T0);
     CHECK(m.Index() == 0);
     CHECK_FALSE(m.IsAnimating(T0));
     CHECK(m.FadeProgress(T0) == doctest::Approx(1.0));
 }
 
-TEST_CASE("Reaching 25 % cross-fades to slide 2 over 300 ms") {
+TEST_CASE("Every 4 s cross-fades to the next slide over 300 ms") {
     CarouselModel m(4);
-    m.Start();
-    m.SetProgress(24, T0);
+    m.Start(T0);
+    m.Tick(T0 + 3999ms);
     CHECK(m.Index() == 0);
-    m.SetProgress(25, T0 + 1s);
+    CHECK_FALSE(m.IsAnimating(T0 + 3999ms));
+
+    m.Tick(T0 + 4000ms);
     CHECK(m.Index() == 1);
     CHECK(m.FromIndex() == 0);
-    CHECK(m.IsAnimating(T0 + 1s));
-    CHECK(m.FadeProgress(T0 + 1s) == doctest::Approx(0.0));
-    CHECK(m.FadeProgress(T0 + 1s + 150ms) == doctest::Approx(0.5).epsilon(0.01));
-    CHECK(m.IsAnimating(T0 + 1s + 299ms));
-    CHECK_FALSE(m.IsAnimating(T0 + 1s + 300ms));
-    CHECK(m.FadeProgress(T0 + 1s + 300ms) == doctest::Approx(1.0));
+    CHECK(m.IsAnimating(T0 + 4000ms));
+    CHECK(m.FadeProgress(T0 + 4000ms) == doctest::Approx(0.0));
+    CHECK(m.FadeProgress(T0 + 4000ms + 150ms) == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(m.IsAnimating(T0 + 4000ms + 299ms));
+    CHECK_FALSE(m.IsAnimating(T0 + 4000ms + 300ms));
+    CHECK(m.FadeProgress(T0 + 4000ms + 300ms) == doctest::Approx(1.0));
 }
 
 TEST_CASE("The fade opacity rises monotonically") {
     CarouselModel m(4);
-    m.Start();
-    m.SetProgress(30, T0);
+    m.Start(T0);
+    m.Tick(T0 + 4s);
     double last = -1.0;
-    for (auto t = T0; t <= T0 + 300ms; t += 10ms) {
+    for (auto t = T0 + 4s; t <= T0 + 4s + 300ms; t += 10ms) {
         const double p = m.FadeProgress(t);
         CHECK(p >= last);
         CHECK(p >= 0.0);
@@ -71,63 +55,69 @@ TEST_CASE("The fade opacity rises monotonically") {
     }
 }
 
-TEST_CASE("A full install visits every slide once, in order, without wrapping") {
+TEST_CASE("Slides advance in order and wrap after the last one") {
     CarouselModel m(4);
-    m.Start();
+    m.Start(T0);
     std::vector<int> seen;
-    auto t = T0;
-    for (int percent = 0; percent <= 100; ++percent) {
-        for (int i = 0; i < 40; ++i, t += 10ms) {  // 400 ms per percent: every fade completes
-            const int before = m.Index();
-            m.SetProgress(percent, t);
-            if (m.Index() != before) seen.push_back(m.Index());
-        }
+    for (int i = 1; i <= 5; ++i) {
+        m.Tick(T0 + std::chrono::seconds(4 * i));
+        seen.push_back(m.Index());
     }
-    CHECK(seen == std::vector<int>{1, 2, 3});
-    CHECK(m.Index() == 3);
+    CHECK(seen == std::vector<int>{1, 2, 3, 0, 1});
 }
 
-TEST_CASE("Progress that moves on during a fade is picked up when the fade ends") {
+TEST_CASE("A tick during a fade does not start another one") {
     CarouselModel m(4);
-    m.Start();
-    m.SetProgress(25, T0);           // fade 0 -> 1 starts
-    m.SetProgress(80, T0 + 100ms);   // still fading: no new fade yet
+    m.Start(T0);
+    m.Tick(T0 + 4s);
+    m.Tick(T0 + 4s + 100ms);  // still fading
     CHECK(m.Index() == 1);
-    m.Tick(T0 + 300ms);              // fade over: jumps straight to the slide for 80 %
-    CHECK(m.FromIndex() == 1);
-    CHECK(m.Index() == 3);
-    CHECK(m.IsAnimating(T0 + 300ms));
+    CHECK(m.FromIndex() == 0);
+    CHECK(m.IsAnimating(T0 + 4s + 100ms));
+    m.Tick(T0 + 4s + 300ms);  // fade over, next switch is still 4 s after the first
+    CHECK_FALSE(m.IsAnimating(T0 + 4s + 300ms));
+    CHECK(m.Index() == 1);
+    m.Tick(T0 + 8s);
+    CHECK(m.Index() == 2);
 }
 
-TEST_CASE("A big jump in progress goes straight to the matching slide") {
+TEST_CASE("A delayed tick advances once and schedules the next from that tick") {
     CarouselModel m(4);
-    m.Start();
-    m.SetProgress(100, T0);
-    CHECK(m.FromIndex() == 0);
-    CHECK(m.Index() == 3);
+    m.Start(T0);
+    m.Tick(T0 + 10s);  // missed the 4 s and 8 s boundaries: one switch, no replay
+    CHECK(m.Index() == 1);
+    m.Tick(T0 + 13s);
+    CHECK(m.Index() == 1);
+    m.Tick(T0 + 14s);
+    CHECK(m.Index() == 2);
 }
 
 TEST_CASE("Nothing happens before Start, after Stop, or with a single slide") {
     CarouselModel m(4);
-    m.SetProgress(60, T0);
+    m.Tick(T0 + 4s);
     CHECK(m.Index() == 0);
-    m.Start();
+    m.Start(T0);
     m.Stop();
-    m.SetProgress(60, T0);
+    m.Tick(T0 + 8s);
     CHECK(m.Index() == 0);
 
     CarouselModel one(1);
-    one.Start();
-    one.SetProgress(90, T0);
+    one.Start(T0);
+    one.Tick(T0 + 4s);
     CHECK(one.Index() == 0);
-    CHECK_FALSE(one.IsAnimating(T0));
+    CHECK_FALSE(one.IsAnimating(T0 + 4s));
 }
 
-TEST_CASE("Start resets to the first slide") {
+TEST_CASE("Start resets to the first slide and restarts the 4 s clock") {
     CarouselModel m(4);
-    m.Start();
-    m.SetProgress(60, T0);
-    m.Start();
+    m.Start(T0);
+    m.Tick(T0 + 4s);
+    CHECK(m.Index() == 1);
+    m.Start(T0 + 5s);
     CHECK(m.Index() == 0);
-    CHECK_FALSE(m.IsAnimating(T0));
+    CHECK_FALSE(m.IsAnimating(T0 + 5s));
+    m.Tick(T0 + 8s);
+    CHECK(m.Index() == 0);
+    m.Tick(T0 + 9s);
+    CHECK(m.Index() == 1);
 }

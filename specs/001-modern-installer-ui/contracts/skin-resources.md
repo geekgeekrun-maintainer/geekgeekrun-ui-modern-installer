@@ -62,11 +62,11 @@ skin/
 | welcome | `chk_agree` / `link_license` | VectorCheckBox / LinkText | `shortcut="A"` 在复选框 |
 | welcome | `btn_install` | GradientButton | 文字 `开始安装(&I)`，Enter 默认动作 |
 | welcome | `lbl_path_error` | GText | 校验错误提示（默认隐藏） |
-| progress | `carousel` | Carousel | `slides="images/slide1.jpg;…"`（分号分隔，顺序即随进度出现的顺序） |
+| progress | `carousel` | Carousel | `slides="images/slide1.jpg;…"`（分号分隔，顺序即轮播顺序） |
 | progress | `progress` | ShimmerProgress | 与轮播叠放在同一 415 高容器底部 |
 | progress | `lbl_status` | GText | “正在…(n%)” |
 | welcome | `chk_shortcut` | VectorCheckBox | 文字 `创建桌面快捷方式(&D)`，默认勾选（插件 2.0.0 起在首页） |
-| finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_readme` / `chk_website` | GText / GradientButton / GradientButton(`style="outline"`) / VectorCheckBox ×2 | 文字中的 `&L` / `&F` / `&R` / `&W`；两个复选框默认勾选（插件 2.0.0） |
+| finish | `lbl_done` / `btn_launch` / `btn_finish` / `chk_website` | GText / GradientButton / GradientButton(`style="outline"`) / VectorCheckBox | 文字中的 `&L` / `&F` / `&W`；复选框默认勾选（插件 2.0.0；本产品分支已去掉 `chk_readme`） |
 | dialogs | `dlg_title` / `dlg_close` / `dlg_scroll` / `dlg_text` / `dlg_btn_0` / `dlg_btn_1` | GText / CaptionButton / ScrollArea / GText / GradientButton | 默认按钮（Enter）显示为主按钮样式；`dlg_close` 等同 Esc，无取消项时隐藏；遮罩层叠在标题栏之上 |
 
 快捷键：按钮 / 复选框文字中的 `&X` 自动成为 Alt+X（`GradientButton`、`VectorCheckBox` 读取文字设置
@@ -92,7 +92,7 @@ skin/
 | GradientButton | `style="fill\|outline\|flat"` `gradient="#FF14E2F0,#FF4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` `focusondark="true"` | 开始安装 / 立刻启动 / 完成安装 / 浏览 |
 | CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `glyphcolor` `hoverglyphcolor` `glyphsize="18"` `hoverfade="true"` | 右上角按钮（自上而下渐隐的悬停背景，直角矩形，由窗口 / 卡片的外形裁切圆角，004 起）；对话框关闭按钮：平时无背景、黑色图标；悬停时纯红背景（`hoverfade="false"`）、白色图标 |
 | ShimmerProgress | `fill="#FF0070C0,#FF00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
-| Carousel | `slides="a.jpg;b.jpg"` | 轮播（仅展示）：由进度驱动，N 张图每 100/N % 切换，300 ms 淡出淡入（`core/CarouselModel` 固定） |
+| Carousel | `slides="a.jpg;b.jpg"` | 轮播（仅展示）：每 4 秒切换到下一张并循环，300 ms 淡出淡入（`core/CarouselModel` 固定） |
 | VectorCheckBox | `theme="light\|dark"` `boxsize="22"` `gap="10"` `checkcolor="#FF14A8E0"` | 协议 / 快捷方式 |
 
 ## 语言包键（lang/<langid>.xml）
