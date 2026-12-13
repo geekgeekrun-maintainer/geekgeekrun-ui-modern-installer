@@ -93,7 +93,7 @@
 | `agreed` | 是否已接受协议（安装钩子点均为 `1`） |
 | `desktop_shortcut` | 首页“创建桌面快捷方式”的选择（钩子点 1 起已知；静默为 `1`）；卸载时来自安装记录 |
 | `finish_action` | 完成页的选择 `launch` / `finish`；钩子点 6 之前为 `unknown`；卸载时来自安装记录 |
-| `open_readme`、`open_website` | 安装：完成页“查看Readme”“访问 example.com”的选择（`1` / `0`）；钩子点 6 之前为 `unknown`；静默为 `0` |
+| `open_readme`、`open_website` | 安装：完成页选项（`1` / `0`）；本产品分支不再提供 Readme 选项，`open_readme` 恒为 `0`；钩子点 6 之前为 `unknown`；静默为 `0` |
 | `keep_config` | 卸载：是否保留配置（钩子点 7 起） |
 | `uninstaller_original` | 卸载：`uninstall.exe` 原位置（卸载程序运行在临时副本中） |
 | `work_dir`、`hook_dir`、`result_file`、`log` | 工作目录、辅助文件目录、结果文件、钩子日志 |

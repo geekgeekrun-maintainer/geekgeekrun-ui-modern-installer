@@ -79,7 +79,6 @@ public:
     explicit FinishPage(InstallerWindow& w) : w_(w) {}
     void Enter();
     Result Run();
-    bool OpenReadme() const;   // demo options, checked by default
     bool OpenWebsite() const;
 
 private:

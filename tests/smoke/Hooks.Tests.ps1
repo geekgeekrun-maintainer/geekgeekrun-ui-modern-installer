@@ -69,7 +69,7 @@ BeforeAll {
     function script:Finish-UiInstall($s, [switch] $NoOpen) {
         $finish = Find-UiaElement $s.W '完成安装(F)' -TimeoutSec 90
         Wait-Until { Test-UiaEnabled (Find-UiaElement $s.W '完成安装(F)') } -TimeoutSec 30 -Message 'finish page usable'
-        if ($NoOpen) { Set-UiaToggle (Find-UiaElement $s.W '查看Readme (R)') $false }
+        if ($NoOpen) { Set-UiaToggle (Find-UiaElement $s.W '访问项目主页 (W)') $false }
         Invoke-UiaElement $finish
         $s.P.WaitForExit(60000) | Should -BeTrue
     }
@@ -224,7 +224,7 @@ Describe 'Page hooks (US3)' {
         $c.'context.finish_action' | Should -Be 'finish'
         $c.'context.desktop_shortcut' | Should -Be '0'
         $c.'context.open_readme' | Should -Be '0'
-        $c.'context.open_website' | Should -Be '1'
+        $c.'context.open_website' | Should -Be '0'
         (Rec before_progress).context.'context.desktop_shortcut' | Should -Be '0'   # known from the welcome page on
         (Rec finish_shown).context.'context.finish_action' | Should -Be 'unknown'
         (Rec finish_shown).context.'context.open_readme' | Should -Be 'unknown'

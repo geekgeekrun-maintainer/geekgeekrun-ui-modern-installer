@@ -8,7 +8,7 @@ namespace {
 // dispatched one makes it post the next: the loop never goes idle (~115k messages/s measured), the
 // window stops repainting and mouse input is never delivered - the installer looks frozen. Nothing on
 // this page needs those callbacks: it only collects a button choice, and launching the product /
-// opening the readme happen in NSIS after Run() returns. So the loop drops them.
+// opening the website happen in NSIS after Run() returns. So the loop drops them.
 bool Dispatchable(const MSG& msg) {
     if (!msg.hwnd) return true;
     wchar_t cls[64] = {};
@@ -19,7 +19,7 @@ bool Dispatchable(const MSG& msg) {
 
 void FinishPage::Enter() {
     result_ = Result::None;
-    for (const wchar_t* name : {L"chk_readme", L"chk_website"})
+    for (const wchar_t* name : {L"chk_website"})
         if (auto* chk = w_.Find<COptionUI>(name)) chk->Selected(true, false);  // demo: default on
     w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });
     w_.SetKeyHandler([this](WPARAM key) {
@@ -30,7 +30,7 @@ void FinishPage::Enter() {
         return true;
     });
     // The caption's X means "exit", not "finish": specs/011-finish-close-exits. The finish options
-    // are ignored and no readme / website / product is opened.
+    // are ignored and no website / product is opened.
     w_.SetCloseHandler([this] { result_ = Result::Closed; });  // FR-005 / FR-044
     w_.SetCloseEnabled(true);
     w_.ShowPage(InstallerWindow::Page::Finish);
@@ -49,7 +49,6 @@ bool Checked(const InstallerWindow& w, const wchar_t* name) {
 }
 }  // namespace
 
-bool FinishPage::OpenReadme() const { return Checked(w_, L"chk_readme"); }
 bool FinishPage::OpenWebsite() const { return Checked(w_, L"chk_website"); }
 
 void FinishPage::OnNotify(TNotifyUI& msg) {

@@ -76,9 +76,8 @@ WebView2 显示，没有 WebView2 Runtime 时自动改用系统自带的 IE 控�
 并进入“重试 / 退出安装”。只对墓碑路径安排重启删除。
 WebView2 Loader 静态链接进插件（SDK 版本固定在 `cmake/webview2.cmake`，构建时从本机 NuGet 缓存或 nuget.org 获取并校验）。
 
-完成页默认勾选“查看Readme”“访问 example.com”，点击“立刻启动 / 完成安装”后用记事本打开 `readme.txt`（当前用户模式；
-点击右上角关闭按钮则直接退出，即使两个选项仍勾选也不会打开任何内容；
-所有用户模式经 Explorer 用默认编辑器打开，避免以管理员身份运行）并用默认浏览器打开网站。
+完成页默认勾选“访问 example.com”，点击“立刻启动 / 完成安装”后用默认浏览器打开网站（经 Explorer，以用户的普通权限打开，避免以管理员身份运行）；
+点击右上角关闭按钮则直接退出，即使该选项仍勾选也不会打开任何内容。
 
 ## 卸载界面
 
@@ -189,7 +188,7 @@ docs/             plugin-contract.md、hooks.md（钩子打包说明）、hookru
 | `tests/contract/common.nsh` | 契约测试脚本（`tests/contract/*.nsi`）的公共部分：用最小的 `.nsi` 直接调用插件导出函数并把结果写到文件 |
 | `installer/spike/*.nsi` | 早期技术验证（DPI 感知、文件写入错误），不参与构建 |
 
-`installer.nsi` 自身负责：编译期参数（产品名、安装模式、`TEST_HOOKS` 等）、页面顺序（`Page custom WelcomeCreate` → `Page instfiles` → `Page custom FinishCreate`，卸载为确认 / 进度 / 完成三页）、`.onInit` / `.onGUIInit`、安装与卸载区段、回滚（`.onInstFailed`）、已安装标记文件、完成页后打开 readme / 网站、卸载后打开问卷网址。
+`installer.nsi` 自身负责：编译期参数（产品名、安装模式、`TEST_HOOKS` 等）、页面顺序（`Page custom WelcomeCreate` → `Page instfiles` → `Page custom FinishCreate`，卸载为确认 / 进度 / 完成三页）、`.onInit` / `.onGUIInit`、安装与卸载区段、回滚（`.onInstFailed`）、已安装标记文件、完成页后打开网站、卸载后打开问卷网址。
 
 ## NSIS 与 DuiLib 如何通讯
 

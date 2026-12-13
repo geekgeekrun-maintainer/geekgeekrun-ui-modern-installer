@@ -1,4 +1,5 @@
-; Contract 2.0.0: ShowFinish pushes the website flag, the readme flag, then the action: Pop yields action, readme, website.
+; Contract 2.0.0: ShowFinish pushes the website flag, the readme slot (always 0 in this product build),
+; then the action: Pop yields action, readme, website.
 !include "common.nsh"
 !insertmacro ContractGuiInit
 Page custom FinishCreate

@@ -115,7 +115,7 @@ Var DuiHookChoice     ; dialog answer
 Var DuiHookAgreed
 Var DuiHookShortcut
 Var DuiHookAction
-Var DuiHookReadme     ; finish page "查看Readme" (1|0|unknown)
+Var DuiHookReadme     ; finish page readme slot (always 0 in this product build; unknown before hook point 6)
 Var DuiHookWebsite    ; finish page "访问 example.com" (1|0|unknown)
 Var DuiHookInstDir    ; uninstaller: install_dir from the install record
 !endif

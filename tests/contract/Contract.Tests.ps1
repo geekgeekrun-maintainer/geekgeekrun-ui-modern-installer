@@ -77,35 +77,27 @@ Describe 'Silent mode defaults' {
 Describe 'ShowFinish' {
     BeforeAll { $script:built = Build-ContractNsi finish }
 
-    It 'pops the action, then the readme flag, then the website flag (finish, each unchecked alone)' {
-        $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
-            param($p)
-            $w = Get-InstallerWindowElement -Process $p
-            Set-UiaToggle (Find-UiaElement $w '查看Readme (R)') $false
-            Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
-        }
-        $r.init | Should -Be 'ok'
-        $r.action | Should -Be 'finish'
-        $r.readme | Should -Be '0'
-        $r.website | Should -Be '1'
+    It 'pops the action, then the readme slot (always 0), then the website flag' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Set-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') $false
             Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
         }
-        $r.readme | Should -Be '1'
+        $r.init | Should -Be 'ok'
+        $r.action | Should -Be 'finish'
+        $r.readme | Should -Be '0'
         $r.website | Should -Be '0'
     }
 
-    It 'returns launch with both options checked by default' {
+    It 'returns launch with the website option checked by default' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Invoke-UiaElement (Find-UiaElement $w '立刻启动(L)')
         }
         $r.action | Should -Be 'launch'
-        $r.readme | Should -Be '1'
+        $r.readme | Should -Be '0'
         $r.website | Should -Be '1'
     }
 

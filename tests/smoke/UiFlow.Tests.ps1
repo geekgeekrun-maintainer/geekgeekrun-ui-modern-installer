@@ -26,7 +26,7 @@ Describe 'Install through the UI' {
 
     BeforeEach { Remove-Item (Join-Path $env:TEMP 'abcd-finish-open.txt') -ErrorAction SilentlyContinue }
 
-    It 'installs without a desktop shortcut (welcome page), finishes without opening the readme / website' {
+    It 'installs without a desktop shortcut (welcome page), finishes without opening the website' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Wait-WelcomeReady $w
@@ -36,9 +36,7 @@ Describe 'Install through the UI' {
         Complete-Agreement $w
         $finish = Find-UiaElement $w '完成安装(F)' -TimeoutSec 60
         Get-DesktopShortcut | Should -Not -Exist                   # decided on the welcome page
-        Get-UiaToggle (Find-UiaElement $w '查看Readme (R)') | Should -BeTrue
         Get-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') | Should -BeTrue
-        Set-UiaToggle (Find-UiaElement $w '查看Readme (R)') $false
         Set-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') $false
         Invoke-UiaElement $finish
         $p.WaitForExit(15000) | Should -BeTrue
@@ -49,7 +47,7 @@ Describe 'Install through the UI' {
         (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=0,website=0'
     }
 
-    It '"立刻启动" starts the product within 5 s and opens the readme / website (overwrite install, default shortcut)' {
+    It '"立刻启动" starts the product within 5 s and opens the website (overwrite install, default shortcut)' {
         $p = Start-Installer $script:installer
         $w = Get-InstallerWindowElement -Process $p
         Wait-WelcomeReady $w
@@ -62,7 +60,7 @@ Describe 'Install through the UI' {
         $p.WaitForExit(15000) | Should -BeTrue
         Wait-Until { Get-Process abcd -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $script:target 'abcd.exe') } } -TimeoutSec 5 -Message 'abcd.exe running'
         Get-DesktopShortcut | Should -Exist
-        (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=1,website=1'
+        (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=0,website=1'
         Get-Process abcd -ErrorAction SilentlyContinue | Stop-Process -Force
     }
 }
@@ -82,7 +80,6 @@ Describe 'Finish page close' {
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Complete-Agreement $w
             Find-UiaElement $w '完成安装(F)' -TimeoutSec 60 | Should -Not -BeNullOrEmpty
-            Get-UiaToggle (Find-UiaElement $w '查看Readme (R)') | Should -BeTrue
             Get-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') | Should -BeTrue
             Invoke-UiaElement (Find-UiaElement $w '关闭')
             $p.WaitForExit(15000) | Should -BeTrue

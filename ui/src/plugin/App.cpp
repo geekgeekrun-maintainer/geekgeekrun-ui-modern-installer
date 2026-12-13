@@ -306,7 +306,8 @@ void App::ShowError(const std::wstring& message) {
 
 void App::ShowFinish(std::wstring& action, bool& readme, bool& website) {
     action = L"finish";
-    readme = true;
+    // The product build has no readme option; the slot stays in the stack contract and is always 0.
+    readme = false;
     website = true;
     if (!initialized_ || !window_) return;
     progress_->FinishGracefully();
@@ -326,7 +327,6 @@ void App::ShowFinish(std::wstring& action, bool& readme, bool& website) {
         website = false;
     } else {
         action = result == FinishPage::Result::Launch ? L"launch" : L"finish";
-        readme = finish_->OpenReadme();
         website = finish_->OpenWebsite();
     }
 }
