@@ -43,18 +43,23 @@ void CarouselUI::Start() {
     Log(L"carousel start (count %d)", model_.Count());
     model_.Start(Clock::now());
     lastIndex_ = 0;
+    fading_ = false;
     EnsureTimer(kIdleTimerMs);
     Invalidate();
 }
 
 void CarouselUI::Stop() {
     model_.Stop();
+    fading_ = false;
     StopTimer();
 }
 
 void CarouselUI::EnsureTimer(UINT ms) {
     if (!m_pManager) return;
     if (timerOn_ && timerMs_ == ms) return;
+    // CPaintManagerUI::SetTimer returns false while the same timer is active; it does not
+    // change the interval. Kill it first so a 100 ms idle check can become a 10 ms fade timer.
+    if (timerOn_) StopTimer();
     m_pManager->SetTimer(this, kTimer, ms);
     timerOn_ = true;
     timerMs_ = ms;
@@ -78,15 +83,17 @@ void CarouselUI::OnIndexChanged() {
 void CarouselUI::DoEvent(TEventUI& event) {
     if (event.Type == UIEVENT_TIMER && event.wParam == kTimer) {
         const auto now = Clock::now();
-        const bool wasAnimating = model_.IsAnimating(now);
+        const bool wasFading = fading_;
         model_.Tick(now);
         OnIndexChanged();
         if (model_.IsAnimating(now)) {
+            fading_ = true;
             EnsureTimer(kFadeTimerMs);
             Invalidate();
         } else {
-            // Draw the fade's final frame once, then sleep until the next 4 s boundary.
-            if (wasAnimating) Invalidate();
+            // Draw the fade's final frame at full opacity, then sleep until the next 4 s boundary.
+            if (wasFading) Invalidate();
+            fading_ = false;
             EnsureTimer(kIdleTimerMs);
         }
         return;

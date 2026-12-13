@@ -47,7 +47,7 @@
       '…\build\win32-release@764e65cd'`，按 `P:` 配置新缓存，产出 `dist\smoke-020-alias.exe`（2.01 MB）；
     - 回到 `D:\…` 跑 `-InstallerOnly` → `parked … 'P:/nsis-modern-ui-demo' at '…@e280490e'` 与
       `restored … '…@764e65cd' -> '…\build\win32-release'`，产出 `dist\smoke-020-back.exe`（3.44 MB）。
-  - devbox 实机验证（`Y:\nsis-modern-ui-demo`，HEAD `7f54411`）：`parked … 'D:/repos/…' at
+  - devbox 实机验证（`Y:\nsis-modern-ui-demo`，HEAD `343ed3b`）：`parked … 'D:/repos/…' at
     '…@764e65cd'` + `restored … '…@4cf7ac71' -> '…\build\win32-release'`；configure 0.5s 直接复用
     缓存（未重新探测编译器），增量构建产出 `dist\smoke-020-devbox.exe`（2.01 MB）。随后在宿主机跑
     一次 `-InstallerOnly`，把 `@4cf7ac71` 停放、`@764e65cd` 换回，两边状态复原。

@@ -36,6 +36,7 @@ private:
     int lastIndex_ = 0;
     UINT timerMs_ = 0;
     bool timerOn_ = false;
+    bool fading_ = false;
 };
 
 }  // namespace dui
