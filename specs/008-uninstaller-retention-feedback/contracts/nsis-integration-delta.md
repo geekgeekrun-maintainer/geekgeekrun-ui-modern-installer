@@ -101,23 +101,18 @@ FunctionEnd
 替代原 `un.SurveyUrl`，输出到 `$0`：
 
 ```text
-<UNINSTALL_DONE_URL><UNINSTALL_DONE_SEP>os=<os>&version=<version>&product=<product>&title=<title>&body=<body>
+<UNINSTALL_DONE_URL><UNINSTALL_DONE_SEP>body=<encoded body>
+# body（LF 换行；空格编码为 +，斜杠编码为 %2F）：
+# \n\n\n-----\n版本号：<version>(<build>)\n提交：<buildHash 前 6 位>\n操作系统信息: `Windows_NT` / `<release>` / `<arch>`
 ```
 
-- `os`、`version`、`product` 保持现有格式与顺序。
-- `title` = `$(un.fb.title_prefix) ${PRODUCT_NAME} 版本串`；有 `PRODUCT_BUILD` 时版本串为 `0.17.4(41)`。
-- `body` 组成（NSIS 侧只用 `installer/lang/*.nsh` 的 `un.fb.*`）：
+- 只追加 `body` 查询参数，不再附带 `os` / `version` / `product` / `title` 参数。
+- `body` 组成（NSIS 侧使用 `installer/lang/*.nsh` 的 `un.fb.version` / `un.fb.commit` / `un.fb.os_info`）：
   ```text
-  $(un.fb.intro)
-
-  > $(un.fb.version)<version>(<build>)··
-  > $(un.fb.commit)<PRODUCT_COMMIT 前 6 位>··
-  > $(un.fb.os_info)`Windows_NT` / `<major>.<minor>.<build>` / `<arch>`
+  \n\n\n-----\n版本号：<version>(<build>)\n提交：<PRODUCT_COMMIT 前 6 位>\n操作系统信息: `Windows_NT` / `<major>.<minor>.<build>` / `<arch>`
   ```
-  `··` 是行末两个空格；架构值映射为 `x64` / `arm64` / `ia32`。
-- 缺少 `PRODUCT_BUILD` 时省略 `(<build>)`；缺少 `PRODUCT_COMMIT` 时省略“提交”整行；不输出占位符。
-- 各值用 `un.UrlComponent`（`UrlEscapeW` + UTF-8）编码。
-- `body` 超过约 1000 字符时截断引言，保证 footer 完整。
+  架构值映射为 `x64` / `arm64` / `ia32`；缺少 `PRODUCT_BUILD` 时省略 `(<build>)`，缺少 `PRODUCT_COMMIT` 时省略“提交”整行。
+- `body` 用 `un.UrlComponent`（`UrlEscapeW` + UTF-8）编码后，将空格编码 `%20` 转为 `+`、斜杠转为 `%2F`，与可正常打开的 GitHub Discussions 链接一致。
 
 ## 静默卸载
 

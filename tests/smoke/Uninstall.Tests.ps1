@@ -213,11 +213,9 @@ Describe 'Uninstall flow' {
         $p.WaitForExit(10000) | Should -BeTrue
 
         $url = (Get-Content $script:urlFile -Raw).Trim()
-        $url | Should -Match '^http://example\.com/uninstall-survey\?os=Windows%201[01]%20%2810\.0\.\d+%2C%20(x64|ia32|arm64)%29&version=1\.0\.0&product=ABCD&title=.+&body=.+$'
-        (UrlPart $url 'title') | Should -Be '卸载反馈 - ABCD 1.0.0'
-        $body = UrlPart $url 'body'
-        $body | Should -Match '版本号：1\.0\.0'
-        $body | Should -Match '操作系统信息: `Windows_NT` / `10\.0\.\d+` / `(x64|ia32|arm64)`'
+        $url | Should -Match '^http://example\.com/uninstall-survey\?body=%0A%0A%0A-----'
+        $body = (UrlPart $url 'body').Replace('+', ' ')
+        $body | Should -Match '^\n\n\n-----\n版本号：1\.0\.0\n操作系统信息: `Windows_NT` / `10\.0\.\d+` / `(x64|ia32|arm64)`$'
         $body | Should -Not -Match '提交：'
         $body | Should -Not -Match '联系方式|QQ|E-mail|微信'
 

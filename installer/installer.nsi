@@ -38,7 +38,7 @@ Target x86-unicode
   !uninstfinalize '"${SIGNTOOL}" sign /fd sha256 /sha1 ${SIGN_SHA1} "%1"'
 !endif
 !ifndef UNINSTALL_DONE_URL
-  ; Opened after the uninstall finished, with ?os=..&version=..&product=..&title=..&body=.. appended (un.FeedbackUrl).
+  ; Opened after the uninstall finished, with <sep>body=.. appended (un.FeedbackUrl).
   !define UNINSTALL_DONE_URL "http://example.com/uninstall-survey"
 !endif
 !ifndef UNINSTALL_DONE_SEP
@@ -129,6 +129,8 @@ ManifestSupportedOS all
 !include LogicLib.nsh
 !include FileFunc.nsh
 !include TextFunc.nsh
+!include StrFunc.nsh
+${UnStrRep}
 !include WinMessages.nsh
 !include WinVer.nsh
 !include x64.nsh
@@ -1447,33 +1449,22 @@ Function un.UrlComponent
   Pop $1
 FunctionEnd
 
-; The feedback page: ${UNINSTALL_DONE_URL}<sep>os=..&version=..&product=..&title=..&body=.. (encoded) -> $0.
-; body = intro + blank line + the issue #137 footer:
-;   > 版本号：<version>(<build>)
-;   > 提交：<buildHash first 6>
-;   > 操作系统信息: `Windows_NT` / `<release>` / `<arch>`
+; The feedback page: ${UNINSTALL_DONE_URL}<sep>body=<encoded body> -> $0.
+; body matches the working GitHub Discussions URL: three leading newlines, a "-----" separator,
+; then version/build, short commit and OS info (spaces encoded as '+', slash as %2F).
 Function un.FeedbackUrl
   ; $0 is the output: do not push/pop it (a Pop would restore the caller's "start").
   Push $1
   Push $2
   Push $3
-  Push $4
   Push $R0
   Push $R1
   Push $R2
-  Push $R3
-  Push $R4
 
-  ; OS release + architecture; the OS display is what the old survey URL used (and stays URL-encoded).
   ${WinVerGetMajor} $R0
   ${WinVerGetMinor} $R1
   ${WinVerGetBuild} $R2
   StrCpy $2 "$R0.$R1.$R2"
-  ${If} ${AtLeastWin11}
-    StrCpy $R0 "Windows 11"
-  ${Else}
-    StrCpy $R0 "Windows 10"
-  ${EndIf}
   ${If} ${IsNativeARM64}
     StrCpy $3 "arm64"
   ${ElseIf} ${RunningX64}
@@ -1481,53 +1472,28 @@ Function un.FeedbackUrl
   ${Else}
     StrCpy $3 "ia32"
   ${EndIf}
-  StrCpy $4 "$R0 ($2, $3)"
-  StrCpy $0 "$4"
-  Call un.UrlComponent
-  StrCpy $R0 "$0"                 ; encoded os display
 
-  StrCpy $0 "${PRODUCT_VERSION}"
-  Call un.UrlComponent
-  StrCpy $R1 "$0"                 ; encoded version
-
-  StrCpy $0 "${PRODUCT_NAME}"
-  Call un.UrlComponent
-  StrCpy $R4 "$0"                 ; encoded product
-
-  ; title = localized prefix + product + version(build)
-  !ifdef PRODUCT_BUILD
-    StrCpy $0 "${PRODUCT_VERSION}(${PRODUCT_BUILD})"
-  !else
-    StrCpy $0 "${PRODUCT_VERSION}"
-  !endif
-  StrCpy $0 "$(un.fb.title_prefix)${PRODUCT_NAME} $0"
-  Call un.UrlComponent
-  StrCpy $R3 "$0"                 ; encoded title
-
-  ; body = intro + blank line + footer
-  StrCpy $0 "$(un.fb.intro)$\r$\n$\r$\n> $(un.fb.version)"
+  StrCpy $0 "$\n$\n$\n-----$\n$(un.fb.version)"
   !ifdef PRODUCT_BUILD
     StrCpy $0 "$0${PRODUCT_VERSION}(${PRODUCT_BUILD})"
   !else
     StrCpy $0 "$0${PRODUCT_VERSION}"
   !endif
-  StrCpy $0 "$0  $\r$\n"
   !ifdef PRODUCT_COMMIT
     StrCpy $1 "${PRODUCT_COMMIT}" 6
-    StrCpy $0 "$0> $(un.fb.commit)$1  $\r$\n"
+    StrCpy $0 "$0$\n$(un.fb.commit)$1"
   !endif
-  StrCpy $0 "$0> $(un.fb.os_info)`Windows_NT` / `$2` / `$3`"
+  StrCpy $0 "$0$\n$(un.fb.os_info)`Windows_NT` / `$2` / `$3`"
   Call un.UrlComponent
+  ${UnStrRep} $0 "$0" "%20" "+"
+  ${UnStrRep} $0 "$0" "/" "%2F"
 
-  StrCpy $1 "${UNINSTALL_DONE_URL}${UNINSTALL_DONE_SEP}os=$R0&version=$R1&product=$R4&title=$R3&body=$0"
+  StrCpy $1 "${UNINSTALL_DONE_URL}${UNINSTALL_DONE_SEP}body=$0"
   StrCpy $0 "$1"
 
-  Pop $R4
-  Pop $R3
   Pop $R2
   Pop $R1
   Pop $R0
-  Pop $4
   Pop $3
   Pop $2
   Pop $1
