@@ -20,6 +20,8 @@ EXPORTS
     SetInstallPathLocked
     SetScopeSelector
     GetInstallScope
+    SetCleanInstallAvailable
+    GetCleanInstall
     IsProductRunning
     ShowRunningApp
     WhoLocks

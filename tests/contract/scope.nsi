@@ -12,9 +12,13 @@ Section
   ; Must not crash, and must not change the default in silent mode.
   DuiInstaller::SetInstallPathLocked 1 "locked for test"
   DuiInstaller::SetScopeSelector 1 "all"
+  DuiInstaller::SetCleanInstallAvailable 1
   DuiInstaller::GetInstallScope
   Pop $0
   ${WriteResult} after_select $0
+  DuiInstaller::GetCleanInstall
+  Pop $0
+  ${WriteResult} clean_install $0
 
   DuiInstaller::GetVersion
   Pop $0

@@ -24,6 +24,10 @@ public:
     void SetPathLocked(bool locked, const std::wstring& reason);       // upgrade: the path is fixed
     void SetScopeSelector(bool visible, const std::wstring& current);  // "all" | "current"
     std::wstring ScopeSelection() const;                               // "all" | "current"
+    // "进行干净安装": offered only when the product clean-install dir exists (template ~/.abcd-installer,
+    // geekgeekrun ~/.geekgeekrun); chosen state is read after Run().
+    void SetCleanInstallAvailable(bool available);
+    bool CleanInstall() const;
 
 private:
     void OnNotify(TNotifyUI& msg);
@@ -31,6 +35,7 @@ private:
     void OnInstall();
     void OnBrowse();
     bool AskAgreement();
+    bool AskClean();     // confirmation before enabling "进行干净安装"
     bool ConfirmExit();  // "退出安装" dialog shared by the window close and a declined agreement
     bool IsDefaultInstallPath(const std::wstring& path) const;  // %LOCALAPPDATA%\Programs\<dir> / %ProgramFiles%\<dir>
     bool HasPendingRebootDelete(const std::wstring& path) const;  // PendingFileRenameOperations under the install path
@@ -47,6 +52,8 @@ private:
     bool scopeVisible_ = false;
     std::wstring scopeDefault_ = L"current";
     std::wstring lastDefaultPath_;   // the last value we wrote into the path box ourselves
+    bool cleanAvailable_ = false;
+    bool suppressCleanNotify_ = false;  // our own Selected() calls must not reopen the confirmation
 };
 
 // Installing page (FR-020..030, figures 3-4): carousel + progress bar fed by NSIS's progress control.

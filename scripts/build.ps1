@@ -22,7 +22,7 @@ param(
     # Lifecycle hook configuration (.nsh with HOOK_<name>_* defines); output name gets "-withhooks".
     [string] $Hooks,
     [string] $OutName,
-    # Product identity JSON (name, dir, exe, guid, publisher, icon, urls, dataDirs...). Without it the
+    # Product identity JSON (name, dir, exe, guid, publisher, icon, uninstallerIcon, urls, dataDirs...). Without it the
     # demo defaults (ABCD) stay in effect, so test builds are unchanged.
     [string] $ProductConfig,
     # Overrides the version in the product config (or the demo default).
@@ -149,7 +149,7 @@ $payloadNsh = Join-Path $buildDir 'payload.nsh'
 if ($LASTEXITCODE) { throw 'Payload generation failed' }
 
 # --- product identity ----------------------------------------------------------------------------
-# Everything the installer knows about the product (name, GUID, icon, data directories) comes from
+# Everything the installer knows about the product (name, GUID, icons, data directories) comes from
 # one JSON file. The values go into a generated .nsh instead of /D switches: Chinese text and spaces
 # do not survive an ANSI command line, and a generated file keeps the quoting under our control.
 # Without -ProductConfig the demo defaults stay in effect and test builds are unchanged.
@@ -164,12 +164,14 @@ $identity = [ordered]@{
     branding              = ''
     guid                  = ''
     icon                  = ''
+    uninstallerIcon       = ''
     finishWebsiteUrl      = ''
     uninstallDoneUrl      = ''
     buildVersion          = ''
     buildHash             = ''
     preUninstallArgs      = ''
     preUninstallTimeoutMs = '60000'
+    cleanInstallDir       = ''
     dataDirs              = @()
 }
 # The electron-builder package this installer replaces (installer/include/Legacy.nsh). Empty means
@@ -184,23 +186,31 @@ if ($ProductConfig) {
     $configPath = (Resolve-Path -LiteralPath $ProductConfig).Path
     $cfg = Read-Utf8Text -Path $configPath | ConvertFrom-Json
     foreach ($p in @('name', 'dir', 'exe', 'version', 'publisher', 'description', 'copyright', 'branding',
-                     'guid', 'icon', 'finishWebsiteUrl', 'uninstallDoneUrl',
-                     'buildVersion', 'buildHash', 'preUninstallArgs', 'preUninstallTimeoutMs')) {
+                     'guid', 'icon', 'uninstallerIcon', 'finishWebsiteUrl', 'uninstallDoneUrl',
+                     'buildVersion', 'buildHash', 'preUninstallArgs', 'preUninstallTimeoutMs',
+                     'cleanInstallDir')) {
         if ($cfg.PSObject.Properties.Name -contains $p) { $identity[$p] = [string] $cfg.$p }
     }
     if ($cfg.PSObject.Properties.Name -contains 'dataDirs') {
         $identity.dataDirs = @($cfg.dataDirs | ForEach-Object { [string] $_ })
+    }
+    if (-not $identity.cleanInstallDir) {
+        # Product data dirs under the user profile (e.g. $PROFILE\.geekgeekrun) double as the clean-install dir.
+        $homeData = @($identity.dataDirs | Where-Object { $_ -match '^\$PROFILE\\' })
+        if ($homeData.Count -gt 0) { $identity.cleanInstallDir = $homeData[0] }
     }
     if (($cfg.PSObject.Properties.Name -contains 'legacy') -and $cfg.legacy) {
         foreach ($p in @('uninstallKey', 'exe', 'oldUninstaller')) {
             if ($cfg.legacy.PSObject.Properties.Name -contains $p) { $legacy[$p] = [string] $cfg.legacy.$p }
         }
     }
-    if ($identity.icon) {
-        if (-not [IO.Path]::IsPathRooted($identity.icon)) {
-            $identity.icon = Join-Path (Split-Path -Parent $configPath) $identity.icon
+    foreach ($iconKey in 'icon', 'uninstallerIcon') {
+        if ($identity[$iconKey]) {
+            if (-not [IO.Path]::IsPathRooted($identity[$iconKey])) {
+                $identity[$iconKey] = Join-Path (Split-Path -Parent $configPath) $identity[$iconKey]
+            }
+            $identity[$iconKey] = (Resolve-Path -LiteralPath $identity[$iconKey]).Path
         }
-        $identity.icon = (Resolve-Path -LiteralPath $identity.icon).Path
     }
 }
 if ($ProductVersion) { $identity.version = $ProductVersion }
@@ -233,6 +243,7 @@ if ($configPath -or $ProductVersion) {
         @('PRODUCT_BRANDING', $identity.branding),
         @('PRODUCT_GUID', $identity.guid),
         @('INSTALLER_ICON', $identity.icon),
+        @('UNINSTALLER_ICON', $identity.uninstallerIcon),
         @('FINISH_WEBSITE_URL', $identity.finishWebsiteUrl),
         @('UNINSTALL_DONE_URL', $identity.uninstallDoneUrl),
         @('PRODUCT_BUILD', $identity.buildVersion),
@@ -242,6 +253,10 @@ if ($configPath -or $ProductVersion) {
         @('LEGACY_EXE', $legacy.exe),
         @('LEGACY_OLD_UNINSTALLER', $legacy.oldUninstaller))) {
         if ($item[1]) { $lines += "!define $($item[0]) $(NsisStr $item[1])" }
+    }
+    if ($identity.cleanInstallDir) {
+        # Keep NSIS variables ($PROFILE) unescaped; only escape quotes.
+        $lines += '!define PRODUCT_CLEAN_DIR "' + $identity.cleanInstallDir.Replace('"', '$\"') + '"'
     }
     if ($identity.preUninstallArgs) {
         $timeout = 60000

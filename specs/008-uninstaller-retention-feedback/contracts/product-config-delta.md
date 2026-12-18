@@ -56,7 +56,7 @@
   "dataDirs": ["$PROFILE\\.geekgeekrun"]
   ```
 - `$PROFILE`、`$LOCALAPPDATA` 等 NSIS 变量在生成的 `.nsh` 中原样保留；卸载器在删除前把 shell 上下文切到当前用户，机器级安装下也指向发起卸载的用户。
-- 演示构建不配置 `dataDirs` 时继续删除 `$LOCALAPPDATA\ABCD`（现有测试依赖）。
+- 演示/模板构建不配置 `dataDirs` 时删除 `$PROFILE\.abcd-installer`（测试用 `ABCD_CLEAN_DIR` 重定向）。
 
 ## geekgeekrun 打包配置示例（产品仓库，不属于本仓库）
 

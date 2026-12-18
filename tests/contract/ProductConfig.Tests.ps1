@@ -31,6 +31,10 @@ Describe 'Product config -> NSIS defines' {
         $script:defines | Should -Match ([regex]::Escape('!define PRODUCT_COMMIT "9d3408d1f3fd5bba0e44736233408e2be2e48536"'))
     }
 
+    It 'uses ~/.geekgeekrun as the clean-install directory' {
+        $script:defines | Should -Match ([regex]::Escape('!define PRODUCT_CLEAN_DIR "$PROFILE\.geekgeekrun"'))
+    }
+
     It 'passes the pre-uninstall command and timeout' {
         $script:defines | Should -Match ([regex]::Escape('!define PRODUCT_PRE_UNINSTALL_ARGS "--ignore-installer-request-quit"'))
         $script:defines | Should -Match '!define PRODUCT_PRE_UNINSTALL_TIMEOUT_MS 1500'

@@ -72,9 +72,9 @@
 
 | 键 | 简体中文 `2052.xml` | English `1033.xml` |
 |----|---------------------|--------------------|
-| `un.keep` | 保留所有程序配置和用户记录 (&K) | Keep all settings and user records (&K) |
+| `un.keep` | 保留所有程序配置、职位数据及缓存 (&K) | Keep all app settings, job data, and cache (&K) |
 | `un.clear.title` | 清除配置和记录 | Clear settings and records |
-| `un.clear.body1` | 你确认要清除所有由本程序产生的配置和用户记录吗？ | Are you sure you want to clear all settings and user records created by this application? |
+| `un.clear.body1` | 你确定要清除本程序的配置、职位数据和缓存吗？ | Are you sure you want to clear this application's settings, job data, and cache? |
 | `un.clear.body2` | 这可以确保你在下次安装时可以进行干净安装，但会丢失本次产生的所有历史记录 | This ensures a clean install next time, but all history from this installation will be lost. |
 | `un.clear.confirm` | 确认(&O) | Confirm (&O) |
 | `un.clear.cancel` | 取消(&C) | Cancel (&C) |
@@ -112,8 +112,8 @@
 
 | 键 | 产品值 |
 |----|--------|
-| `un.keep` | 保留所有程序配置和求职记录 (&K) |
-| `un.clear.body1` | 你确认要清除所有由本程序产生的配置和求职记录吗？ |
+| `un.keep` | 保留所有程序配置、职位数据及缓存 (&K) |
+| `un.clear.body1` | 你确定要清除本程序的配置、职位数据和缓存吗？ |
 
 主分支不出现“求职记录”四个字，也不出现产品名。
 

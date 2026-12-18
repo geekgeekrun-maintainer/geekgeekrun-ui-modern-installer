@@ -8,5 +8,8 @@
   "uninstallDoneUrl": "https://github.com/geekgeekrun/geekgeekrun/discussions/new?category=uninstall-survey",
   "preUninstallArgs": "--ignore-installer-request-quit",
   "preUninstallTimeoutMs": 1500,
-  "dataDirs": ["$PROFILE\\.geekgeekrun"]
+  "dataDirs": [
+    "$PROFILE\\.geekgeekrun"
+  ],
+  "cleanInstallDir": "$PROFILE\\.geekgeekrun"
 }

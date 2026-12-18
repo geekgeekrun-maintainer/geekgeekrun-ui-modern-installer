@@ -11,7 +11,9 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'helpers\Win32.psm1') -Force
     $script:installer = Get-TestInstaller -Slow
     $script:launchedAt = Get-Date
-    $script:cfgDir = Join-Path $env:LOCALAPPDATA 'ABCD'
+    # Template builds clean ~/.abcd-installer; TEST_HOOKS redirects it to a scratch dir.
+    $script:cfgDir = Join-Path ([IO.Path]::GetTempPath()) ('abcd-un-clean-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    $env:ABCD_CLEAN_DIR = $script:cfgDir
     $script:listener = Join-Path $PSScriptRoot '..\..\scripts\survey-listener.ps1'
     $script:urlFile = Join-Path ([IO.Path]::GetTempPath()) 'abcd-uninstall-url.txt'   # test builds write the URL here instead of opening a browser
 
@@ -77,7 +79,7 @@ public static class UnTestMouse {
         Find-UiaElement $w '期待再见!' -TimeoutSec 10 | Out-Null
     }
     function script:Open-ClearDialog($w) {
-        Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置和用户记录 (K)')
+        Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)')
         Find-UiaElement $w '清除配置和记录' -TimeoutSec 5 | Out-Null
     }
     function script:Clear-KeepConfig($w) {
@@ -141,7 +143,7 @@ Describe 'Confirm page' {
         $w = Get-InstallerWindowElement -Process $p
         [void][DuiTest.Win32]::SetForegroundWindow([DuiTest.Win32]::FindWindowOf([uint32]$p.Id, 'DuiInstallerWindow'))
         Start-Sleep -Milliseconds 500
-        foreach ($name in '开始卸载(U)', '暂不卸载(C)', '保留所有程序配置和用户记录 (K)', '最小化') {
+        foreach ($name in '开始卸载(U)', '暂不卸载(C)', '保留所有程序配置、职位数据及缓存 (K)', '最小化') {
             Hover (Find-UiaElement $w $name)
             [UnTestMouse]::Cursor() | Should -Be 'HAND' -Because $name
         }
@@ -154,7 +156,7 @@ Describe 'Confirm page' {
     It 'every button carries a mnemonic and the keep-config box is checked by default' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
-        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)') | Should -BeTrue
         foreach ($name in '开始卸载(U)', '暂不卸载(C)') { Find-UiaElement $w $name | Should -Not -BeNullOrEmpty }
     }
 
@@ -165,24 +167,24 @@ Describe 'Confirm page' {
         Open-ClearDialog $w
         (Find-UiaElement $w '取消*' -Like).Current.HasKeyboardFocus | Should -BeTrue
         Invoke-UiaElement (Find-UiaElement $w '取消*' -Like)
-        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)') | Should -BeTrue
         # Dialog close button
         Open-ClearDialog $w
         Invoke-UiaElement (Find-UiaElement $w '关闭对话框')
-        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)') | Should -BeTrue
         # Esc
         Open-ClearDialog $w
         Send-Esc $p
-        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)') | Should -BeTrue
     }
 
     It '确认 clears the box; clicking it again re-checks without a dialog' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
         Clear-KeepConfig $w
-        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeFalse
-        Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置和用户记录 (K)')
-        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置和用户记录 (K)') | Should -BeTrue
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)') | Should -BeFalse
+        Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)')
+        Get-UiaToggle (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)') | Should -BeTrue
         Find-UiaElement $w '清除配置和记录' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
     }
 }

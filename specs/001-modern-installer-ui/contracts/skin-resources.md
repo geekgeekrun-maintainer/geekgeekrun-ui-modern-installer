@@ -111,6 +111,7 @@ welcome.browse        = "浏览(&B)" | "&Browse"
 welcome.agree_prefix  = "我已阅读并接受" | "I have read and accept the "
 welcome.license_link  = "用户协议" | "License Agreement"
 welcome.install       = "开始安装(&I)" | "&Install"
+welcome.clean         = "进行干净安装(&C)" | "Perform a clean install (&C)"
 welcome.need_agree    = "请先阅读并接受用户协议" | "Please accept the License Agreement first"
 path.err.empty / .not_absolute / .illegal_char / .too_long / .space / .readonly / .invalid
 confirm.overwrite / confirm.exit / common.yes / common.no

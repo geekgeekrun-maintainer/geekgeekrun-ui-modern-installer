@@ -36,7 +36,7 @@ bool IsImageRunning(const std::wstring& exeName);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"3.0.0";
+    static constexpr const wchar_t* kVersion = L"3.1.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -70,6 +70,9 @@ public:
     void SetInstallPathLocked(bool locked, const std::wstring& reason);
     void SetScopeSelector(bool visible, const std::wstring& current);
     std::wstring GetInstallScope() const;
+    // Clean-install option (contract 3.1.0): offered when the product clean-install dir exists.
+    void SetCleanInstallAvailable(bool available);
+    bool GetCleanInstall() const;
 
     // Running-product check (contract 2.3.0). Blocks until the product has exited ("gone") or the user
     // cancelled the install ("cancel"); calls the "running_quit" / "running_kill" callbacks for those buttons.
@@ -103,6 +106,7 @@ private:
     std::wstring pathLockReason_;
     bool scopeVisible_ = false;
     std::wstring scopeDefault_ = L"current";
+    bool cleanInstallAvailable_ = false;
     int validateAddress_ = 0;
     int agreementAddress_ = 0;
     int finishShownAddress_ = 0;

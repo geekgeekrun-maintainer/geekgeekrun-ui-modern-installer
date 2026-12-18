@@ -34,6 +34,10 @@
       <HorizontalLayout height="50" childvalign="vcenter">
         <VectorCheckBox name="chk_shortcut" theme="light" boxsize="22" gap="10" font="0" textcolor="#FF333333"
                         selected="true" resourcetext="true" text="welcome.shortcut" accname="@text" />
+        <Control width="30" />
+        <!-- Shown only when the product clean-install dir exists; contract 3.1.0. -->
+        <VectorCheckBox name="chk_clean" visible="false" theme="light" boxsize="22" gap="10" font="0"
+                        textcolor="#FF333333" resourcetext="true" text="welcome.clean" accname="@text" />
       </HorizontalLayout>
     </VerticalLayout>
     <Control />

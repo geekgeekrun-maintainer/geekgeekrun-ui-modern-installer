@@ -36,6 +36,7 @@ LangString preflight.cpu.arm64 ${LANG_SIMPCHINESE} "ARM64（系统不支持 x64 
 LangString preflight.ram ${LANG_SIMPCHINESE} "内存：至少需要 1 GB，当前为"
 ; Install scope, path locking and legacy cleanup (specs/006-legacy-upgrade-cleanup)
 LangString stage.legacy ${LANG_SIMPCHINESE} "清理旧版本"
+LangString stage.clean ${LANG_SIMPCHINESE} "清理旧配置"
 LangString legacy.note ${LANG_SIMPCHINESE} "将自动卸载已安装的旧版本，保留您的配置，安装位置保持不变。"
 LangString path.locked ${LANG_SIMPCHINESE} "升级安装，安装位置不可修改。"
 LangString scope.all ${LANG_SIMPCHINESE} "为所有用户安装"

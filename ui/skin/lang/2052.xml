@@ -8,6 +8,7 @@
   <Text id="welcome.browse" value="浏览(&amp;B)" />
   <Text id="welcome.browse_title" value="选择安装位置" />
   <Text id="welcome.shortcut" value="创建桌面快捷方式(&amp;D)" />
+  <Text id="welcome.clean" value="进行干净安装(&amp;C)" />
   <Text id="welcome.install" value="开始安装(&amp;I)" />
 
   <!-- 安装范围（插件契约 2.2.0）：只有 NSIS 要求时才显示这个选择行。 -->
@@ -90,11 +91,11 @@
   <!-- Uninstaller (specs/002-modern-uninstaller-ui) -->
   <Text id="un.window.title" value="{product} 卸载程序" />
   <Text id="un.confirm.title" value="您确认要卸载{product}吗?" />
-  <Text id="un.keep" value="保留所有程序配置和用户记录 (&amp;K)" />
+  <Text id="un.keep" value="保留所有程序配置、职位数据及缓存 (&amp;K)" />
   <Text id="un.start" value="开始卸载(&amp;U)" />
   <Text id="un.cancel" value="暂不卸载(&amp;C)" />
   <Text id="un.clear.title" value="清除配置和记录" />
-  <Text id="un.clear.body1" value="你确认要清除所有由本程序产生的配置和用户记录吗？" />
+  <Text id="un.clear.body1" value="你确定要清除本程序的配置、职位数据和缓存吗？" />
   <Text id="un.clear.body2" value="这可以确保你在下次安装时可以进行干净安装，但会丢失本次产生的所有历史记录" />
   <Text id="un.clear.confirm" value="确认(&amp;O)" />
   <Text id="un.clear.cancel" value="取消(&amp;C)" />

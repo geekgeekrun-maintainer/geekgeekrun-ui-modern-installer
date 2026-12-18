@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs). Implemented by DuiInstaller.dll 3.0.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v3.0.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs), and the 3.1.0 clean-install option (SetCleanInstallAvailable + GetCleanInstall). Implemented by DuiInstaller.dll 3.1.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v3.1.0）
 
-**Status**: Implemented (DuiInstaller.dll 3.0.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 3.1.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -13,7 +13,7 @@
   正常情况下脚本已通过宏保证静默时不调用插件（见 nsis-integration.md），此处为双保险。
 - **线程**：标注 “UI 线程” 的函数只能在 NSIS 主线程（页面回调、`.onGUIInit`）调用；
   标注 “任意线程” 的函数可在 Section（NSIS 工作线程）中调用，插件内部封送到 UI 线程。
-- **版本**：`DuiInstaller::GetVersion` 返回 `3.0.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
+- **版本**：`DuiInstaller::GetVersion` 返回 `3.1.0`（变更见文末各版本小节）。删除函数或改变语义 → MAJOR；新增函数 / 可选参数 → MINOR。
 
 ## 函数
 
@@ -145,7 +145,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 | 栈顶 | 含义 |
 |------|------|
 | `start` / `cancel` | 开始卸载 / 退出 |
-| `1` / `0` | 保留所有程序配置和用户记录 |
+| `1` / `0` | 保留所有程序配置、职位数据及缓存 |
 
 “暂不卸载”、关闭按钮、Esc、Alt+C 均返回 `cancel`。点击已勾选的复选框试图取消勾选时会先显示窗口内确认对话框（v3.0.0），
 只有“确认”才让复选框保持未勾选；“取消”/Esc/关闭都恢复勾选。
@@ -368,3 +368,18 @@ specs/008-uninstaller-retention-feedback 移除了卸载调查表单与“下一
 - 完成页正文只保留引言与 issue #137 格式的 footer：版本号(构建号)、提交、操作系统信息。
 
 - `GetVersion` 返回 `3.0.0`。
+
+
+## v3.1.0：干净安装选项（只新增）
+
+新增两个导出，不改变已有函数签名、返回值与 `ShowWelcome` 压栈顺序：
+
+| 函数 | 时机 | 输入 | 输出 |
+|------|------|------|------|
+| `SetCleanInstallAvailable <0\|1>` | UI 线程，`ShowWelcome` 之前 | 首页是否显示“进行干净安装(C)”复选框（产品清理目录是否存在：模板为 `~/.abcd-installer`，geekgeekrun 为 `~/.geekgeekrun`） | 无（静默时为空操作） |
+| `GetCleanInstall` | UI 线程，`ShowWelcome` 返回 `next` 之后 | — | `1` \| `0`（勾选且在本次确认框中确认；静默/未显示时为 `0`） |
+
+- 复选框默认不勾选；勾选时会弹出与卸载程序“清除配置和记录”相同的确认对话框，取消 / Esc / 关闭对话框会恢复未勾选。
+- NSIS 在安装区段先完成旧版本清理，再在 `$CleanInstall=1` 时删除产品清理目录（模板 `~/.abcd-installer`，geekgeekrun `~/.geekgeekrun`），随后继续解压与写入主流程；卸载器“不保留配置”时也删除同一目录。
+- 测试构建（`TEST_HOOKS`）可用 `ABCD_CLEAN_DIR` 重定向产品清理目录，未设置时回退到 `GGR_FLAG_DIR` 作为测试替身。
+- `GetVersion` 返回 `3.1.0`。

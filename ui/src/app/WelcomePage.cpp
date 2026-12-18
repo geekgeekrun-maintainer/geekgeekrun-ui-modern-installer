@@ -61,6 +61,16 @@ void WelcomePage::SetScopeSelector(bool visible, const std::wstring& current) {
     scopeDefault_ = (current == L"all") ? L"all" : L"current";
 }
 
+void WelcomePage::SetCleanInstallAvailable(bool available) {
+    cleanAvailable_ = available;
+}
+
+bool WelcomePage::CleanInstall() const {
+    if (!cleanAvailable_) return false;
+    auto* chk = const_cast<InstallerWindow&>(w_).Find<COptionUI>(L"chk_clean");
+    return chk && chk->IsVisible() && chk->IsSelected();
+}
+
 std::wstring WelcomePage::ScopeSelection() const {
     if (auto* all = w_.Find<COptionUI>(L"radio_scope_all")) {
         if (all->IsSelected()) return L"all";
@@ -130,6 +140,10 @@ void WelcomePage::ApplyState() {
         if (auto* cur = w_.Find<COptionUI>(L"radio_scope_current")) cur->Selected(scopeDefault_ != L"all");
         if (auto* all = w_.Find<COptionUI>(L"radio_scope_all")) all->Selected(scopeDefault_ == L"all");
     }
+    if (auto* clean = w_.Find<COptionUI>(L"chk_clean")) {
+        clean->SetVisible(cleanAvailable_);
+        if (!cleanAvailable_) clean->Selected(false, false);
+    }
 }
 
 void WelcomePage::Enter(const std::wstring& initialPath) {
@@ -154,6 +168,20 @@ WelcomePage::Result WelcomePage::Run() {
 
 void WelcomePage::OnNotify(TNotifyUI& msg) {
     const CDuiString name = msg.pSender ? msg.pSender->GetName() : CDuiString();
+    // Same two-step confirmation as the uninstaller's "keep settings" checkbox: checking it asks first,
+    // and only "确认" leaves it checked. Cancelling / Esc / closing the dialog reverts it.
+    if (msg.sType == DUI_MSGTYPE_SELECTCHANGED && msg.pSender && name == L"chk_clean") {
+        auto* clean = static_cast<COptionUI*>(msg.pSender->GetInterface(DUI_CTR_OPTION));
+        if (clean && clean->IsSelected() && !suppressCleanNotify_) {
+            clean->Selected(false, false);
+            if (AskClean()) {
+                suppressCleanNotify_ = true;
+                clean->Selected(true, true);
+                suppressCleanNotify_ = false;
+            }
+        }
+        return;
+    }
     if (msg.sType == DUI_MSGTYPE_CLICK) {
         if (name == L"btn_install") OnInstall();
         else if (name == L"btn_browse") OnBrowse();
@@ -394,6 +422,16 @@ bool WelcomePage::TryClearPendingRebootDeletes(const std::wstring& path) const {
     if (wait == WAIT_OBJECT_0) GetExitCodeProcess(info.hProcess, &code);
     CloseHandle(info.hProcess);
     return wait == WAIT_OBJECT_0 && code == 0;
+}
+
+bool WelcomePage::AskClean() {
+    DialogSpec spec;
+    spec.title = LangText(L"un.clear.title");
+    spec.body = LangText(L"un.clear.body1");
+    spec.buttons = {LangText(L"un.clear.confirm"), LangText(L"un.clear.cancel")};
+    spec.defaultIndex = 1;  // Cancel: the safe action is the primary / Enter button
+    spec.cancelIndex = 1;   // Esc, the dialog's close button, the window's close button
+    return w_.ShowDialog(spec) == 0;
 }
 
 bool WelcomePage::ConfirmExit() {

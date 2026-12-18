@@ -183,6 +183,14 @@ std::wstring App::GetInstallScope() const {
     return welcome_->ScopeSelection();
 }
 
+void App::SetCleanInstallAvailable(bool available) {
+    cleanInstallAvailable_ = available;
+}
+
+bool App::GetCleanInstall() const {
+    return welcome_ && cleanInstallAvailable_ && welcome_->CleanInstall();
+}
+
 std::wstring App::ShowRunningApp(const std::wstring& exeName) {
     if (!initialized_ || !window_) return L"cancel";
     std::wstring result = L"cancel";
@@ -227,6 +235,7 @@ std::wstring App::ShowWelcome(bool& shortcut) {
     if (welcome_) {
         welcome_->SetPathLocked(pathLocked_, pathLockReason_);
         welcome_->SetScopeSelector(scopeVisible_, scopeDefault_);
+        welcome_->SetCleanInstallAvailable(cleanInstallAvailable_);
     }
     welcome_->Enter(nsis::GetVar(INST_INSTDIR));
     window_->Reveal();

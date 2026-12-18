@@ -85,7 +85,13 @@ SetCompressor /SOLID lzma
 !endif
 !ifdef INSTALLER_ICON
   Icon "${INSTALLER_ICON}"
-  UninstallIcon "${INSTALLER_ICON}"
+!endif
+!ifdef UNINSTALLER_ICON
+  UninstallIcon "${UNINSTALLER_ICON}"
+!else
+  !ifdef INSTALLER_ICON
+    UninstallIcon "${INSTALLER_ICON}"
+  !endif
 !endif
 AutoCloseWindow true
 ShowInstDetails nevershow
@@ -185,6 +191,8 @@ Var DuiWroteKey       ; declared before .onInstFailed uses them (they were ignor
 Var DuiWroteShortcut
 Var DuiWroteDesktop   ; 1 once the desktop shortcut was created (rollback)
 Var DesktopShortcut   ; 1 | 0  welcome page checkbox (always 1 when silent, FR-042)
+Var CleanInstall      ; 1 = welcome page "进行干净安装" checked (always 0 when silent)
+Var CleanInstallAvailable ; 1 when $CleanDataDir exists before ShowWelcome
 Var KeepConfig   ; 1 = keep the user configuration (confirm page checkbox; always 1 when silent)
 Var UninstallFeedback ; 1 = open the feedback page after the done page closes
 Var InstalledFlag ; full path of ${INSTALLED_FLAG_NAME} ($PROFILE, i.e. ~)
@@ -200,6 +208,7 @@ Var DuiInstallTombstonePath ; full path of the current tombstone file
 Var AgreementSkipped  ; 1 when callback "agreement" said the terms were already accepted
 Var AgreementAccepted ; 1 when this run's welcome flow accepted the agreement (never in silent mode)
 Var FirstRunFlag      ; full path of ~/.geekgeekrun/storage/ui-first-launch-notice-flag
+Var CleanDataDir      ; product clean-install state dir (template: ~/.abcd-installer)
 
 ; $InstalledFlag = $PROFILE\${INSTALLED_FLAG_NAME}. Test builds take the folder from ABCD_FLAG_DIR when set, so the
 ; smoke tests never touch the real home folder (tests/smoke/helpers/Smoke.psm1). Uses $0.
@@ -222,6 +231,25 @@ Var FirstRunFlag      ; full path of ~/.geekgeekrun/storage/ui-first-launch-noti
     ReadEnvStr $0 GGR_FLAG_DIR
     ${If} $0 != ""
       StrCpy $FirstRunFlag "$0\storage\ui-first-launch-notice-flag"
+    ${EndIf}
+  !endif
+!macroend
+
+; Clean-install checkbox directory: template default ~/.abcd-installer, product configs override with
+; PRODUCT_CLEAN_DIR (geekgeekrun: ~/.geekgeekrun). Test builds can redirect it with ABCD_CLEAN_DIR;
+; GGR_FLAG_DIR stays a fallback for existing product-branch tests.
+!ifndef PRODUCT_CLEAN_DIR
+  !define PRODUCT_CLEAN_DIR "$PROFILE\.abcd-installer"
+!endif
+!macro DuiInitCleanDataDir
+  StrCpy $CleanDataDir "${PRODUCT_CLEAN_DIR}"
+  !ifdef TEST_HOOKS
+    ReadEnvStr $0 ABCD_CLEAN_DIR
+    ${If} $0 == ""
+      ReadEnvStr $0 GGR_FLAG_DIR
+    ${EndIf}
+    ${If} $0 != ""
+      StrCpy $CleanDataDir "$0"
     ${EndIf}
   !endif
 !macroend
@@ -276,10 +304,13 @@ Function .onInit
     ${EndIf}
   !endif
   StrCpy $DesktopShortcut "1"
+  StrCpy $CleanInstall "0"
+  StrCpy $CleanInstallAvailable "0"
   StrCpy $AgreementSkipped "0"
   StrCpy $AgreementAccepted "0"
   !insertmacro DuiInitFlagPath
   !insertmacro DuiInitFirstRunFlagPath
+  !insertmacro DuiInitCleanDataDir
   ${DuiHookInit}
   ${DuiHookSetShortcut} $DesktopShortcut
 FunctionEnd
@@ -363,6 +394,11 @@ Function WelcomeCreate
       ${Else}
         DuiInstaller::SetScopeSelector 0 "current"
       ${EndIf}
+      StrCpy $CleanInstallAvailable "0"
+      ${If} ${FileExists} "$CleanDataDir\*.*"
+        StrCpy $CleanInstallAvailable "1"
+      ${EndIf}
+      DuiInstaller::SetCleanInstallAvailable $CleanInstallAvailable
     !endif
     DuiInstaller::ShowWelcome
     Pop $0                ; next | cancel
@@ -372,6 +408,10 @@ Function WelcomeCreate
       DuiInstaller::Close
       Quit
     ${EndIf}
+    !ifndef BASELINE
+      DuiInstaller::GetCleanInstall
+      Pop $CleanInstall
+    !endif
     ; "next" means the agreement was shown and accepted - unless it was skipped because this user already
     ; accepted it (upgrades / the installed flag). Only an explicit acceptance creates the app's flag.
     ${If} $AgreementSkipped != "1"
@@ -949,6 +989,15 @@ Section "Install" SEC_INSTALL
     Call DuiLegacyCleanup
   ${EndIf}
 
+  ; Clean install: only after any legacy uninstall above, before the new files are written.
+  !ifndef BASELINE
+  ${If} $CleanInstall == "1"
+  ${AndIf} $CleanDataDir != ""
+    ${DuiStage} stage.clean
+    RMDir /r "$CleanDataDir"
+  ${EndIf}
+  !endif
+
   ; Must be recomputed after cleanup: the old version may have emptied $INSTDIR.
   StrCpy $CreatedInstDir "0"
   ${IfNot} ${FileExists} "$INSTDIR\*.*"
@@ -1054,6 +1103,7 @@ Function un.onInit
   StrCpy $DuiTombstone ""
   StrCpy $DuiTombstoneUsed "0"
   !insertmacro DuiInitFlagPath
+  !insertmacro DuiInitCleanDataDir
   ${DuiHookInit}
 FunctionEnd
 
@@ -1305,15 +1355,18 @@ Section "Uninstall"
     SetShellVarContext current
     !ifdef PRODUCT_DATA_NSH
       !insertmacro DuiDeleteProductData
-    !else
-      RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}" ; user configuration (research R10)
     !endif
+    ; Template builds (no product config) use ~/.abcd-installer; product configs use their own
+    ; PRODUCT_CLEAN_DIR (geekgeekrun: ~/.geekgeekrun), overridable in tests by ABCD_CLEAN_DIR.
+    ${If} $CleanDataDir != ""
+      RMDir /r "$CleanDataDir"
+    ${EndIf}
     ${If} $InstallScope == "machine"
       SetShellVarContext all
     ${Else}
       SetShellVarContext current
     ${EndIf}
-    ; ~/ABCD_INSTALLED_FLAG.txt goes with the configuration: kept ("保留所有程序配置和用户记录", and always when silent), the next
+    ; ~/ABCD_INSTALLED_FLAG.txt goes with the configuration: kept ("保留所有程序配置、职位数据及缓存", and always when silent), the next
     ; install skips the agreement; deleted, it shows the agreement again.
     Delete "$InstalledFlag"
   ${EndIf}

@@ -8,6 +8,7 @@
   <Text id="welcome.browse" value="&amp;Browse" />
   <Text id="welcome.browse_title" value="Choose install location" />
   <Text id="welcome.shortcut" value="&amp;Desktop shortcut" />
+  <Text id="welcome.clean" value="Perform a clean install (&amp;C)" />
   <Text id="welcome.install" value="&amp;Install" />
 
   <!-- Install range (plugin contract 2.2.0): only shown when NSIS asks for the selector. -->
@@ -90,11 +91,11 @@
   <!-- Uninstaller (specs/002-modern-uninstaller-ui) -->
   <Text id="un.window.title" value="{product} Uninstall" />
   <Text id="un.confirm.title" value="Uninstall {product}?" />
-  <Text id="un.keep" value="Keep all settings and user records (&amp;K)" />
+  <Text id="un.keep" value="Keep all app settings, job data, and cache (&amp;K)" />
   <Text id="un.start" value="Uninstall(&amp;U)" />
   <Text id="un.cancel" value="Not now(&amp;C)" />
   <Text id="un.clear.title" value="Clear settings and records" />
-  <Text id="un.clear.body1" value="Are you sure you want to clear all settings and user records created by this application?" />
+  <Text id="un.clear.body1" value="Are you sure you want to clear this application's settings, job data, and cache?" />
   <Text id="un.clear.body2" value="This ensures a clean install next time, but all history from this installation will be lost." />
   <Text id="un.clear.confirm" value="Confirm (&amp;O)" />
   <Text id="un.clear.cancel" value="Cancel (&amp;C)" />
