@@ -141,7 +141,7 @@ Function DuiLegacyDetect
   Push $R5
 
   ; SC-004: detection must stay under 100 ms on a clean machine. Measuring it needs a hook, since
-  ; the number is invisible from outside - set ABCD_DETECT_TIMING to have the cost written to %TEMP%.
+  ; the number is invisible from outside - set ABCD_DETECT_TIMING to have the cost written to %TEMP%\${PRODUCT_DIR}-detect-ms.txt.
   Push $0
   Push $1
   StrCpy $DetectTiming "0"
@@ -229,7 +229,7 @@ Function DuiLegacyDetect
     Push $1
     System::Call 'kernel32::GetTickCount() i .r1'
     IntOp $1 $1 - $DetectTiming
-    FileOpen $0 "$TEMP\abcd-detect-ms.txt" w
+    FileOpen $0 "$TEMP\${PRODUCT_DIR}-detect-ms.txt" w
     FileWrite $0 "$1"
     FileClose $0
     Pop $1
@@ -438,13 +438,22 @@ Function DuiLegacyCleanOne
     ; before anything could be answered in a silent upgrade.
     ; NSIS has no $USERNAME variable and does not expand %USERNAME%, so the name is read from the
     ; environment; a literal filter would match nothing and leave the product running.
-    ReadEnvStr $0 USERNAME
-    StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq $0"'
-    !insertmacro DuiTaskkillHidden
-    Sleep 1500
-    StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq $0"'
-    !insertmacro DuiTaskkillHidden
-    Sleep 700
+    !ifndef BASELINE
+      ${If} $R5 != ""
+        DuiInstaller::StopProductAtPath "$R5\$5" close
+        Sleep 1500
+        DuiInstaller::StopProductAtPath "$R5\$5" force
+        Sleep 700
+      ${EndIf}
+    !else
+      ReadEnvStr $0 USERNAME
+      StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "$5" /FI "USERNAME eq $0"'
+      !insertmacro DuiTaskkillHidden
+      Sleep 1500
+      StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "$5" /FI "USERNAME eq $0"'
+      !insertmacro DuiTaskkillHidden
+      Sleep 700
+    !endif
   ${EndIf}
 
   ; --- run it silently from a copy, so it can delete itself afterwards.
@@ -456,8 +465,8 @@ Function DuiLegacyCleanOne
   ; file exists anyway, and the stale binary is what runs next - which is how a hung fixture from an
   ; earlier test made a later upgrade wait out two 60 s caps.
   System::Call 'kernel32::GetTickCount() i .r4'
-  StrCpy $R4 "$TEMP\abcd-legacy\old-$4.exe"
-  StrCpy $5 "$TEMP\abcd-legacy"
+  StrCpy $R4 "$TEMP\${PRODUCT_DIR}-legacy\old-$4.exe"
+  StrCpy $5 "$TEMP\${PRODUCT_DIR}-legacy"
   CreateDirectory "$5"
   ClearErrors
   CopyFiles /SILENT "$3" "$R4"
@@ -514,7 +523,7 @@ done:
   ${If} $LegacyTempExe != ""
     Delete "$LegacyTempExe"
   ${EndIf}
-  RMDir "$TEMP\abcd-legacy"       ; only when empty; other attempts' copies may still be here
+  RMDir "$TEMP\${PRODUCT_DIR}-legacy"       ; only when empty; other attempts' copies may still be here
   Pop $R5
   Pop $R4
   Pop $R3

@@ -399,14 +399,12 @@ Function DuiRunningAppQuit
       Exec '"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}'
     ${EndIf}
   !endif
-  ; Products that do not implement the flag: closing their windows is the graceful part.
-  StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
-  !insertmacro DuiTaskkillHidden
+  ; Close only the copy installed at this path; other same-named installations are left alone.
+  DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" close
 FunctionEnd
 
 Function DuiRunningAppKill
-  StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
-  !insertmacro DuiTaskkillHidden
+  DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" force
 FunctionEnd
 
 Function WelcomeCreate
@@ -1362,13 +1360,11 @@ Function un.DuiRunningAppQuit
       Exec '"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}'
     ${EndIf}
   !endif
-  StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
-  !insertmacro DuiTaskkillHidden
+  DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" close
 FunctionEnd
 
 Function un.DuiRunningAppKill
-  StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
-  !insertmacro DuiTaskkillHidden
+  DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" force
 FunctionEnd
 
 Function un.ConfirmCreate

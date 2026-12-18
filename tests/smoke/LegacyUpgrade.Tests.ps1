@@ -192,7 +192,7 @@ Describe 'FR-026 - the cleanup stage says which record it is working on' {
         New-LegacyFixture -Second -InstallDir $second -Uninstaller (Get-FixtureUninstaller 'ok') | Out-Null
         $log = Join-Path $env:TEMP ('abcd-stage-' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.txt')
         Remove-Item $log -ErrorAction SilentlyContinue
-        $p = Start-Installer $script:installer -Environment @{ ABCD_STAGE_LOG = $log }
+        $p = Start-Installer $script:installer -Environment @{ DUI_STAGE_LOG = $log }
         try {
             $w = Get-InstallerWindowElement -Process $p
             Wait-WelcomeReady $w

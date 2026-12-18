@@ -17,7 +17,7 @@
 Var DuiRunningPresent   ; "1" | "0", set by DuiRunningAppDetect
 
 !macro DuiRunningAppDetect
-  DuiInstaller::IsProductRunning "${PRODUCT_EXE}"
+  DuiInstaller::IsProductRunning "$INSTDIR\${PRODUCT_EXE}"
   Pop $DuiRunningPresent     ; running | gone
   ${If} $DuiRunningPresent == "running"
     StrCpy $DuiRunningPresent "1"
@@ -37,16 +37,13 @@ Var DuiRunningPresent   ; "1" | "0", set by DuiRunningAppDetect
         Exec '"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}'
       ${EndIf}
     !endif
-    ; 2. Close its windows: taskkill without /F posts WM_CLOSE to the process's windows.
-    ;    No "USERNAME eq" filter - %USERNAME% is not expanded by CreateProcess, so it would match nothing.
-    StrCpy $R2 '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXE}"'
-    !insertmacro DuiTaskkillHidden
+    ; 2. Close the windows of the product at this install path (path-scoped; other same-named copies stay).
+    DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" close
     Sleep 2000
     !insertmacro DuiRunningAppDetect
     ; 3. Last resort.
     ${If} $DuiRunningPresent == "1"
-      StrCpy $R2 '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXE}"'
-      !insertmacro DuiTaskkillHidden
+      DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" force
       Sleep 1000
       !insertmacro DuiRunningAppDetect
     ${EndIf}
@@ -81,7 +78,7 @@ Var DuiRunningPresent   ; "1" | "0", set by DuiRunningAppDetect
     Push $0
     !insertmacro DuiRunningAppDetect
     ${DoWhile} $DuiRunningPresent == "1"
-      DuiInstaller::ShowRunningApp "${PRODUCT_EXE}"
+      DuiInstaller::ShowRunningApp "$INSTDIR\${PRODUCT_EXE}"
       Pop $0                       ; gone | cancel
       ${If} $0 != "gone"
         DuiInstaller::Close

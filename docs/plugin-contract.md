@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs), and the 3.1.0 clean-install option (SetCleanInstallAvailable + GetCleanInstall). Implemented by DuiInstaller.dll 3.2.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v3.2.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs), and the 3.1.0 clean-install option (SetCleanInstallAvailable + GetCleanInstall). Implemented by DuiInstaller.dll 3.3.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v3.3.0）
 
-**Status**: Implemented (DuiInstaller.dll 3.2.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 3.3.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -296,7 +296,8 @@ specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户�
 
 | 函数 | 时机 | 输入 | 输出 |
 |------|------|------|------|
-| `IsProductRunning <exeName>` | 任意线程、任意时刻（不触碰 UI 状态，可在 `Init` / `InitUninstaller` 之前调用） | 映像名，如 `abcd.exe` | `running` \| `gone` |
+| `IsProductRunning <exeNameOrPath>` | 任意线程、任意时刻（不触碰 UI 状态，可在 `Init` / `InitUninstaller` 之前调用） | 映像名（如 `abcd.exe`）或完整可执行文件路径（按路径精确匹配） | `running` \| `gone` |
+| `StopProductAtPath <fullPath> <close\|force>` | 任意线程、任意时刻 | 完整可执行文件路径；`force` 为强制结束，否则向顶层窗口投递 `WM_CLOSE` | 无（静默可用；不会结束调用进程本身） |
 | `ShowRunningApp <exeName>` | UI 线程；`ShowWelcome` 返回 `next` 之后 / `ShowUninstallConfirm` 返回 `start` 之后 | 映像名 | `gone` \| `cancel` |
 
 ### 运行中对话框
@@ -308,13 +309,13 @@ specs/006-legacy-upgrade-cleanup 让一个安装包同时支持「当前用户�
 - 关闭程序：调用回调 `running_quit`，之后继续等待（对话框保持打开，由 1 s 轮询关闭）。本项目的回调先执行
   `"$INSTDIR\${PRODUCT_EXE}" ${PRODUCT_QUIT_ARGS}`（产品自己退出，例如 `abcd.exe --installer-request-quit`），再执行
   `taskkill /IM`（不带 `/F`，向进程窗口发送 WM_CLOSE）。`PRODUCT_QUIT_ARGS` 只由 `scripts/build.ps1` 为 demo 载荷定义。
-- 终止进程：调用回调 `running_kill`（`taskkill /F /IM`），随后等待轮询关闭。
+- 终止进程：调用回调 `running_kill`（`StopProductAtPath <INSTDIR\exe> force`，只结束该安装路径下的进程），随后等待轮询关闭。
 - 脚本收到 `cancel` 时关闭安装器；两个调用点都在写入任何文件之前。
 
 ### 静默模式
 
 `ShowRunningApp` 不显示任何界面，立即返回 `cancel`。静默安装 / 卸载改用 `RunningApp.nsh` 的
-`DuiRunningAppEnsureSilent`：`PRODUCT_QUIT_ARGS` → `taskkill /IM` → `taskkill /F /IM`，仍无法停止时以退出码 **6** 结束，
+`DuiRunningAppEnsureSilent`：`PRODUCT_QUIT_ARGS` → `StopProductAtPath ... close` → `StopProductAtPath ... force`（均按 `$INSTDIR\${PRODUCT_EXE}` 路径匹配），仍无法停止时以退出码 **6** 结束，
 且不写入任何内容（退出码表见 nsis-integration.md）。
 
 ### 皮肤与语言
@@ -355,8 +356,8 @@ specs/008-uninstaller-retention-feedback 移除了卸载调查表单与“下一
 ### 预卸载与运行中检查
 
 - 新增 `installer/include/PreUninstall.nsh`：运行产品配置的 `--uninstall` 命令（`PRODUCT_PRE_UNINSTALL_ARGS`），限时等待
-  （`PRODUCT_PRE_UNINSTALL_TIMEOUT_MS`，默认 60000），启动失败/非 0/超时时用 `taskkill /F /IM` 兜底；命令自己负责 5 秒等待
-  与主 taskkill。交互等待用 `WaitMs`，静默/`BASELINE` 用 `Sleep`。
+  （`PRODUCT_PRE_UNINSTALL_TIMEOUT_MS`，默认 60000），启动失败/非 0/超时时用 `StopProductAtPath <INSTDIR\exe> force` 兜底；命令自己负责 5 秒等待
+  与主路径停止。交互等待用 `WaitMs`，静默/`BASELINE` 用 `Sleep`。
 - 运行中检查的交互对话框从确认页移到过程页的预卸载步骤之后，作为兜底；静默 `DuiRunningAppEnsureSilent` 从 `un.onInit`
   移到 `Section "Uninstall"` 的预卸载之后。取消行为与退出码 6 不变。
 
@@ -370,7 +371,7 @@ specs/008-uninstaller-retention-feedback 移除了卸载调查表单与“下一
 - `GetVersion` 返回 `3.0.0`。
 
 
-## v3.2.0：干净安装选项（只新增）
+## v3.1.0–v3.3.0：干净安装、完成页品牌名与按路径停止产品（只新增）
 
 新增两个导出，不改变已有函数签名、返回值与 `ShowWelcome` 压栈顺序：
 
@@ -379,8 +380,9 @@ specs/008-uninstaller-retention-feedback 移除了卸载调查表单与“下一
 | `SetCleanInstallAvailable <0\|1>` | UI 线程，`ShowWelcome` 之前 | 首页是否显示“进行干净安装(C)”复选框（产品清理目录是否存在：模板为 `~/.abcd-installer`，geekgeekrun 为 `~/.geekgeekrun`） | 无（静默时为空操作） |
 | `GetCleanInstall` | UI 线程，`ShowWelcome` 返回 `next` 之后 | — | `1` \| `0`（勾选且在本次确认框中确认；静默/未显示时为 `0`） |
 | `SetBrandName <text>` | UI 线程，`Init` 之后、`ShowFinish` 之前 | 完成页第二行品牌名（产品配置 `brandName`） | 无（静默时为空操作） |
+| `StopProductAtPath <fullPath> <close\|force>` | 任意线程、任意时刻 | 只停止完整可执行文件路径等于 `fullPath` 的进程（不结束调用进程）；`force`=TerminateProcess，否则向其顶层窗口投递 WM_CLOSE | 无 |
 
 - 复选框默认不勾选；勾选时会弹出与卸载程序“清除配置和记录”相同的确认对话框，取消 / Esc / 关闭对话框会恢复未勾选。
 - NSIS 在安装区段先完成旧版本清理，再在 `$CleanInstall=1` 时删除产品清理目录（模板 `~/.abcd-installer`，geekgeekrun `~/.geekgeekrun`），随后继续解压与写入主流程；卸载器“不保留配置”时也删除同一目录。
 - 测试构建（`TEST_HOOKS`）可用 `ABCD_CLEAN_DIR` 重定向产品清理目录，未设置时回退到 `GGR_FLAG_DIR` 作为测试替身。
-- `GetVersion` 返回 `3.1.0`。
+- `GetVersion` 返回 `3.3.0`。

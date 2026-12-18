@@ -27,16 +27,20 @@ struct ValidationResult {
 // technology / UIA client is never blocked by a modal page loop.
 void Defer(std::function<void()> fn);
 
-// True when a process with this image name runs in this session (contract 2.3.0). Touches no UI state,
-// so silent installs and uninstalls can use it before Init / InitUninstaller.
-bool IsImageRunning(const std::wstring& exeName);
+// True when a process with this image name - or exact full image path when a path is given - runs in this
+// session (contract 2.3.0). Touches no UI state, so silent installs/uninstalls can use it before Init.
+bool IsImageRunning(const std::wstring& exeNameOrPath);
+
+// Stops only processes whose full image path matches fullPath (never the caller). force = TerminateProcess,
+// otherwise posts WM_CLOSE to their top-level windows. Returns the number of matched processes.
+int StopProcessesAtPath(const std::wstring& fullPath, bool force);
 
 // Implements contracts/plugin-contract.md. All methods except SetStage / AskRetry / ShowError must be
 // called on the UI (NSIS main) thread.
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"3.2.0";
+    static constexpr const wchar_t* kVersion = L"3.3.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }

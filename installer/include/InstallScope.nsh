@@ -139,7 +139,7 @@ Function DuiScopeElevate
     ${If} ${Silent}
       StrCpy $1 "/S"
     ${EndIf}
-    StrCpy $1 "$1 /LANG=$LANGUAGE /INSTSCOPE=$InstallScope /ABCDELEVATED"
+    StrCpy $1 "$1 /LANG=$LANGUAGE /INSTSCOPE=$InstallScope /DUIELEVATED"
     ${If} $InstallScopeUi == "1"
       ; The child must still offer the selector: it is what triggered the elevation.
       StrCpy $1 "$1 /choose-install-scope"
@@ -212,10 +212,12 @@ Function DuiScopeInit
       StrCpy $InstallScopeParam "user"
     ${EndIf}
   !endif
-  ReadEnvStr $1 ABCD_SHOW_INSTALL_SCOPE_UI
-  ${If} $1 == "1"
-    StrCpy $InstallScopeUi "1"
-  ${EndIf}
+  !ifdef TEST_HOOKS
+    ReadEnvStr $1 ABCD_SHOW_INSTALL_SCOPE_UI
+    ${If} $1 == "1"
+      StrCpy $InstallScopeUi "1"
+    ${EndIf}
+  !endif
 
   Call DuiLegacyDetect
 
@@ -466,9 +468,9 @@ Function un.DuiScopeElevate
   ; `_?=` carries the install directory into the elevated child. Without it the child falls back to
   ; the compile-time default - the per-user directory - and uninstalls the wrong place, which is why
   ; a machine-level uninstall only worked when it was started already elevated.
-  StrCpy $0 "/ABCDELEVATED _?=$INSTDIR"
+  StrCpy $0 "/DUIELEVATED _?=$INSTDIR"
   ${If} ${Silent}
-    StrCpy $0 "/S /ABCDELEVATED _?=$INSTDIR"
+    StrCpy $0 "/S /DUIELEVATED _?=$INSTDIR"
   ${EndIf}
   System::Call 'shell32::ShellExecuteW(i 0, w "runas", w "$1", w "$0", w "$EXEDIR", i 1) i .r0'
   ${If} $0 > 32

@@ -17,28 +17,118 @@ namespace dui {
 
 void Defer(std::function<void()> fn) { App::Get().Dispatcher().Defer(std::move(fn)); }
 
-// True when an image with this file name runs in our session. Session-scoped so another user's (or another
-// RDP session's) instance - whose files we cannot touch anyway - does not block this one.
-bool IsImageRunning(const std::wstring& exeName) {
+namespace {
+bool IsPathTarget(const std::wstring& exeNameOrPath) {
+    return exeNameOrPath.find_first_of(L"\\/:") != std::wstring::npos;
+}
+
+std::wstring NormalizeImagePath(std::wstring path) {
+    for (wchar_t& ch : path) {
+        if (ch == L'/') ch = L'\\';
+    }
+    while (!path.empty() && path.back() == L'\\') path.pop_back();
+    return path;
+}
+
+bool ProcessImagePath(DWORD pid, std::wstring& path) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    wchar_t buffer[2048];
+    DWORD size = static_cast<DWORD>(std::size(buffer));
+    const bool ok = QueryFullProcessImageNameW(process, 0, buffer, &size) != 0;
+    CloseHandle(process);
+    if (!ok) return false;
+    path.assign(buffer, size);
+    return true;
+}
+
+bool SameImagePath(const std::wstring& a, const std::wstring& b) {
+    return CompareStringOrdinal(NormalizeImagePath(a).c_str(), -1, NormalizeImagePath(b).c_str(), -1, TRUE) ==
+           CSTR_EQUAL;
+}
+
+struct CloseWindowsContext {
+    DWORD pid = 0;
+    int posted = 0;
+};
+
+BOOL CALLBACK CloseWindowsProc(HWND hwnd, LPARAM lparam) {
+    auto* ctx = reinterpret_cast<CloseWindowsContext*>(lparam);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == ctx->pid) {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        ++ctx->posted;
+    }
+    return TRUE;
+}
+}  // namespace
+
+// True when an image with this file name - or, when a full path is given, this exact executable path -
+// runs in our session. Session-scoped so another user's (or another RDP session's) instance - whose
+// files we cannot touch anyway - does not block this one.
+bool IsImageRunning(const std::wstring& exeNameOrPath) {
     DWORD session = 0;
     if (!ProcessIdToSessionId(GetCurrentProcessId(), &session)) return false;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return false;
+    const bool byPath = IsPathTarget(exeNameOrPath);
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
     bool found = false;
     if (Process32FirstW(snapshot, &entry)) {
         do {
-            if (_wcsicmp(entry.szExeFile, exeName.c_str()) != 0) continue;
+            if (!byPath && _wcsicmp(entry.szExeFile, exeNameOrPath.c_str()) != 0) continue;
             DWORD entrySession = 0;
-            if (ProcessIdToSessionId(entry.th32ProcessID, &entrySession) && entrySession == session) {
-                found = true;
-                break;
+            if (!ProcessIdToSessionId(entry.th32ProcessID, &entrySession) || entrySession != session) continue;
+            if (byPath) {
+                std::wstring image;
+                if (!ProcessImagePath(entry.th32ProcessID, image) || !SameImagePath(image, exeNameOrPath)) continue;
             }
+            found = true;
+            break;
         } while (Process32NextW(snapshot, &entry));
     }
     CloseHandle(snapshot);
     return found;
+}
+
+// Stops only processes whose full executable path matches fullPath. "force" terminates them (WM_CLOSE would be
+// the graceful path); otherwise WM_CLOSE is posted to their top-level windows, like taskkill without /F.
+// Returns the number of processes matched. Never stops the calling process.
+int StopProcessesAtPath(const std::wstring& fullPath, bool force) {
+    const std::wstring target = NormalizeImagePath(fullPath);
+    if (target.empty()) return 0;
+    const DWORD self = GetCurrentProcessId();
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    int count = 0;
+    if (Process32FirstW(snapshot, &entry)) {
+        do {
+            const DWORD pid = entry.th32ProcessID;
+            if (pid == 0 || pid == self) continue;
+            std::wstring image;
+            if (!ProcessImagePath(pid, image) || !SameImagePath(image, target)) continue;
+            if (force) {
+                HANDLE process = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
+                if (!process) continue;
+                if (TerminateProcess(process, 1)) {
+                    WaitForSingleObject(process, 1000);
+                    ++count;
+                }
+                CloseHandle(process);
+            } else {
+                CloseWindowsContext ctx;
+                ctx.pid = pid;
+                EnumWindows(CloseWindowsProc, reinterpret_cast<LPARAM>(&ctx));
+                if (ctx.posted > 0) ++count;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return count;
 }
 
 namespace {
@@ -253,9 +343,9 @@ void App::AttachProgress() {
 }
 
 void App::SetStage(const std::wstring& text) {
-    // Test hook: ABCD_STAGE_LOG names a file that receives every stage text as it is set. Those
+    // Test hook: DUI_STAGE_LOG names a file that receives every stage text as it is set. Those
     // strings carry FR-026 - "Removing the old version (1/2)" - and are otherwise invisible to a run.
-    if (wchar_t envPath[1024] = L""; GetEnvironmentVariableW(L"ABCD_STAGE_LOG", envPath, 1024) > 0) {
+    if (wchar_t envPath[1024] = L""; GetEnvironmentVariableW(L"DUI_STAGE_LOG", envPath, 1024) > 0) {
         FILE* f = nullptr;
         if (_wfopen_s(&f, envPath, L"ab") == 0 && f) {
             const int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);

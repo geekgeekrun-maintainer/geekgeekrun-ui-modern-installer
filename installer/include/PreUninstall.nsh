@@ -107,42 +107,39 @@ Function un.DuiStopProduct
     ${EndIf}
 
     ${If} $R3 == "1"
-      DetailPrint "$(un.stage.stop): taskkill ${PRODUCT_EXE}"
+      DetailPrint "$(un.stage.stop): stop ${PRODUCT_EXE}"
       !ifdef TEST_HOOKS
         Push $9
         FileOpen $9 "$TEMP\abcd-preuninstall.txt" a
         FileSeek $9 0 END
-        FileWrite $9 "fallback taskkill$\r$\n"
+        FileWrite $9 "fallback stop$\r$\n"
         FileClose $9
         Pop $9
       !endif
-      System::Alloc 68
-      Pop $0
-      System::Call '*$0(i 68)'
-      System::Alloc 16
-      Pop $3
-      StrCpy $4 "$SYSDIR\taskkill.exe"
-      StrCpy $1 '"$4" /F /IM "${PRODUCT_EXE}"'
-      ClearErrors
-      System::Call 'kernel32::CreateProcessW(w r4, w r1, i 0, i 0, i 0, i 134217728, i 0, p 0, p r3) i .R0'
-      !ifdef TEST_HOOKS
-        Push $9
-        FileOpen $9 "$TEMP\abcd-preuninstall.txt" a
-        FileSeek $9 0 END
-        FileWrite $9 "taskkill created=$R0$\r$\n"
-        FileClose $9
-        Pop $9
+      !ifdef BASELINE
+        System::Alloc 68
+        Pop $0
+        System::Call '*$0(i 68)'
+        System::Alloc 16
+        Pop $3
+        StrCpy $4 "$SYSDIR\taskkill.exe"
+        StrCpy $1 '"$4" /F /IM "${PRODUCT_EXE}"'
+        ClearErrors
+        System::Call 'kernel32::CreateProcessW(w r4, w r1, i 0, i 0, i 0, i 134217728, i 0, p 0, p r3) i .R0'
+        ${If} $R0 != 0
+          System::Call '*$3(p .r1, p .r2)'
+          System::Free $3
+          System::Call 'kernel32::CloseHandle(p r2)'
+          System::Call 'kernel32::WaitForSingleObject(p r1, i 2000) i .R0'
+          System::Call 'kernel32::CloseHandle(p r1)'
+        ${Else}
+          System::Free $3
+        ${EndIf}
+        System::Free $0
+      !else
+        ; Path-scoped: stop only the installed copy at $INSTDIR, not other same-named processes.
+        DuiInstaller::StopProductAtPath "$INSTDIR\${PRODUCT_EXE}" force
       !endif
-      ${If} $R0 != 0
-        System::Call '*$3(p .r1, p .r2)'
-        System::Free $3
-        System::Call 'kernel32::CloseHandle(p r2)'
-        System::Call 'kernel32::WaitForSingleObject(p r1, i 2000) i .R0'
-        System::Call 'kernel32::CloseHandle(p r1)'
-      ${Else}
-        System::Free $3
-      ${EndIf}
-      System::Free $0
       !insertmacro DuiPreUninstallWait 1000
     ${EndIf}
 

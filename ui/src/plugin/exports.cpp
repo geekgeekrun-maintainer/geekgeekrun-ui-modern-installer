@@ -1,4 +1,4 @@
-// NSIS plug-in exports (docs/plugin-contract.md v3.2.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.3.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
@@ -86,7 +86,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "3.2.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.3.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -148,6 +148,15 @@ DUI_NSIS_EXPORT(IsProductRunning) {
     DUI_ENTER();
     const std::wstring exe = nsis::Pop();
     nsis::Push(dui::IsImageRunning(exe) ? L"running" : L"gone");
+}
+
+// StopProductAtPath <fullPath> <close|force>   (any thread; path-scoped, no UI state)
+DUI_NSIS_EXPORT(StopProductAtPath) {
+    DUI_ENTER();
+    const std::wstring path = nsis::Pop();
+    const std::wstring mode = nsis::Pop();
+    if (path.empty()) return;
+    dui::StopProcessesAtPath(path, _wcsicmp(mode.c_str(), L"force") == 0);
 }
 
 // ShowRunningApp <exeName> -> gone | cancel   (UI thread; blocks until the product exits or the user cancels)

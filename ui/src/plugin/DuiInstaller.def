@@ -24,6 +24,7 @@ EXPORTS
     GetCleanInstall
     SetBrandName
     IsProductRunning
+    StopProductAtPath
     ShowRunningApp
     WhoLocks
     ClearPendingRebootDeletes
