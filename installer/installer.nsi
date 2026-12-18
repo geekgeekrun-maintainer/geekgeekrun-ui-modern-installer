@@ -132,6 +132,8 @@ ManifestSupportedOS all
 !include WinMessages.nsh
 !include WinVer.nsh
 !include x64.nsh
+!include nsDialogs.nsh
+Var DuiNativeUi   ; "1" = native NSIS wizard (USE_NSIS_NATIVE_UI=1 or modern UI init failed)
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
 !include "include\Preflight.nsh"
@@ -175,13 +177,13 @@ ManifestSupportedOS all
 !else
   LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
   LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
-  Page custom WelcomeCreate
+  Page custom WelcomeCreate WelcomeLeave
   Page instfiles "" InstShow
-  Page custom FinishCreate
+  Page custom FinishCreate FinishLeave
   ; Uninstaller (specs/002-modern-uninstaller-ui): confirm -> survey + progress -> done.
-  UninstPage custom un.ConfirmCreate
+  UninstPage custom un.ConfirmCreate un.ConfirmLeave
   UninstPage instfiles "" un.InstShow
-  UninstPage custom un.DoneCreate
+  UninstPage custom un.DoneCreate un.DoneLeave
 !endif
 !include "lang\English.nsh"
 !include "lang\SimpChinese.nsh"
@@ -212,6 +214,14 @@ Var AgreementSkipped  ; 1 when callback "agreement" said the terms were already 
 Var AgreementAccepted ; 1 when this run's welcome flow accepted the agreement (never in silent mode)
 Var FirstRunFlag      ; full path of ~/.geekgeekrun/storage/ui-first-launch-notice-flag
 Var CleanDataDir      ; product clean-install state dir (template: ~/.abcd-installer)
+; Native NSIS wizard controls (nsDialogs handles; 0 when the control is not on the page).
+Var NativePathEdit
+Var NativeShortcutCheck
+Var NativeCleanCheck
+Var NativeKeepCheck
+Var NativeFeedbackCheck
+Var NativeLaunchCheck
+Var NativeWebsiteCheck
 
 ; $InstalledFlag = $PROFILE\${INSTALLED_FLAG_NAME}. Test builds take the folder from ABCD_FLAG_DIR when set, so the
 ; smoke tests never touch the real home folder (tests/smoke/helpers/Smoke.psm1). Uses $0.
@@ -264,6 +274,13 @@ Var CleanDataDir      ; product clean-install state dir (template: ~/.abcd-insta
 
 ; --- Callbacks ---------------------------------------------------------------------------------------
 Function .onInit
+  ; Native NSIS wizard override: USE_NSIS_NATIVE_UI=1 (also used when the modern UI fails to initialise).
+  ReadEnvStr $0 USE_NSIS_NATIVE_UI
+  ${If} $0 == "1"
+    StrCpy $DuiNativeUi "1"
+  ${Else}
+    StrCpy $DuiNativeUi "0"
+  ${EndIf}
   ; Test-only language override: /LANG=1033 or /LANG=2052 (tests/smoke/Language.Tests.ps1).
   ; Must run before DuiScopeInit, which passes the resolved $LANGUAGE on to the elevated child.
   ${GetParameters} $0
@@ -339,11 +356,22 @@ FunctionEnd
 !ifndef BASELINE
 Function .onGUIInit
   Call DuiPreflight   ; native box + exit code 3 when the system requirements are not met; the UI is never loaded
+  ${If} $DuiNativeUi == "1"
+    Return
+  ${EndIf}
+  !ifdef TEST_HOOKS
+    ReadEnvStr $0 ABCD_FORCE_UI_FAIL
+    ${If} $0 == "1"
+      StrCpy $DuiNativeUi "1"
+      Return
+    ${EndIf}
+  !endif
   DuiInstaller::Init $LANGUAGE "${PRODUCT_NAME}" "${PRODUCT_DIR}"
   Pop $0
   ${If} $0 != "ok"
-    MessageBox MB_ICONSTOP "$(err.uifail) $0"
-    Abort
+    ; Modern UI failed to initialise: fall back to the native NSIS wizard instead of aborting.
+    StrCpy $DuiNativeUi "1"
+    Return
   ${EndIf}
   DuiInstaller::SetBrandName "${PRODUCT_BRAND_NAME}"
   GetFunctionAddress $0 DuiValidate
@@ -380,6 +408,10 @@ Function DuiRunningAppKill
 FunctionEnd
 
 Function WelcomeCreate
+  ${If} $DuiNativeUi == "1"
+    Call NativeWelcomeCreate
+    Return
+  ${EndIf}
   ${Do}
     ; Tell the page what it may offer before it is built (plugin contract 2.2.0).
     !ifndef BASELINE
@@ -445,6 +477,138 @@ Function WelcomeCreate
   ${LoopWhile} $1 == "abort"
 FunctionEnd
 
+
+; --- Native NSIS wizard pages (USE_NSIS_NATIVE_UI=1 or modern UI init failure) ---------------------
+Function NativeBrowseClick
+  Pop $0
+  ${NSD_GetText} $NativePathEdit $R0
+  nsDialogs::SelectFolderDialog "$(native.browse_title)" "$R0"
+  Pop $R0
+  ${If} $R0 != error
+  ${AndIf} $R0 != ""
+    ${NSD_SetText} $NativePathEdit "$R0"
+  ${EndIf}
+FunctionEnd
+
+Function NativeWelcomeCreate
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 14u "$(native.installer.title)"
+  Pop $0
+  ${NSD_CreateLabel} 0 22u 100% 10u "$(native.dir_label)"
+  Pop $0
+  ${If} $LegacyFound == "1"
+    ${NSD_CreateText} 0 34u -10u 14u "$INSTDIR"
+    Pop $NativePathEdit
+    EnableWindow $NativePathEdit 0
+    ${NSD_CreateLabel} 0 54u 100% 28u "$(legacy.note)"
+    Pop $0
+  ${Else}
+    ${NSD_CreateText} 0 34u -82u 14u "$INSTDIR"
+    Pop $NativePathEdit
+    ${NSD_CreateButton} -74u 33u 70u 16u "$(native.browse)"
+    Pop $0
+    ${NSD_OnClick} $0 NativeBrowseClick
+  ${EndIf}
+  ${NSD_CreateCheckBox} 0 82u 100% 12u "$(native.shortcut)"
+  Pop $NativeShortcutCheck
+  ${If} $DesktopShortcut == "1"
+    ${NSD_Check} $NativeShortcutCheck
+  ${EndIf}
+  StrCpy $CleanInstallAvailable "0"
+  ${If} ${FileExists} "$CleanDataDir\*.*"
+    StrCpy $CleanInstallAvailable "1"
+  ${EndIf}
+  StrCpy $NativeCleanCheck "0"
+  ${If} $CleanInstallAvailable == "1"
+    ${NSD_CreateCheckBox} 0 100u 100% 12u "$(native.clean)"
+    Pop $NativeCleanCheck
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function WelcomeLeave
+  ${If} $DuiNativeUi != "1"
+    Return
+  ${EndIf}
+  ${NSD_GetText} $NativePathEdit $INSTDIR
+  Call DuiValidate
+  ${If} $R9 == "invalid"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(native.path.invalid)" /SD IDOK
+    Abort
+  ${ElseIf} $R9 == "readonly"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(native.path.readonly)" /SD IDOK
+    Abort
+  ${ElseIf} $R9 == "space"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(native.path.space)" /SD IDOK
+    Abort
+  ${ElseIf} $R9 == "nonempty"
+    MessageBox MB_YESNO|MB_ICONQUESTION "$(native.path.nonempty)" /SD IDNO IDYES dui_native_nonempty_yes
+    Abort
+    dui_native_nonempty_yes:
+  ${EndIf}
+  StrCpy $DesktopShortcut "0"
+  ${If} $NativeShortcutCheck != 0
+    ${NSD_GetState} $NativeShortcutCheck $DesktopShortcut
+  ${EndIf}
+  ${DuiHookSetShortcut} $DesktopShortcut
+  StrCpy $CleanInstall "0"
+  ${If} $NativeCleanCheck != 0
+    ${NSD_GetState} $NativeCleanCheck $0
+    ${If} $0 == "1"
+      MessageBox MB_YESNO|MB_ICONQUESTION "$(native.clean.confirm)" /SD IDNO IDYES dui_native_clean_yes
+      ${NSD_Uncheck} $NativeCleanCheck
+      Abort
+      dui_native_clean_yes:
+      StrCpy $CleanInstall "1"
+    ${EndIf}
+  ${EndIf}
+  ; Hook point 1: aborting keeps the user on the page (FR-017).
+  !insertmacro DuiHookPoint before_progress $1
+  ${If} $1 == "abort"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function FinishLeave
+  ${If} $DuiNativeUi != "1"
+    Return
+  ${EndIf}
+  StrCpy $0 "finish"
+  ${If} $NativeLaunchCheck != 0
+    ${NSD_GetState} $NativeLaunchCheck $1
+    ${If} $1 == "1"
+      StrCpy $0 "launch"
+    ${EndIf}
+  ${EndIf}
+  StrCpy $2 "0"
+  ${If} $NativeWebsiteCheck != 0
+    ${NSD_GetState} $NativeWebsiteCheck $2
+  ${EndIf}
+  ${DuiHookSetFinish} $0 0 $2
+  ${DuiHook} finish_closed
+  ${DuiHookSaveState}
+  !ifdef TEST_HOOKS
+    FileOpen $9 "$TEMP\abcd-finish-open.txt" w
+    FileWrite $9 "readme=0$\r$\nwebsite=$2$\r$\n"
+    FileClose $9
+  !else
+    ${If} $2 == "1"
+      Exec '"$WINDIR\explorer.exe" "${FINISH_WEBSITE_URL}"'
+    ${EndIf}
+  !endif
+  ${If} $0 == "launch"
+    ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
+      Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXE}"'
+    ${Else}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(err.launch)" /SD IDOK
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 !ifdef HOOK_finish_shown_CMD
 ; Hook point 5: called by DuiInstaller once the finish page is on screen (contract 1.2.0 "finish_shown").
 Function DuiHookOnFinishShown
@@ -454,10 +618,38 @@ FunctionEnd
 !endif
 
 Function InstShow
-  DuiInstaller::AttachProgress
+  ${If} $DuiNativeUi != "1"
+    DuiInstaller::AttachProgress
+  ${EndIf}
+FunctionEnd
+
+Function NativeFinishCreate
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 14u "$(native.finish.title)"
+  Pop $0
+  ${NSD_CreateLabel} 0 20u 100% 12u "$(native.finish.text)"
+  Pop $0
+  ${NSD_CreateCheckBox} 0 42u 100% 12u "$(native.finish.launch)"
+  Pop $NativeLaunchCheck
+  ${NSD_Check} $NativeLaunchCheck
+  ${NSD_CreateCheckBox} 0 60u 100% 12u "$(native.finish.website)"
+  Pop $NativeWebsiteCheck
+  ${NSD_Check} $NativeWebsiteCheck
+  !ifdef HOOK_finish_shown_CMD
+    Call DuiHookOnFinishShown
+  !endif
+  nsDialogs::Show
 FunctionEnd
 
 Function FinishCreate
+  ${If} $DuiNativeUi == "1"
+    Call NativeFinishCreate
+    Return
+  ${EndIf}
   DuiInstaller::ShowFinish
   Pop $0 ; launch | finish | close
   Pop $1 ; readme slot: always 0 (the product build has no readme option)
@@ -553,7 +745,9 @@ Function .onInstFailed
       ${EndIf}
     !endif
     ${IfNot} ${Silent}
-      DuiInstaller::Close
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::Close
+      ${EndIf}
       ${If} $LegacyFound == "1"
         MessageBox MB_OK|MB_ICONSTOP "$(err.legacy)" /SD IDOK
       ${EndIf}
@@ -784,8 +978,12 @@ Function un.DuiLogLockedFile
   !endif
   ${GetParent} "$1" $2
   CreateDirectory "$2"
-  DuiInstaller::WhoLocks "$INSTDIR\$3"
-  Pop $0
+  ${If} $DuiNativeUi == "1"
+    StrCpy $0 ""
+  ${Else}
+    DuiInstaller::WhoLocks "$INSTDIR\$3"
+    Pop $0
+  ${EndIf}
   ClearErrors
   FileOpen $2 "$1" a
   ${IfNot} ${Errors}
@@ -868,8 +1066,12 @@ Function DuiInstallLogLocked
   !endif
   ${GetParent} "$1" $2
   CreateDirectory "$2"
-  DuiInstaller::WhoLocks "$DuiInstallPreCleanFile"
-  Pop $0
+  ${If} $DuiNativeUi == "1"
+    StrCpy $0 ""
+  ${Else}
+    DuiInstaller::WhoLocks "$DuiInstallPreCleanFile"
+    Pop $0
+  ${EndIf}
   ClearErrors
   FileOpen $2 "$1" a
   ${IfNot} ${Errors}
@@ -968,6 +1170,9 @@ FunctionEnd
 
 ; --- Install -----------------------------------------------------------------------------------------
 Section "Install" SEC_INSTALL
+  ${If} $DuiNativeUi == "1"
+    SetAutoClose true
+  ${EndIf}
   ${If} ${Silent}
     ${DuiHook} before_progress   ; hook point 1 in silent mode (FR-023): nothing written yet
   !ifndef BASELINE
@@ -1099,6 +1304,12 @@ SectionEnd
 ; --- Uninstall ---------------------------------------------------------------------------------------
 Function un.onInit
   SetRegView 64
+  ReadEnvStr $0 USE_NSIS_NATIVE_UI
+  ${If} $0 == "1"
+    StrCpy $DuiNativeUi "1"
+  ${Else}
+    StrCpy $DuiNativeUi "0"
+  ${EndIf}
   ; The range comes from the record written at install time, never from the launch arguments (FR-005).
   Call un.DuiScopeRead
   Call un.DuiScopeEnsureElevated   ; machine-level only; may Quit (exit code 4)
@@ -1114,11 +1325,22 @@ FunctionEnd
 
 !ifndef BASELINE
 Function un.onGUIInit
+  ${If} $DuiNativeUi == "1"
+    Return
+  ${EndIf}
+  !ifdef TEST_HOOKS
+    ReadEnvStr $0 ABCD_FORCE_UI_FAIL
+    ${If} $0 == "1"
+      StrCpy $DuiNativeUi "1"
+      Return
+    ${EndIf}
+  !endif
   DuiInstaller::InitUninstaller $LANGUAGE "${PRODUCT_NAME}" "${PRODUCT_DIR}"
   Pop $0
   ${If} $0 != "ok"
-    MessageBox MB_ICONSTOP "$(un.err.uifail) $0"
-    Abort
+    ; Modern UI failed to initialise: fall back to the native NSIS wizard instead of aborting.
+    StrCpy $DuiNativeUi "1"
+    Return
   ${EndIf}
   DuiInstaller::SetBrandName "${PRODUCT_BRAND_NAME}"
   GetFunctionAddress $0 un.DuiRunningAppQuit
@@ -1148,6 +1370,22 @@ Function un.DuiRunningAppKill
 FunctionEnd
 
 Function un.ConfirmCreate
+  ${If} $DuiNativeUi == "1"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+      Abort
+    ${EndIf}
+    ${NSD_CreateLabel} 0 0 100% 14u "$(un.native.confirm.title)"
+    Pop $0
+    ${NSD_CreateLabel} 0 20u 100% 22u "$(un.native.confirm.hint)"
+    Pop $0
+    ${NSD_CreateCheckBox} 0 48u 100% 14u "$(un.native.keep)"
+    Pop $NativeKeepCheck
+    ${NSD_Check} $NativeKeepCheck
+    nsDialogs::Show
+    Return
+  ${EndIf}
   ${Do}
     DuiInstaller::ShowUninstallConfirm
     Pop $0            ; start | cancel
@@ -1163,6 +1401,26 @@ Function un.ConfirmCreate
   ${LoopWhile} $1 == "abort"
 FunctionEnd
 
+Function un.ConfirmLeave
+  ${If} $DuiNativeUi != "1"
+    Return
+  ${EndIf}
+  ${NSD_GetState} $NativeKeepCheck $KeepConfig
+  ${If} $KeepConfig != "1"
+    StrCpy $KeepConfig "0"
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION "$(un.native.clear.body)" /SD IDNO IDYES un_native_clear_yes
+    ${NSD_Check} $NativeKeepCheck
+    Abort
+    un_native_clear_yes:
+  ${Else}
+    StrCpy $KeepConfig "1"
+  ${EndIf}
+  !insertmacro DuiHookPoint un_before_progress $1
+  ${If} $1 == "abort"
+    Abort
+  ${EndIf}
+FunctionEnd
+
 !ifdef HOOK_un_done_shown_CMD
 ; Hook point 11: called by DuiInstaller once the uninstall done page is on screen.
 Function un.DuiHookOnDoneShown
@@ -1171,7 +1429,9 @@ FunctionEnd
 !endif
 
 Function un.InstShow
-  DuiInstaller::AttachUninstallProgress
+  ${If} $DuiNativeUi != "1"
+    DuiInstaller::AttachUninstallProgress
+  ${EndIf}
 FunctionEnd
 
 ; Percent-encodes $0 as one URL query component (UTF-8; RFC 3986 unreserved characters kept) -> $0.
@@ -1273,7 +1533,58 @@ Function un.FeedbackUrl
   Pop $1
 FunctionEnd
 
+Function un.NativeDoneCreate
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 14u "$(un.native.done.title)"
+  Pop $0
+  ${NSD_CreateLabel} 0 20u 100% 12u "$(un.native.done.text)"
+  Pop $0
+  StrCpy $NativeFeedbackCheck "0"
+  !if "${UNINSTALL_FEEDBACK}" == "1"
+    ${NSD_CreateCheckBox} 0 46u 100% 14u "$(un.native.feedback)"
+    Pop $NativeFeedbackCheck
+    ${NSD_Check} $NativeFeedbackCheck
+  !endif
+  !ifdef HOOK_un_done_shown_CMD
+    Call un.DuiHookOnDoneShown
+  !endif
+  nsDialogs::Show
+FunctionEnd
+
+Function un.DoneLeave
+  ${If} $DuiNativeUi != "1"
+    Return
+  ${EndIf}
+  StrCpy $UninstallFeedback "0"
+  !if "${UNINSTALL_FEEDBACK}" == "1"
+    ${If} $NativeFeedbackCheck != 0
+      ${NSD_GetState} $NativeFeedbackCheck $UninstallFeedback
+    ${EndIf}
+  !endif
+  ${DuiHook} un_done_closed
+  !if "${UNINSTALL_FEEDBACK}" == "1"
+    ${If} $UninstallFeedback == "1"
+      Call un.FeedbackUrl
+      !ifdef TEST_HOOKS
+        FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
+        FileWrite $9 "$0"
+        FileClose $9
+      !else
+        Exec '"$WINDIR\explorer.exe" "$0"'
+      !endif
+    ${EndIf}
+  !endif
+FunctionEnd
+
 Function un.DoneCreate
+  ${If} $DuiNativeUi == "1"
+    Call un.NativeDoneCreate
+    Return
+  ${EndIf}
   ; The progress page completes itself and switches to the done page; no "Next", no survey.
   DuiInstaller::SetUninstallFeedbackEnabled ${UNINSTALL_FEEDBACK}
   DuiInstaller::ShowUninstallDone
@@ -1299,7 +1610,9 @@ FunctionEnd
 
 Function un.onUninstFailed
   ${IfNot} ${Silent}
-    DuiInstaller::Close
+    ${If} $DuiNativeUi != "1"
+      DuiInstaller::Close
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 !endif
@@ -1319,6 +1632,9 @@ Function un.onUninstSuccess
 FunctionEnd
 
 Section "Uninstall"
+  ${If} $DuiNativeUi == "1"
+    SetAutoClose true
+  ${EndIf}
   ${If} ${Silent}
     ${DuiHook} un_before_progress   ; hook point 7 in silent mode (FR-023): nothing deleted yet
   ${EndIf}

@@ -49,7 +49,9 @@ Var LegacyTempExe      ; %TEMP% copy of a legacy uninstaller, deleted on every e
 !macro _DuiLegacyStage TEXT
   !ifndef BASELINE
     ${IfNot} ${Silent}
-      DuiInstaller::SetStage "${TEXT}"
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::SetStage "${TEXT}"
+      ${EndIf}
     ${EndIf}
   !endif
   DetailPrint "${TEXT}"

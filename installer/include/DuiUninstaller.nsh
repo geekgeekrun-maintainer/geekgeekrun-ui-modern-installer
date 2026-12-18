@@ -10,7 +10,9 @@
 !macro _DuiUnStage NAME
   !ifndef BASELINE
     ${IfNot} ${Silent}
-      DuiInstaller::SetStage "$(${NAME})"
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::SetStage "$(${NAME})"
+      ${EndIf}
     ${EndIf}
   !endif
   DetailPrint "$(${NAME})"
@@ -21,7 +23,9 @@
 !macro _DuiUnProgress PERCENT
   !ifndef BASELINE
     ${IfNot} ${Silent}
-      DuiInstaller::SetProgress ${PERCENT}
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::SetProgress ${PERCENT}
+      ${EndIf}
     ${EndIf}
   !endif
 !macroend

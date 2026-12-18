@@ -13,7 +13,9 @@ Var DuiTmp
 !macro _DuiStage NAME
   !ifndef BASELINE
     ${IfNot} ${Silent}
-      DuiInstaller::SetStage "$(${NAME})"
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::SetStage "$(${NAME})"
+      ${EndIf}
     ${EndIf}
   !endif
   DetailPrint "$(${NAME})"
@@ -56,10 +58,15 @@ Var DuiTmp
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(err.write)$\r$\n$INSTDIR\${DEST}" IDRETRY +2
       Abort "$(err.write) $INSTDIR\${DEST}"
     !else
-      DuiInstaller::AskRetry "$(err.write)$\r$\n$INSTDIR\${DEST}"
-      Pop $DuiTmp
-      ${If} $DuiTmp != "retry"
+      ${If} $DuiNativeUi == "1"
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(err.write)$\r$\n$INSTDIR\${DEST}" IDRETRY +2
         Abort "$(err.write) $INSTDIR\${DEST}"
+      ${Else}
+        DuiInstaller::AskRetry "$(err.write)$\r$\n$INSTDIR\${DEST}"
+        Pop $DuiTmp
+        ${If} $DuiTmp != "retry"
+          Abort "$(err.write) $INSTDIR\${DEST}"
+        ${EndIf}
       ${EndIf}
     !endif
   ${Loop}

@@ -66,21 +66,34 @@ Var DuiRunningPresent   ; "1" | "0", set by DuiRunningAppDetect
 ; (nothing has been written yet at either call site). The script re-checks after "gone": the product may have
 ; been restarted while the dialog was fading out.
 !macro DuiRunningAppPrompt
-  Push $0
-  !insertmacro DuiRunningAppDetect
-  ${DoWhile} $DuiRunningPresent == "1"
-    DuiInstaller::ShowRunningApp "${PRODUCT_EXE}"
-    Pop $0                       ; gone | cancel
-    ${If} $0 != "gone"
-      DuiInstaller::Close
+  ${If} $DuiNativeUi == "1"
+    ${Do}
+      !insertmacro DuiRunningAppDetect
+      ${If} $DuiRunningPresent != "1"
+        ${Break}
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(native.running)" IDRETRY dui_native_running_retry
       Quit
-    ${EndIf}
-    ; "gone" means the probe no longer sees the process, but Windows may still be tearing down its image for a
-    ; moment; copying over abcd.exe right then fails with NSIS's write error. Only reached when it was running.
-    Sleep 500
+      dui_native_running_retry:
+      Sleep 500
+    ${Loop}
+  ${Else}
+    Push $0
     !insertmacro DuiRunningAppDetect
-  ${Loop}
-  Pop $0
+    ${DoWhile} $DuiRunningPresent == "1"
+      DuiInstaller::ShowRunningApp "${PRODUCT_EXE}"
+      Pop $0                       ; gone | cancel
+      ${If} $0 != "gone"
+        DuiInstaller::Close
+        Quit
+      ${EndIf}
+      ; "gone" means the probe no longer sees the process, but Windows may still be tearing down its image for a
+      ; moment; copying over abcd.exe right then fails with NSIS's write error. Only reached when it was running.
+      Sleep 500
+      !insertmacro DuiRunningAppDetect
+    ${Loop}
+    Pop $0
+  ${EndIf}
 !macroend
 
 !endif

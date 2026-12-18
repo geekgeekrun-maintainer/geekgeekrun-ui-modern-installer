@@ -23,6 +23,8 @@
     !else
       ${If} ${Silent}
         Sleep ${MS}
+      ${ElseIf} $DuiNativeUi == "1"
+        Sleep ${MS}
       ${Else}
         DuiInstaller::WaitMs ${MS}
       ${EndIf}

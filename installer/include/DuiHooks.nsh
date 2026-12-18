@@ -175,7 +175,9 @@ Var DuiHookInstDir    ; uninstaller: install_dir from the install record
     !endif
   !else
     ${IfNot} ${Silent}
-      DuiInstaller::SetBusy 1
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::SetBusy 1
+      ${EndIf}
     ${EndIf}
   !endif
   ${Do}
@@ -189,7 +191,9 @@ Var DuiHookInstDir    ; uninstaller: install_dir from the install record
   ${LoopWhile} $DuiHookDecision == "retry"
   !if "${_DH_KIND}" != "section"
     ${IfNot} ${Silent}
-      DuiInstaller::SetBusy 0
+      ${If} $DuiNativeUi != "1"
+        DuiInstaller::SetBusy 0
+      ${EndIf}
     ${EndIf}
   !endif
 
@@ -197,8 +201,13 @@ Var DuiHookInstDir    ; uninstaller: install_dir from the install record
     !if "${_DH_KIND}" == "section"
       ; Install: .onInstFailed rolls back; uninstall: un.onUninstFailed (no rollback). FR-017
       ${IfNot} ${Silent}
-        DuiInstaller::HookDialog fatal "$DuiHookMessage"
-        Pop $DuiHookChoice
+        ${If} $DuiNativeUi == "1"
+          MessageBox MB_OK|MB_ICONSTOP "$DuiHookMessage" /SD IDOK
+          StrCpy $DuiHookChoice "ok"
+        ${Else}
+          DuiInstaller::HookDialog fatal "$DuiHookMessage"
+          Pop $DuiHookChoice
+        ${EndIf}
       ${EndIf}
       SetErrorLevel 2
       Abort "$DuiHookMessage"
@@ -208,13 +217,23 @@ Var DuiHookInstDir    ; uninstaller: install_dir from the install record
         SetErrorLevel 2
         Abort "$DuiHookMessage"
       ${Else}
-        DuiInstaller::HookDialog info "$DuiHookMessage"
-        Pop $DuiHookChoice
+        ${If} $DuiNativeUi == "1"
+          MessageBox MB_OK|MB_ICONINFORMATION "$DuiHookMessage" /SD IDOK
+          StrCpy $DuiHookChoice "ok"
+        ${Else}
+          DuiInstaller::HookDialog info "$DuiHookMessage"
+          Pop $DuiHookChoice
+        ${EndIf}
       ${EndIf}
     !else
       ${IfNot} ${Silent}
-        DuiInstaller::HookDialog info "$DuiHookMessage"
-        Pop $DuiHookChoice
+        ${If} $DuiNativeUi == "1"
+          MessageBox MB_OK|MB_ICONINFORMATION "$DuiHookMessage" /SD IDOK
+          StrCpy $DuiHookChoice "ok"
+        ${Else}
+          DuiInstaller::HookDialog info "$DuiHookMessage"
+          Pop $DuiHookChoice
+        ${EndIf}
       ${EndIf}
       SetErrorLevel 3   ; installed / uninstalled, but a later hook failed
     !endif
@@ -547,8 +566,17 @@ Function ${UN}DuiHookResolve
       StrCpy $DuiHookDecision "abort"
     ${Else}
       Call ${UN}DuiHookFallbackMessage
-      DuiInstaller::HookDialog ask "$DuiHookMessage"
-      Pop $DuiHookChoice
+      ${If} $DuiNativeUi == "1"
+        MessageBox MB_YESNO|MB_ICONQUESTION "$DuiHookMessage" /SD IDNO IDYES dui_hook_ask_retry
+        StrCpy $DuiHookChoice "abort"
+        Goto dui_hook_ask_done
+        dui_hook_ask_retry:
+        StrCpy $DuiHookChoice "retry"
+        dui_hook_ask_done:
+      ${Else}
+        DuiInstaller::HookDialog ask "$DuiHookMessage"
+        Pop $DuiHookChoice
+      ${EndIf}
       ${If} $DuiHookChoice == "retry"
         StrCpy $DuiHookDecision "retry"
       ${ElseIf} $DuiHookChoice == "skip"
