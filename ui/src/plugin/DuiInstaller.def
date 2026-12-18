@@ -22,6 +22,7 @@ EXPORTS
     GetInstallScope
     SetCleanInstallAvailable
     GetCleanInstall
+    SetBrandName
     IsProductRunning
     ShowRunningApp
     WhoLocks

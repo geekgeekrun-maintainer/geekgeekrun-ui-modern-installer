@@ -162,6 +162,7 @@ $identity = [ordered]@{
     description           = ''
     copyright             = ''
     branding              = ''
+    brandName             = '甲乙丙丁'
     guid                  = ''
     icon                  = ''
     uninstallerIcon       = ''
@@ -186,7 +187,7 @@ if ($ProductConfig) {
     $configPath = (Resolve-Path -LiteralPath $ProductConfig).Path
     $cfg = Read-Utf8Text -Path $configPath | ConvertFrom-Json
     foreach ($p in @('name', 'dir', 'exe', 'version', 'publisher', 'description', 'copyright', 'branding',
-                     'guid', 'icon', 'uninstallerIcon', 'finishWebsiteUrl', 'uninstallDoneUrl',
+                     'guid', 'icon', 'uninstallerIcon', 'brandName', 'finishWebsiteUrl', 'uninstallDoneUrl',
                      'buildVersion', 'buildHash', 'preUninstallArgs', 'preUninstallTimeoutMs',
                      'cleanInstallDir')) {
         if ($cfg.PSObject.Properties.Name -contains $p) { $identity[$p] = [string] $cfg.$p }
@@ -241,6 +242,7 @@ if ($configPath -or $ProductVersion) {
         @('PRODUCT_DESCRIPTION', $identity.description),
         @('PRODUCT_COPYRIGHT', $identity.copyright),
         @('PRODUCT_BRANDING', $identity.branding),
+        @('PRODUCT_BRAND_NAME', $identity.brandName),
         @('PRODUCT_GUID', $identity.guid),
         @('INSTALLER_ICON', $identity.icon),
         @('UNINSTALLER_ICON', $identity.uninstallerIcon),

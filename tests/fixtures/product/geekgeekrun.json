@@ -1,5 +1,6 @@
 {
   "name": "GeekGeekRun",
+  "brandName": "牛人快跑",
   "dir": "geekgeekrun",
   "exe": "abcd.exe",
   "version": "0.17.4",

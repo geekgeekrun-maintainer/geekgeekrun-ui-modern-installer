@@ -19,6 +19,7 @@ Section
   DuiInstaller::GetCleanInstall
   Pop $0
   ${WriteResult} clean_install $0
+  DuiInstaller::SetBrandName "ABCD"
 
   DuiInstaller::GetVersion
   Pop $0

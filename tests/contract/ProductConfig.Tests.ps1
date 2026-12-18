@@ -31,6 +31,10 @@ Describe 'Product config -> NSIS defines' {
         $script:defines | Should -Match ([regex]::Escape('!define PRODUCT_COMMIT "9d3408d1f3fd5bba0e44736233408e2be2e48536"'))
     }
 
+    It 'passes the product brand name for the finish page' {
+        $script:defines | Should -Match ([regex]::Escape('!define PRODUCT_BRAND_NAME "牛人快跑"'))
+    }
+
     It 'uses ~/.geekgeekrun as the clean-install directory' {
         $script:defines | Should -Match ([regex]::Escape('!define PRODUCT_CLEAN_DIR "$PROFILE\.geekgeekrun"'))
     }

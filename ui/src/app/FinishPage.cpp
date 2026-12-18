@@ -1,6 +1,7 @@
 #include "app/InstallerWindow.h"
 #include "app/ModalLoop.h"
 #include "app/Pages.h"
+#include "plugin/App.h"
 
 namespace dui {
 namespace {
@@ -19,6 +20,10 @@ bool Dispatchable(const MSG& msg) {
 
 void FinishPage::Enter() {
     result_ = Result::None;
+    if (auto* brand = w_.Find<CControlUI>(L"lbl_brand")) {
+        const std::wstring& name = App::Get().BrandName();
+        if (!name.empty()) brand->SetText(name.c_str());
+    }
     for (const wchar_t* name : {L"chk_website"})
         if (auto* chk = w_.Find<COptionUI>(name)) chk->Selected(true, false);  // demo: default on
     w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });

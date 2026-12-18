@@ -36,7 +36,7 @@ bool IsImageRunning(const std::wstring& exeName);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"3.1.0";
+    static constexpr const wchar_t* kVersion = L"3.2.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }
@@ -73,6 +73,9 @@ public:
     // Clean-install option (contract 3.1.0): offered when the product clean-install dir exists.
     void SetCleanInstallAvailable(bool available);
     bool GetCleanInstall() const;
+    // Finish page second title line (product-config brand name); empty falls back to the language pack.
+    void SetBrandName(const std::wstring& name) { brandName_ = name; }
+    const std::wstring& BrandName() const { return brandName_; }
 
     // Running-product check (contract 2.3.0). Blocks until the product has exited ("gone") or the user
     // cancelled the install ("cancel"); calls the "running_quit" / "running_kill" callbacks for those buttons.
@@ -107,6 +110,7 @@ private:
     bool scopeVisible_ = false;
     std::wstring scopeDefault_ = L"current";
     bool cleanInstallAvailable_ = false;
+    std::wstring brandName_;
     int validateAddress_ = 0;
     int agreementAddress_ = 0;
     int finishShownAddress_ = 0;

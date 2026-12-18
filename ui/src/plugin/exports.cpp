@@ -1,4 +1,4 @@
-// NSIS plug-in exports (docs/plugin-contract.md v3.1.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.2.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
@@ -86,7 +86,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "3.1.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.2.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -131,6 +131,14 @@ DUI_NSIS_EXPORT(SetCleanInstallAvailable) {
 DUI_NSIS_EXPORT(GetCleanInstall) {
     DUI_ENTER();
     nsis::Push(App::Get().GetCleanInstall() ? L"1" : L"0");
+}
+
+// SetBrandName <text>   (UI thread, after Init, before ShowFinish)
+DUI_NSIS_EXPORT(SetBrandName) {
+    DUI_ENTER();
+    const std::wstring name = nsis::Pop();
+    if (nsis::IsSilent()) return;
+    App::Get().SetBrandName(name);
 }
 
 // ---- Running-product check (contract 2.3.0) --------------------------------------------------------

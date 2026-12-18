@@ -48,7 +48,8 @@
   <Text id="carousel.4.title" value="请勿在公司电脑上安装" />
   <Text id="carousel.4.body" value="公司可能部署了上网行为监控，你的上级、IT、HR 可能看\n到你的求职行为。请在自己的设备与个人网络上运行，求\n职这件事，别让同事先知道。" />
 
-  <Text id="finish.done" value="{product} 已安装成功" />
+  <Text id="finish.done" value="{product}" />
+  <Text id="finish.brand_name" value="甲乙丙丁" />
   <Text id="finish.subtitle" value="安装成功，祝求职顺利" />
   <Text id="finish.launch" value="立刻启动(&amp;L)" />
   <Text id="finish.finish" value="完成安装(&amp;F)" />

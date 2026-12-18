@@ -53,6 +53,9 @@ Target x86-unicode
 !ifndef PRODUCT_PUBLISHER
   !define PRODUCT_PUBLISHER "ABCD Demo"
 !endif
+!ifndef PRODUCT_BRAND_NAME
+  !define PRODUCT_BRAND_NAME "甲乙丙丁"
+!endif
 !ifndef PRODUCT_DESCRIPTION
   !define PRODUCT_DESCRIPTION "${PRODUCT_NAME} Setup"
 !endif
@@ -342,6 +345,7 @@ Function .onGUIInit
     MessageBox MB_ICONSTOP "$(err.uifail) $0"
     Abort
   ${EndIf}
+  DuiInstaller::SetBrandName "${PRODUCT_BRAND_NAME}"
   GetFunctionAddress $0 DuiValidate
   DuiInstaller::RegisterCallback "validate" $0
   GetFunctionAddress $0 DuiAgreementCheck
@@ -1036,7 +1040,8 @@ Section "Install" SEC_INSTALL
   ${DuiRegWriteStr} "DisplayVersion" "${PRODUCT_VERSION}"
   ${DuiRegWriteStr} "Publisher" "${PRODUCT_PUBLISHER}"
   ${DuiRegWriteStr} "InstallLocation" "$INSTDIR"
-  ${DuiRegWriteStr} "DisplayIcon" "$INSTDIR\${PRODUCT_EXE}"
+  ; Programs and Features shows the uninstaller's own (UninstallIcon) icon here.
+  ${DuiRegWriteStr} "DisplayIcon" "$INSTDIR\uninstall.exe"
   ; Quoted values with spaces cannot go through the macro above ("/S" would become a fifth argument).
   ${If} $InstallScope == "machine"
     WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'

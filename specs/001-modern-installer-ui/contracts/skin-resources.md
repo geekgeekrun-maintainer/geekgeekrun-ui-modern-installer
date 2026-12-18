@@ -117,7 +117,8 @@ path.err.empty / .not_absolute / .illegal_char / .too_long / .space / .readonly 
 confirm.overwrite / confirm.exit / common.yes / common.no
 progress.format       = "正在{stage}({percent}%)" | "{stage}... ({percent}%)"
 carousel.N.title / carousel.N.body = 轮播第 N 张的右侧文字层；值里的 "\n" 为强制换行（N=1..4）
-finish.done           = "{product} 已安装成功" | "{product} has been installed"
+finish.done           = "{product}"（完成页第一行）
+finish.brand_name     = "甲乙丙丁"（完成页第二行；产品配置可用 brandName 覆盖，如 geekgeekrun 为"牛人快跑"）
 finish.subtitle       = "安装成功，祝求职顺利" | "Installed successfully. Good luck!"
 finish.launch         = "立刻启动(&L)" | "&Launch now"
 finish.finish         = "完成安装(&F)" | "&Finish"

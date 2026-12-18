@@ -12,6 +12,7 @@
   <Font id="6" name="Microsoft YaHei UI" size="16" bold="true" />
   <Font id="7" name="Microsoft YaHei UI" size="14" />
   <Font id="8" name="Microsoft YaHei UI" size="24" bold="true" />
+  <Font id="9" name="Microsoft YaHei UI" size="32" bold="true" />
 
   <Root radius="8">
     <TabLayout name="pages">
