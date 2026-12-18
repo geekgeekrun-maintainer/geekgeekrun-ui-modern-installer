@@ -12,6 +12,7 @@ CControlUI* CreateCustomControl(LPCTSTR className) {
     if (_tcsicmp(className, L"Root") == 0) return new RootUI;
     if (_tcsicmp(className, L"GText") == 0) return new GTextUI;
     if (_tcsicmp(className, L"ScaledImage") == 0) return new ScaledImageUI;
+    if (_tcsicmp(className, L"AlphaImage") == 0) return new AlphaImageUI;
     if (_tcsicmp(className, L"RoundBox") == 0) return new BoxUI;
     if (_tcsicmp(className, L"ScrollArea") == 0) return new ScrollAreaUI;
     if (_tcsicmp(className, L"GradientButton") == 0) return new GradientButtonUI;

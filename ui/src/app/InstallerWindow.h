@@ -51,6 +51,8 @@ public:
     void SetKeyHandler(std::function<bool(WPARAM)> handler) { onKey_ = std::move(handler); }
     void SetNotifyHandler(std::function<void(TNotifyUI&)> handler) { onNotify_ = std::move(handler); }
     void SetCloseEnabled(bool enabled);
+    // Caption text / minimize / close glyphs: dark #19373b on light pages, white on old dark pages.
+    void SetCaptionTheme(bool dark);
 
     // Lifecycle hook running (specs/003-lifecycle-hooks FR-022): the current page's controls are disabled,
     // keyboard input is ignored, the cursor shows "working in background", close requests wait until

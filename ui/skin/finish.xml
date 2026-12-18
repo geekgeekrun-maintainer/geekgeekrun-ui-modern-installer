@@ -1,33 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Finish page (design figure 5, FR-040..044). -->
+<!-- Finish page (design figure 5, FR-040..044). Coordinates are 760x490 at 100%;
+     background, app icon and check badge are separate layers; all copy is text. -->
 <Window>
 <Container name="page_finish">
   <ScaledImage name="finish_bg" image="images/finish_bg.jpg" />
-  <VerticalLayout>
-    <Control height="150" />
-    <GText name="lbl_done" font="3" textcolor="#FFFFFFFF" align="center" valign="vcenter" height="70"
-           resourcetext="true" text="finish.done" accname="@text" />
-    <Control height="45" />
-    <HorizontalLayout height="66">
-      <Control />
-      <GradientButton name="btn_launch" width="172" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6"
-                      font="2" textcolor="#FFFFFFFF" focusondark="true" resourcetext="true" text="finish.launch"
-                      accname="@text" />
-      <Control />
-    </HorizontalLayout>
-    <Control height="26" />
-    <HorizontalLayout height="33">
-      <Control />
-      <GradientButton name="btn_finish" width="104" style="outline" radius="4" font="7" textcolor="#FFFFFFFF"
-                      focusondark="true" resourcetext="true" text="finish.finish" accname="@text" />
-      <Control />
-    </HorizontalLayout>
-    <Control />
-    <HorizontalLayout height="44" padding="43,0,0,12">
-      <VectorCheckBox name="chk_website" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
-                      selected="true" resourcetext="true" text="finish.website" accname="@text" />
-      <Control />
-    </HorizontalLayout>
-  </VerticalLayout>
+  <AlphaImage name="finish_icon" image="images/finish_icon.png" float="true" pos="113,122,302,311" />
+  <AlphaImage name="finish_check" image="images/finish_check.png" float="true" pos="260,260,315,315" />
+  <GText name="lbl_done" font="3" textcolor="#FF19373B" align="left" valign="top" float="true"
+         pos="377,178,740,230" resourcetext="true" text="finish.done" accname="@text" />
+  <GText name="lbl_subtitle" font="2" textcolor="#FF19373B" align="left" valign="top" float="true"
+         pos="380,233,740,280" resourcetext="true" text="finish.subtitle" accname="@text" />
+  <GradientButton name="btn_finish" float="true" pos="490,409,591,443" style="outline" radius="4" font="7"
+                  textcolor="#FF19373B" resourcetext="true" text="finish.finish" accname="@text" />
+  <GradientButton name="btn_launch" float="true" pos="603,409,704,443" style="fill"
+                  gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6" font="7" textcolor="#FFFFFFFF"
+                  resourcetext="true" text="finish.launch" accname="@text" />
+  <VectorCheckBox name="chk_website" float="true" pos="52,419,320,441" theme="light"
+                  bordercolor="#FF19373B" boxsize="22" gap="4" font="4" textcolor="#FF19373B"
+                  selected="true" resourcetext="true" text="finish.website" accname="@text" />
 </Container>
 </Window>

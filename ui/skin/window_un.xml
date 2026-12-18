@@ -25,10 +25,10 @@
       <HorizontalLayout height="38" mouse="false">
         <GText name="title" resourcetext="true" text="un.window.title" font="1" textcolor="#FFFFFFFF" valign="vcenter"
                textpadding="25,2,0,0" mouse="false" accname="@text" />
-        <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" width="36" keyboard="false"
-                       accname="a11y.btn_min" />
-        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" width="40"
-                       keyboard="false" accname="a11y.btn_close" />
+        <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" glyphcolor="#FFFFFFFF"
+                       hoverglyphcolor="#FFFFFFFF" width="36" keyboard="false" accname="a11y.btn_min" />
+        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" glyphcolor="#FFFFFFFF"
+                       hoverglyphcolor="#FFFFFFFF" width="40" keyboard="false" accname="a11y.btn_close" />
       </HorizontalLayout>
       <Control mouse="false" />
     </VerticalLayout>

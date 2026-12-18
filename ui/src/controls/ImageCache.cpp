@@ -77,6 +77,14 @@ std::wstring ScaledName(const std::wstring& name, int assetScale) {
     return name.substr(0, dot) + L"@" + std::to_wstring(assetScale) + name.substr(dot);
 }
 
+std::unique_ptr<Gdiplus::Bitmap> Load(const std::wstring& name, int scalePercent) {
+    if (name.empty()) return nullptr;
+    const int asset = core::NearestAssetScale(scalePercent);
+    auto src = Decode(ScaledName(name, asset));
+    if (!src && asset != 100) src = Decode(name);
+    return src;
+}
+
 HBITMAP GetCover(const std::wstring& name, int w, int h, int scalePercent) {
     if (w <= 0 || h <= 0 || name.empty()) return nullptr;
     const int asset = core::NearestAssetScale(scalePercent);

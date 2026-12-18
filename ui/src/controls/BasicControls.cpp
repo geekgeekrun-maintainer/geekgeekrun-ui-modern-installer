@@ -156,6 +156,96 @@ bool ScaledImageUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopContr
     return true;
 }
 
+// ---------------------------------------------------------------- AlphaImageUI
+
+LPVOID AlphaImageUI::GetInterface(LPCTSTR name) {
+    if (_tcsicmp(name, L"AlphaImage") == 0) return this;
+    return CControlUI::GetInterface(name);
+}
+
+void AlphaImageUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
+    if (_tcsicmp(name, L"image") == 0) { image_ = value; ClearCache(); }
+    else if (_tcsicmp(name, L"mask") == 0) { mask_ = value; ClearCache(); }
+    else CControlUI::SetAttribute(name, value);
+}
+
+bool AlphaImageUI::BuildCache(int w, int h, int scale) {
+    auto rgbSrc = images::Load(image_, scale);
+    if (!rgbSrc) return false;
+    auto maskSrc = mask_.empty() ? nullptr : images::Load(mask_, scale);
+    auto out = std::make_unique<Gdiplus::Bitmap>(w, h, PixelFormat32bppPARGB);
+    if (!out || out->GetLastStatus() != Gdiplus::Ok) return false;
+    {
+        Gdiplus::Graphics g(out.get());
+        g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+        g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        g.DrawImage(rgbSrc.get(), Gdiplus::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), 0.0f, 0.0f,
+                    static_cast<float>(rgbSrc->GetWidth()), static_cast<float>(rgbSrc->GetHeight()),
+                    Gdiplus::UnitPixel);
+    }
+    if (maskSrc) {
+        Gdiplus::Bitmap maskArgb(w, h, PixelFormat32bppARGB);
+        if (maskArgb.GetLastStatus() != Gdiplus::Ok) return false;
+        {
+            Gdiplus::Graphics mg(&maskArgb);
+            mg.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+            mg.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+            mg.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+            mg.Clear(Gdiplus::Color(255, 0, 0, 0));
+            mg.DrawImage(maskSrc.get(), Gdiplus::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), 0.0f, 0.0f,
+                         static_cast<float>(maskSrc->GetWidth()), static_cast<float>(maskSrc->GetHeight()),
+                         Gdiplus::UnitPixel);
+        }
+        Gdiplus::BitmapData outData{}, maskData{};
+        const Gdiplus::Rect rc(0, 0, w, h);
+        if (out->LockBits(&rc, Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeWrite, PixelFormat32bppPARGB,
+                          &outData) != Gdiplus::Ok ||
+            maskArgb.LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &maskData) != Gdiplus::Ok) {
+            return false;
+        }
+        for (int y = 0; y < h; ++y) {
+            auto* dst = reinterpret_cast<DWORD*>(static_cast<BYTE*>(outData.Scan0) + y * outData.Stride);
+            const auto* m = reinterpret_cast<const DWORD*>(static_cast<const BYTE*>(maskData.Scan0) +
+                                                           y * maskData.Stride);
+            for (int x = 0; x < w; ++x) {
+                const BYTE a = static_cast<BYTE>((m[x] >> 16) & 0xFF);  // grayscale mask R channel
+                if (a == 255) continue;
+                const DWORD c = dst[x];
+                const BYTE r = static_cast<BYTE>(((c >> 16) & 0xFF) * a / 255);
+                const BYTE g = static_cast<BYTE>(((c >> 8) & 0xFF) * a / 255);
+                const BYTE b = static_cast<BYTE>((c & 0xFF) * a / 255);
+                dst[x] = (static_cast<DWORD>(a) << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        out->UnlockBits(&outData);
+        maskArgb.UnlockBits(&maskData);
+    }
+    cache_ = std::move(out);
+    cacheScale_ = scale;
+    cacheW_ = w;
+    cacheH_ = h;
+    return true;
+}
+
+bool AlphaImageUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) {
+    if (image_.empty()) return true;
+    const int w = m_rcItem.right - m_rcItem.left, h = m_rcItem.bottom - m_rcItem.top;
+    if (w <= 0 || h <= 0) return true;
+    const int scale = gfx::ScalePercent(this);
+    if (!cache_ || cacheScale_ != scale || cacheW_ != w || cacheH_ != h) {
+        ClearCache();
+        if (!BuildCache(w, h, scale)) return true;
+    }
+    Gdiplus::Graphics g(hDC);
+    gfx::Prepare(g);
+    g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+    g.SetCompositingQuality(Gdiplus::CompositingQualityHighQuality);
+    g.DrawImage(cache_.get(), gfx::ToRectF(m_rcItem), 0.0f, 0.0f, static_cast<float>(cache_->GetWidth()),
+                static_cast<float>(cache_->GetHeight()), Gdiplus::UnitPixel);
+    return true;
+}
+
 // ---------------------------------------------------------------- BoxUI
 
 LPVOID BoxUI::GetInterface(LPCTSTR name) {

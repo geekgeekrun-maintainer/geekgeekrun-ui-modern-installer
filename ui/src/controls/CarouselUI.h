@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "a11y/AccTypes.h"
@@ -9,11 +10,20 @@
 
 namespace dui {
 
-// Carousel (FR-020..025, design figure 3). Slides come from slides="images/slide1.jpg;images/slide2.jpg;...".
+// Carousel (FR-020..025, design figure 3). Display only: no arrows, no dot indicator, not focusable.
+// Each slide is composed from three layers instead of a single baked bitmap:
+//   image="images/carousel_bg.jpg"                        shared background layer
+//   slides="images/carousel_art1.png;..."                 transparent left illustrations (single lossless PNG
+//                                                         masters, scaled by GDI+ to the active DPI slot)
+//   texts="carousel.1;..."                                right text layers from lang/<id>.xml keys
+//                                                         <prefix>.title / <prefix>.body ("\n" = hard break)
 // Time-driven: every 4 s it advances to the next slide, wrapping after the last one, with a 300 ms
-// cross-fade. Display only: no arrows, no dot indicator, not focusable, no mouse interaction.
+// cross-fade. Illustrations are drawn at one common vertical slot (same height and centre) so they stay
+// aligned while switching.
 class CarouselUI : public CControlUI, public a11y::IAccProvider {
 public:
+    CarouselUI() = default;
+    ~CarouselUI() override;
     LPCTSTR GetClass() const override { return L"CarouselUI"; }
     LPVOID GetInterface(LPCTSTR name) override;
     void SetAttribute(LPCTSTR name, LPCTSTR value) override;
@@ -26,13 +36,27 @@ public:
     const core::CarouselModel& Model() const { return model_; }
 
 private:
+    struct SlideBitmap {
+        int w = 0;
+        int h = 0;
+        int scale = 0;
+        HBITMAP bmp = nullptr;
+    };
+
     void DrawSlide(HDC hDC, int index, BYTE alpha);
+    HBITMAP GetSlideBitmap(HDC hDC, int index, int w, int h, int scalePercent);
+    HBITMAP ComposeSlide(HDC hDC, int index, int w, int h, int scalePercent);
+    void DrawTextLayer(HDC hDC, int index, int scalePercent);
+    void ClearCache();
     void EnsureTimer(UINT ms);
     void StopTimer();
     void OnIndexChanged();
 
     core::CarouselModel model_;
+    std::wstring background_;
     std::vector<std::wstring> slides_;
+    std::vector<std::wstring> textKeys_;
+    std::vector<SlideBitmap> cache_;
     int lastIndex_ = 0;
     UINT timerMs_ = 0;
     bool timerOn_ = false;

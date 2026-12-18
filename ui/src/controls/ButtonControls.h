@@ -67,6 +67,7 @@ private:
     float gap_ = 10.0f;
     bool dark_ = false;
     Gdiplus::Color check_{255, 0x14, 0xA8, 0xE0};
+    Gdiplus::Color borderColor_{0, 0, 0, 0};  // optional bordercolor override; alpha 0 keeps theme default
     DWORD flashUntil_ = 0;
 };
 

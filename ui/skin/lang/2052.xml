@@ -37,7 +37,18 @@
   <Text id="progress.initial" value="准备安装" />
   <Text id="progress.format" value="正在{stage}({percent}%)" />
 
+  <!-- 轮播图右侧文字图层；值里的 \n 表示强制换行（由 Carousel 控件解析）。 -->
+  <Text id="carousel.1.title" value="职位自动筛选\n合适的直接开聊" />
+  <Text id="carousel.1.body" value="按你的求职偏好自动比对工作地、薪资、经验与职位描述，\n合适的立刻开聊；不合适的按你的策略标记，7 天内再遇\n到直接跳过。" />
+  <Text id="carousel.2.title" value="向导式配置\n小白十分钟上手" />
+  <Text id="carousel.2.body" value="BOSS 登录助手替你搞定登录；职位筛选、期望公司、大\n模型都有现成模板，跟着向导点几下就能开跑。" />
+  <Text id="carousel.3.title" value="大模型加持\n匹配更准，复聊更像你" />
+  <Text id="carousel.3.body" value="接入大模型，结合你的简历与当前聊天上下文生成复聊内\n容；支持多模型备份、自定义提示词，已读不回也能主动\n跟进。" />
+  <Text id="carousel.4.title" value="请勿在公司电脑上安装" />
+  <Text id="carousel.4.body" value="公司可能部署了上网行为监控，你的上级、IT、HR 可能看\n到你的求职行为。请在自己的设备与个人网络上运行，求\n职这件事，别让同事先知道。" />
+
   <Text id="finish.done" value="{product} 已安装成功" />
+  <Text id="finish.subtitle" value="安装成功，祝求职顺利" />
   <Text id="finish.launch" value="立刻启动(&amp;L)" />
   <Text id="finish.finish" value="完成安装(&amp;F)" />
   <Text id="finish.website" value="访问项目主页 (&amp;W)" />

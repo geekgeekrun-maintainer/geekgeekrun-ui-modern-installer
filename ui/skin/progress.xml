@@ -4,8 +4,11 @@
 <Window>
 <VerticalLayout name="page_progress">
   <Container height="415">
-    <!-- Progress-driven: slide 2/3/4 at 25/50/75 %, 300 ms cross-fade; display only (no arrows / dots). -->
-    <Carousel name="carousel" slides="images/slide1.jpg;images/slide2.jpg;images/slide3.jpg;images/slide4.jpg" />
+    <!-- Layered slides: shared background image + transparent illustration per slide + text from lang/*.xml.
+         Every 4 s cross-fade; display only (no arrows / dots). -->
+    <Carousel name="carousel" image="images/carousel_bg.jpg"
+              slides="images/carousel_art1.png;images/carousel_art2.png;images/carousel_art3.png;images/carousel_art4.png"
+              texts="carousel.1;carousel.2;carousel.3;carousel.4" />
     <VerticalLayout mouse="false">
       <Control mouse="false" />
       <ShimmerProgress name="progress" height="14" mouse="false" fill="#FF0070C0,#FF00A89C" track="#66FFFFFF"

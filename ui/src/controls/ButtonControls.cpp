@@ -191,6 +191,7 @@ void VectorCheckBoxUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
     else if (_tcsicmp(name, L"gap") == 0) gap_ = static_cast<float>(_wtof(value));
     else if (_tcsicmp(name, L"theme") == 0) dark_ = _tcsicmp(value, L"dark") == 0;
     else if (_tcsicmp(name, L"checkcolor") == 0) check_ = gfx::ParseColor(value, check_);
+    else if (_tcsicmp(name, L"bordercolor") == 0) borderColor_ = gfx::ParseColor(value, borderColor_);
     else {
         COptionUI::SetAttribute(name, value);
         if (_tcsicmp(name, L"text") == 0) ApplyMnemonic(this, GetText());
@@ -238,7 +239,9 @@ bool VectorCheckBoxUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCo
         const DWORD now = GetTickCount();
         if (now < flashUntil_) flash = 0.5f + 0.5f * std::sin((flashUntil_ - now) / 900.0f * 6.2832f * 3);
         Gdiplus::Color border = dark_ ? Gdiplus::Color(255, 255, 255, 255) : Gdiplus::Color(255, 0x22, 0x22, 0x22);
-        if (hot) border = dark_ ? border : Gdiplus::Color(255, 0x1F, 0x6F, 0xD6);
+        const bool customBorder = borderColor_.GetA() != 0;
+        if (customBorder) border = borderColor_;
+        if (hot && !customBorder) border = dark_ ? border : Gdiplus::Color(255, 0x1F, 0x6F, 0xD6);
         if (flash > 0.0f) border = gfx::Mix(border, Gdiplus::Color(255, 0xE8, 0x3A, 0x3A), flash);
         if (checked) {
             Gdiplus::LinearGradientBrush fill(b, check_, gfx::Mix(check_, Gdiplus::Color(255, 0x4A, 0x62, 0xB2), 0.6f),
@@ -248,7 +251,7 @@ bool VectorCheckBoxUI::DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopCo
             Gdiplus::SolidBrush fill(dark_ ? Gdiplus::Color(40, 255, 255, 255) : Gdiplus::Color(255, 255, 255, 255));
             g.FillPath(&fill, &path);
         }
-        Gdiplus::Pen pen(checked && !dark_ ? check_ : border, flash > 0.0f ? bw * 1.6f : bw);
+        Gdiplus::Pen pen(checked && !dark_ && !customBorder ? check_ : border, flash > 0.0f ? bw * 1.6f : bw);
         g.DrawPath(&pen, &path);
         if (checked) {
             Gdiplus::Pen tick(Gdiplus::Color(255, 255, 255, 255), gfx::S(this, 2.0f));

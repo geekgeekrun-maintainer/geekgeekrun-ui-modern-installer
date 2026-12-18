@@ -1,28 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uninstall finished page (design figure 3, FR-040). -->
+<!-- Uninstall finished page (design figure 3, FR-040). Shares the light finish background and layout grid. -->
 <Window>
 <Container name="page_done">
   <ScaledImage name="finish_bg" image="images/finish_bg.jpg" />
-  <VerticalLayout>
-    <Control height="150" />
-    <GText name="lbl_done" font="3" textcolor="#FFFFFFFF" align="center" valign="vcenter" height="70"
-           resourcetext="true" text="un.done" accname="@text" />
-    <Control height="45" />
-    <HorizontalLayout height="66">
-      <Control />
-      <GradientButton name="btn_close_done" width="172" style="fill" gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6"
-                      font="2" textcolor="#FFFFFFFF" focusondark="true" resourcetext="true" text="un.close"
-                      accname="@text" />
-      <Control />
-    </HorizontalLayout>
-    <Control height="26" />
-    <HorizontalLayout height="44">
-      <Control />
-      <VectorCheckBox name="chk_feedback" theme="dark" boxsize="22" gap="10" font="7" textcolor="#FFFFFFFF"
-                      selected="true" shortcut="F" resourcetext="true" text="un.feedback" accname="@text" />
-      <Control />
-    </HorizontalLayout>
-    <Control />
-  </VerticalLayout>
+  <AlphaImage name="finish_icon" image="images/finish_icon.png" float="true" pos="113,122,302,311" />
+  <AlphaImage name="finish_check" image="images/finish_check.png" float="true" pos="260,260,315,315" />
+  <GText name="lbl_done" font="3" textcolor="#FF19373B" align="left" valign="top" float="true"
+         pos="377,178,740,230" resourcetext="true" text="un.done" accname="@text" />
+  <GradientButton name="btn_close_done" float="true" pos="603,409,704,443" style="fill"
+                  gradient="#FF14E2F0,#FF4A62B2" angle="20" radius="6" font="7" textcolor="#FFFFFFFF"
+                  resourcetext="true" text="un.close" accname="@text" />
+  <VectorCheckBox name="chk_feedback" float="true" pos="52,419,400,441" theme="light"
+                  bordercolor="#FF19373B" boxsize="22" gap="4" font="4" textcolor="#FF19373B"
+                  selected="true" shortcut="F" resourcetext="true" text="un.feedback" accname="@text" />
 </Container>
 </Window>

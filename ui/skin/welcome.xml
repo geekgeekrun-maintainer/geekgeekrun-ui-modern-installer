@@ -2,7 +2,7 @@
 <!-- Welcome page (design figure 1, FR-010..016; agreement moved to its own window, specs/004-agreement-dialog). Control names are part of contracts/skin-resources.md. -->
 <Window>
 <VerticalLayout name="page_welcome">
-  <ScaledImage name="hero" image="images/hero.jpg" height="360" />
+  <ScaledImage name="hero" image="images/welcome_hero.jpg" height="360" />
   <HorizontalLayout name="welcome_panel" height="130" bkcolor="#FFF5F5F5">
     <!-- Wider than the path box (393) so a longer translation of the checkbox row can use the free space. -->
     <VerticalLayout width="520" padding="45,0,0,0">

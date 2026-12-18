@@ -37,7 +37,18 @@
   <Text id="progress.initial" value="Preparing" />
   <Text id="progress.format" value="{stage}... ({percent}%)" />
 
+  <!-- Carousel text layers; "\n" inside a value is a hard line break rendered by Carousel. -->
+  <Text id="carousel.1.title" value="Smart job filters\nChat when it fits" />
+  <Text id="carousel.1.body" value="Compare location, pay, experience, and job details\nautomatically. Chat right away when it matches;\nmark or skip the rest for 7 days." />
+  <Text id="carousel.2.title" value="Guided setup\nReady in 10 minutes" />
+  <Text id="carousel.2.body" value="BOSS login helper handles sign-in; job filters, target\ncompanies, and AI models come with templates." />
+  <Text id="carousel.3.title" value="AI-powered replies\nCloser, more human chat" />
+  <Text id="carousel.3.body" value="Writes replies from your resume and current chat;\nmulti-model backup, custom prompts, and proactive\nfollow-ups." />
+  <Text id="carousel.4.title" value="Do not install on\na work computer" />
+  <Text id="carousel.4.body" value="Your company may monitor network activity and\nsee your job search. Use your own device and\npersonal network." />
+
   <Text id="finish.done" value="{product} has been installed" />
+  <Text id="finish.subtitle" value="Installed successfully. Good luck!" />
   <Text id="finish.launch" value="&amp;Launch now" />
   <Text id="finish.finish" value="&amp;Finish" />
   <Text id="finish.website" value="Visit project homepage (&amp;W)" />

@@ -180,6 +180,22 @@ void InstallerWindow::FadeOutAndDestroy() {
     DestroyWindow(m_hWnd);
 }
 
+void InstallerWindow::SetCaptionTheme(bool dark) {
+    const LPCTSTR color = dark ? L"#FF19373B" : L"#FFFFFFFF";
+    if (auto* title = Find<CControlUI>(L"title")) {
+        title->SetAttribute(L"textcolor", color);
+        title->Invalidate();
+    }
+    for (const LPCTSTR name : {L"btn_min", L"btn_close"}) {
+        if (auto* btn = Find<CControlUI>(name)) {
+            btn->SetAttribute(L"glyphcolor", color);
+            btn->SetAttribute(L"hoverglyphcolor", L"#FFFFFFFF");
+            btn->Invalidate();
+        }
+    }
+    if (auto* bar = Find<CControlUI>(L"captionbar")) bar->Invalidate();
+}
+
 void InstallerWindow::SetCloseEnabled(bool enabled) {
     if (auto* close = Find<CControlUI>(L"btn_close")) {
         close->SetEnabled(enabled);

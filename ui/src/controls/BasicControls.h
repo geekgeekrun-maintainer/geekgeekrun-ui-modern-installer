@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include "a11y/AccTypes.h"
 #include "app/Dui.h"
 #include "controls/Gfx.h"
@@ -50,6 +52,29 @@ private:
 
 // Draws an opaque placeholder gradient (#3D9AC6 -> #A0005A) for missing images.
 void DrawPlaceholder(HDC hDC, const RECT& rc);
+
+// Transparent image layer, drawn at its control rect through GDI+ (alpha preserved).
+// Attributes: image="images/finish_icon.jpg" (opaque RGB/JPEG or transparent PNG) and optional
+// mask="images/finish_icon_mask.png" (grayscale alpha mask, multiplied into the image alpha).
+class AlphaImageUI : public CControlUI {
+public:
+    LPCTSTR GetClass() const override { return L"AlphaImageUI"; }
+    LPVOID GetInterface(LPCTSTR name) override;
+    void SetAttribute(LPCTSTR name, LPCTSTR value) override;
+    bool DoPaint(HDC hDC, const RECT& rcPaint, CControlUI* pStopControl) override;
+    void SetImage(const std::wstring& image) { image_ = image; ClearCache(); Invalidate(); }
+
+private:
+    void ClearCache() { cache_.reset(); cacheScale_ = 0; cacheW_ = 0; cacheH_ = 0; }
+    bool BuildCache(int w, int h, int scale);
+
+    std::wstring image_;
+    std::wstring mask_;
+    std::unique_ptr<Gdiplus::Bitmap> cache_;
+    int cacheScale_ = 0;
+    int cacheW_ = 0;
+    int cacheH_ = 0;
+};
 
 // Horizontal container with a GDI+ rounded background + border.
 // Attributes: boxcolor, boxborder, boxfocusborder, boxradius, boxborderwidth (96-DPI).

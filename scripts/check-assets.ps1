@@ -2,6 +2,8 @@
 .SYNOPSIS
   Constitution VI gate: every bitmap referenced by the skin XML must exist at 100% plus
   @125/@150/@175/@200/@250, with pixel sizes = base x scale (+-1 px). Exit code 1 on any problem.
+  Transparent illustration layers (Carousel slides and AlphaImage assets) are single lossless PNG
+  masters rendered at the active DPI, so they only need to exist and decode.
 #>
 param([string] $SkinDir = (Join-Path $PSScriptRoot '..\ui\skin'))
 $ErrorActionPreference = 'Stop'
@@ -11,9 +13,10 @@ Add-Type -AssemblyName System.Drawing
 $scales = 125, 150, 175, 200, 250
 $skin = (Resolve-Path $SkinDir).Path
 $refs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$masters = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($xml in Get-ChildItem $skin -Filter *.xml -Recurse) {
     $text = Read-Utf8Text -Path $xml.FullName
-    foreach ($m in [regex]::Matches($text, '\b(?:image|bkimage|foreimage|normalimage|hotimage|pushedimage|disabledimage)="([^"]+)"')) {
+    foreach ($m in [regex]::Matches($text, '\b(?:image|mask|bkimage|foreimage|normalimage|hotimage|pushedimage|disabledimage)="([^"]+)"')) {
         $v = $m.Groups[1].Value
         $file = if ($v -match "file='([^']+)'") { $Matches[1] } else { $v }
         [void]$refs.Add($file)
@@ -21,14 +24,35 @@ foreach ($xml in Get-ChildItem $skin -Filter *.xml -Recurse) {
     foreach ($m in [regex]::Matches($text, '\bslides="([^"]+)"')) {
         foreach ($s in $m.Groups[1].Value -split ';') { if ($s) { [void]$refs.Add($s) } }
     }
+    # Lossless single-master layers: Carousel illustration slides and AlphaImage layers.
+    foreach ($tag in [regex]::Matches($text, '(?s)<Carousel\b[^>]*>')) {
+        $m = [regex]::Match($tag.Value, '\bslides="([^"]+)"')
+        if ($m.Success) {
+            foreach ($s in $m.Groups[1].Value -split ';') { if ($s) { [void]$masters.Add($s) } }
+        }
+    }
+    foreach ($tag in [regex]::Matches($text, '(?s)<AlphaImage\b[^>]*>')) {
+        foreach ($attr in 'image', 'mask') {
+            $m = [regex]::Match($tag.Value, "\b$attr=`"([^`"]+)`"")
+            if ($m.Success) { [void]$masters.Add($m.Groups[1].Value) }
+        }
+    }
 }
 
 $errors = 0
 function Fail($msg) { Write-Host "  FAIL $msg" -ForegroundColor Red; $script:errors++ }
 
+$masterCount = 0
 foreach ($ref in $refs | Sort-Object) {
     $base = Join-Path $skin $ref
     if (-not (Test-Path $base)) { Fail "$ref (base image missing)"; continue }
+    $isMaster = $masters.Contains($ref)
+    if ($isMaster) {
+        $mi = [Drawing.Image]::FromFile($base)
+        $mi.Dispose()
+        $masterCount++
+        continue
+    }
     if ([IO.Path]::GetExtension($ref) -notin '.jpg', '.jpeg') {
         Write-Host "  WARN $ref is not a JPEG (photographic assets should be JPEG, research R12)" -ForegroundColor Yellow
     }
@@ -52,5 +76,5 @@ if ($errors) {
     Write-Host "check-assets: $errors problem(s) in $($refs.Count) referenced bitmap(s)" -ForegroundColor Red
     exit 1
 }
-Write-Host "check-assets: OK ($($refs.Count) bitmaps x 6 scales)"
+Write-Host "check-assets: OK ($($refs.Count) bitmaps: $($refs.Count - $masterCount) x 6 scales, $masterCount lossless single-master)"
 exit 0
