@@ -1,26 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uninstalling page (design figure 1): placeholder art + progress bar + status. The survey form and "Next"
-     are gone; the bar reaching 100 % advances to the done page automatically (specs/008 FR-040..046). -->
+<!-- Uninstalling page (specs/008 FR-040..046): layered cloud background + high-res uninstaller icon +
+     centered title/subtitle, with the progress bar overlapping the bottom of the illustration area and a
+     74px status panel below. The bar reaching 100 % advances to the done page automatically. -->
 <Window>
-<VerticalLayout name="page_progress" bkcolor="#FFF7F7F7">
-  <!-- 402 + 14 + 74 = 490: the status panel keeps the design reference's 74 px height. -->
-  <Container height="402">
-    <ScaledImage name="hero" image="images/hero.jpg" />
-    <HorizontalLayout mouse="false">
-      <GText name="lbl_bye" font="3" textcolor="#FFFFFFFF" valign="vcenter" textpadding="70,26,0,0" mouse="false"
-             resourcetext="true" text="un.progress.bye" accname="@text" />
-      <VerticalLayout width="242" padding="0,0,65,0" mouse="false">
-        <Control height="106" mouse="false" />
-        <RecycleIcon name="recycle_icon" height="190" color="#A6FFFFFF" mouse="false" />
-        <Control mouse="false" />
-      </VerticalLayout>
-    </HorizontalLayout>
-  </Container>
-  <ShimmerProgress name="progress" height="14" mouse="false" fill="#FF0070C0,#FF00A89C" track="#FFE9E9E9"
-                   shimmercolor="#C0FFFFFF" />
-  <HorizontalLayout height="74" bkcolor="#FFF7F7F7">
+<Container name="page_progress" bkcolor="#FFF7F7F7">
+  <ScaledImage name="un_progress_bg" image="images/finish_bg.jpg" float="true" pos="0,0,760,416" />
+  <AlphaImage name="un_progress_icon" image="images/un_icon.jpg" mask="images/un_icon_mask.png" float="true" pos="246,186,531,505" />
+  <GText name="lbl_bye" font="9" textcolor="#FF19373B" align="center" valign="top" float="true"
+         pos="0,77,760,117" mouse="false" resourcetext="true" text="un.progress.bye" accname="@text" />
+  <GText name="lbl_bye_subtitle" font="10" textcolor="#FF19373B" align="center" valign="top" float="true"
+         pos="0,117,760,148" mouse="false" resourcetext="true" text="un.progress.subtitle" accname="@text" />
+  <ShimmerProgress name="progress" float="true" pos="0,402,760,416" mouse="false" fill="#FF0070C0,#FF00A89C"
+                   track="#66FFFFFF" shimmercolor="#C0FFFFFF" />
+  <HorizontalLayout name="statusbar" float="true" pos="0,416,760,490" bkcolor="#FFF7F7F7">
     <GText name="lbl_status" font="0" textcolor="#FF333333" valign="vcenter" textpadding="26,0,26,0"
            endellipsis="true" accname="@text" />
   </HorizontalLayout>
-</VerticalLayout>
+</Container>
 </Window>

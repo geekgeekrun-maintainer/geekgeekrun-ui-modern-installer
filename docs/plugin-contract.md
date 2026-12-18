@@ -152,7 +152,7 @@ MSAA 代理，因此必须同时提供 UIA 根提供程序。暴露内容：当�
 
 ### `AttachUninstallProgress` — UI 线程，instfiles 页的 show 函数
 
-切换到占位过程页（v3.0.0：“期待再见!” + 进度条 + 状态文字；没有调查表单，也没有“下一步”），禁用关闭按钮，启动进度条，
+切换到占位过程页（进度页：云朵背景 + 高清卸载图标 + “{product} 感谢你的陪伴”文案 + 进度条与状态文字；没有调查表单，也没有“下一步”），禁用关闭按钮，启动进度条，
 状态文字为“准备卸载”。区段结束时 `AdvanceTimer` 自动按下 NSIS 隐藏的 Next，进入 `un.DoneCreate`。
 
 ### `SetProgress <percent>` — 任意线程

@@ -7,7 +7,8 @@
     <!-- Layered slides: shared background image + transparent illustration per slide + text from lang/*.xml.
          Every 4 s cross-fade; display only (no arrows / dots). -->
     <Carousel name="carousel" image="images/carousel_bg.jpg"
-              slides="images/carousel_art1.png;images/carousel_art2.png;images/carousel_art3.png;images/carousel_art4.png"
+              slides="images/carousel_art1.jpg;images/carousel_art2.jpg;images/carousel_art3.jpg;images/carousel_art4.jpg"
+              masks="images/carousel_art1_mask.png;images/carousel_art2_mask.png;images/carousel_art3_mask.png;images/carousel_art4_mask.png"
               texts="carousel.1;carousel.2;carousel.3;carousel.4" />
     <VerticalLayout mouse="false">
       <Control mouse="false" />

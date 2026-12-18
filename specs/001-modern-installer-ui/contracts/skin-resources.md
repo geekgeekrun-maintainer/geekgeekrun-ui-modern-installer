@@ -21,11 +21,11 @@ skin/
 ├── license/2052.txt
 └── images/             # 照片类位图（JPEG）与透明插图（PNG 索引色 + alpha）
     ├── welcome_hero.jpg  welcome_hero@125.jpg … welcome_hero@250.jpg（首页头图）
-    ├── hero.jpg  hero@125.jpg  hero@150.jpg  hero@175.jpg  hero@200.jpg  hero@250.jpg（卸载页复用）
     ├── carousel_bg.jpg（轮播共享背景，6 个倍率）
-    ├── carousel_art1.png … carousel_art4.png（轮播左侧透明插图，单张无损真彩 PNG 母版，运行时按 DPI 缩放）
+    ├── carousel_art1.jpg … carousel_art4.jpg + carousel_art1_mask.png … carousel_art4_mask.png（轮播左侧插图，750×750 高清母版（2.5x）+ 无损灰度 alpha 蒙版，运行时按 DPI 缩放）
     ├── finish_bg.jpg（完成页背景，6 个倍率）
-    ├── finish_icon.png / finish_check.png（完成页透明应用图标与对勾图层，单张无损真彩 PNG 母版）
+    ├── finish_icon.jpg + finish_icon_mask.png / finish_check.png（完成页应用图标 473×473（2.5x，JPEG+无损 alpha 蒙版）与对勾图层 138×138 无损 PNG）
+    ├── un_icon.jpg / un_icon_mask.png（卸载确认/进度/完成页共用 713×798（2.5x）高清卸载图标 + 无损灰度 alpha 蒙版；背景复用 finish_bg.jpg）
     └── finish_bg.jpg（6 个倍率）
 ```
 
@@ -68,7 +68,7 @@ skin/
 | welcome | `chk_agree` / `link_license` | VectorCheckBox / LinkText | `shortcut="A"` 在复选框 |
 | welcome | `btn_install` | GradientButton | 文字 `开始安装(&I)`，Enter 默认动作 |
 | welcome | `lbl_path_error` | GText | 校验错误提示（默认隐藏） |
-| progress | `carousel` | Carousel | `image="images/carousel_bg.jpg"` + `slides="images/carousel_art1.png;…"`（分号分隔，顺序即轮播顺序）+ `texts="carousel.1;…"`（文字语言键前缀） |
+| progress | `carousel` | Carousel | `image="images/carousel_bg.jpg"` + `slides="images/carousel_art1.jpg;…"`（分号分隔，顺序即轮播顺序）+ `masks="images/carousel_art1_mask.png;…"`（可选灰度 alpha 蒙版）+ `texts="carousel.1;…"`（文字语言键前缀） |
 | progress | `progress` | ShimmerProgress | 与轮播叠放在同一 415 高容器底部 |
 | progress | `lbl_status` | GText | “正在…(n%)” |
 | welcome | `chk_shortcut` | VectorCheckBox | 文字 `创建桌面快捷方式(&D)`，默认勾选（插件 2.0.0 起在首页） |
@@ -93,13 +93,13 @@ skin/
 | Root | `radius="8"` | 根容器：叠放各层 + 抗锯齿圆角 |
 | GText | 标准 Label 属性（`font` `textcolor` `align` `valign` `wordbreak` `endellipsis` `autocalcwidth/height`） | GDI+ 文字（分层窗口 alpha 正确）+ `&X` 下划线 |
 | ScaledImage | `image="images/hero.jpg"` | 照片类位图，按最近倍率加载并 cover 填充 |
-| AlphaImage | `image="images/finish_icon.png"`（可选 `mask="images/xxx_mask.png"`） | 透明图层：`image` 为无损真彩 PNG 母版（或 RGB 图 + 灰度 alpha 蒙版），按控件矩形经 GDI+ 缩放并保留 alpha 绘制 |
+| AlphaImage | `image="images/finish_icon.jpg"`（可选 `mask="images/xxx_mask.png"`） | 透明图层：`image` 为无损真彩 PNG 母版或高清 RGB 图 + 独立灰度 alpha 蒙版（如 2.5x JPEG + 蒙版），按控件矩形经 GDI+ 缩放并保留 alpha 绘制 |
 | RoundBox | `boxcolor` `boxborder` `boxfocusborder` `boxradius` `boxborderwidth` | 圆角边框容器（子控件获得焦点时边框高亮） |
 | ScrollArea | — | 矢量滚动条（可拖动滑块、点击轨道翻页、滚轮）+ 键盘滚动（协议正文） |
 | GradientButton | `style="fill\|outline\|flat"` `gradient="#FF14E2F0,#FF4A62B2"` `angle="20"` `radius="6"` `hotlight="1.08"` `focusondark="true"` | 开始安装 / 立刻启动 / 完成安装 / 浏览 |
 | CaptionButton | `glyph="min\|close"` `hovercolor="#FF3AA8E0"` `glyphcolor` `hoverglyphcolor` `glyphsize="18"` `hoverfade="true"` | 右上角按钮（自上而下渐隐的悬停背景，直角矩形，由窗口 / 卡片的外形裁切圆角，004 起）；对话框关闭按钮：平时无背景、黑色图标；悬停时纯红背景（`hoverfade="false"`）、白色图标 |
 | ShimmerProgress | `fill="#FF0070C0,#FF00A89C"` `track="#66FFFFFF"` `shimmercolor="#C0FFFFFF"` | 进度条（轨道为半透明白，叠在品红背景上呈浅粉色，与图3 一致） |
-| Carousel | `image="bg.jpg"` `slides="art1.png;art2.png"` `texts="carousel.1;carousel.2"` | 分层轮播（仅展示）：背景层 + 透明插图层 + 文本层实时合成；插图资产统一为 300×300 画布（内容可见面积相同、透明度重心位于画布中心），整体绘制在 100% 下中心 x=203/y=207.5 的同一插槽中；每 4 秒切换并循环，300 ms 淡出淡入（`core/CarouselModel` 固定） |
+| Carousel | `image="bg.jpg"` `slides="art1.jpg;art2.jpg"` `masks="art1_mask.png;art2_mask.png"` `texts="carousel.1;carousel.2"` | 分层轮播（仅展示）：背景层 + 透明插图层 + 文本层实时合成；插图资产统一为 300×300 画布（内容可见面积相同、透明度重心位于画布中心），整体绘制在 100% 下中心 x=203/y=207.5 的同一插槽中；每 4 秒切换并循环，300 ms 淡出淡入（`core/CarouselModel` 固定） |
 | VectorCheckBox | `theme="light\|dark"` `bordercolor` `boxsize="22"` `gap="10"` `checkcolor="#FF14A8E0"` | 协议 / 快捷方式；`bordercolor` 可覆盖主题默认边框色（如浅色完成页的 `#19373B`） |
 
 ## 语言包键（lang/<langid>.xml）

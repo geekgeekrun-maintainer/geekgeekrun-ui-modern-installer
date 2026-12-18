@@ -101,10 +101,13 @@
   <Text id="un.clear.body2" value="This ensures a clean install next time, but all history from this installation will be lost." />
   <Text id="un.clear.confirm" value="Confirm (&amp;O)" />
   <Text id="un.clear.cancel" value="Cancel (&amp;C)" />
-  <Text id="un.progress.bye" value="See you again!" />
+  <Text id="un.progress.bye" value="Thank you for using {product}" />
+  <Text id="un.progress.subtitle" value="Whatever happens, good luck with your work." />
   <Text id="un.progress.initial" value="Preparing" />
   <Text id="un.progress.done" value="Uninstall complete" />
-  <Text id="un.done" value="{product} was uninstalled" />
+  <Text id="un.done" value="{product}" />
+  <Text id="un.brand_name" value="甲乙丙丁" />
+  <Text id="un.done.subtitle" value="Uninstalled successfully. Good luck!" />
   <Text id="un.close" value="&amp;Close" />
   <Text id="un.feedback" value="I'd like to share why I uninstalled (&amp;F)" />
   <Text id="hook.dlg.title" value="Notice" />

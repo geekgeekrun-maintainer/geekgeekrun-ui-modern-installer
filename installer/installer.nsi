@@ -1120,6 +1120,7 @@ Function un.onGUIInit
     MessageBox MB_ICONSTOP "$(un.err.uifail) $0"
     Abort
   ${EndIf}
+  DuiInstaller::SetBrandName "${PRODUCT_BRAND_NAME}"
   GetFunctionAddress $0 un.DuiRunningAppQuit
   DuiInstaller::RegisterCallback "running_quit" $0
   GetFunctionAddress $0 un.DuiRunningAppKill

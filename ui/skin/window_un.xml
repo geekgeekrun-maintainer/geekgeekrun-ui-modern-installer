@@ -13,6 +13,8 @@
   <Font id="6" name="Microsoft YaHei UI" size="16" bold="true" />
   <Font id="7" name="Microsoft YaHei UI" size="14" />
   <Font id="8" name="Microsoft YaHei UI" size="17" />
+  <Font id="9" name="Microsoft YaHei UI" size="32" bold="true" />
+  <Font id="10" name="Microsoft YaHei UI" size="21" />
 
   <Root radius="8">
     <TabLayout name="pages">
@@ -23,11 +25,11 @@
 
     <VerticalLayout name="captionbar" mouse="false">
       <HorizontalLayout height="38" mouse="false">
-        <GText name="title" resourcetext="true" text="un.window.title" font="1" textcolor="#FFFFFFFF" valign="vcenter"
+        <GText name="title" resourcetext="true" text="un.window.title" font="1" textcolor="#FF19373B" valign="vcenter"
                textpadding="25,2,0,0" mouse="false" accname="@text" />
-        <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" glyphcolor="#FFFFFFFF"
+        <CaptionButton name="btn_min" glyph="min" hovercolor="#FF3AA8E0" glyphcolor="#FF19373B"
                        hoverglyphcolor="#FFFFFFFF" width="36" keyboard="false" accname="a11y.btn_min" />
-        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" glyphcolor="#FFFFFFFF"
+        <CaptionButton name="btn_close" glyph="close" hovercolor="#FFE83A3A" glyphcolor="#FF19373B"
                        hoverglyphcolor="#FFFFFFFF" width="40" keyboard="false" accname="a11y.btn_close" />
       </HorizontalLayout>
       <Control mouse="false" />

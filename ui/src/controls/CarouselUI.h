@@ -13,8 +13,8 @@ namespace dui {
 // Carousel (FR-020..025, design figure 3). Display only: no arrows, no dot indicator, not focusable.
 // Each slide is composed from three layers instead of a single baked bitmap:
 //   image="images/carousel_bg.jpg"                        shared background layer
-//   slides="images/carousel_art1.png;..."                 transparent left illustrations (single lossless PNG
-//                                                         masters, scaled by GDI+ to the active DPI slot)
+//   slides="images/carousel_art1.jpg;..."                 left illustration RGB layers (high-res masters, scaled
+//   masks="images/carousel_art1_mask.png;..."            by GDI+ to the active DPI slot; optional grayscale alpha masks)
 //   texts="carousel.1;..."                                right text layers from lang/<id>.xml keys
 //                                                         <prefix>.title / <prefix>.body ("\n" = hard break)
 // Time-driven: every 4 s it advances to the next slide, wrapping after the last one, with a 300 ms
@@ -55,6 +55,7 @@ private:
     core::CarouselModel model_;
     std::wstring background_;
     std::vector<std::wstring> slides_;
+    std::vector<std::wstring> masks_;
     std::vector<std::wstring> textKeys_;
     std::vector<SlideBitmap> cache_;
     int lastIndex_ = 0;

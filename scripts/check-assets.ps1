@@ -2,8 +2,9 @@
 .SYNOPSIS
   Constitution VI gate: every bitmap referenced by the skin XML must exist at 100% plus
   @125/@150/@175/@200/@250, with pixel sizes = base x scale (+-1 px). Exit code 1 on any problem.
-  Transparent illustration layers (Carousel slides and AlphaImage assets) are single lossless PNG
-  masters rendered at the active DPI, so they only need to exist and decode.
+  Transparent illustration layers (Carousel slides/masks and AlphaImage images/masks) are high-res
+  masters (lossless PNG or JPEG + grayscale alpha mask) rendered at the active DPI, so they only need
+  to exist and decode.
 #>
 param([string] $SkinDir = (Join-Path $PSScriptRoot '..\ui\skin'))
 $ErrorActionPreference = 'Stop'
@@ -21,14 +22,18 @@ foreach ($xml in Get-ChildItem $skin -Filter *.xml -Recurse) {
         $file = if ($v -match "file='([^']+)'") { $Matches[1] } else { $v }
         [void]$refs.Add($file)
     }
-    foreach ($m in [regex]::Matches($text, '\bslides="([^"]+)"')) {
-        foreach ($s in $m.Groups[1].Value -split ';') { if ($s) { [void]$refs.Add($s) } }
+    foreach ($pattern in '\bslides="([^"]+)"', '\bmasks="([^"]+)"') {
+        foreach ($m in [regex]::Matches($text, $pattern)) {
+            foreach ($s in $m.Groups[1].Value -split ';') { if ($s) { [void]$refs.Add($s) } }
+        }
     }
     # Lossless single-master layers: Carousel illustration slides and AlphaImage layers.
     foreach ($tag in [regex]::Matches($text, '(?s)<Carousel\b[^>]*>')) {
-        $m = [regex]::Match($tag.Value, '\bslides="([^"]+)"')
-        if ($m.Success) {
-            foreach ($s in $m.Groups[1].Value -split ';') { if ($s) { [void]$masters.Add($s) } }
+        foreach ($pattern in '\bslides="([^"]+)"', '\bmasks="([^"]+)"') {
+            $m = [regex]::Match($tag.Value, $pattern)
+            if ($m.Success) {
+                foreach ($s in $m.Groups[1].Value -split ';') { if ($s) { [void]$masters.Add($s) } }
+            }
         }
     }
     foreach ($tag in [regex]::Matches($text, '(?s)<AlphaImage\b[^>]*>')) {

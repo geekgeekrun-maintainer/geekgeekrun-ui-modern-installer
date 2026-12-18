@@ -1,19 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uninstall confirmation page (design figure 1, FR-010..014). 360px gradient area + 130px panel, like the
-     installer's welcome page. -->
+<!-- Uninstall confirmation page (design figure 1, FR-010..014). Layers: cloud background, high-res
+     uninstaller icon illustration, centered title text; the bottom 130px panel keeps the existing controls. -->
 <Window>
 <VerticalLayout name="page_confirm">
   <Container height="360">
-    <ScaledImage name="hero" image="images/hero.jpg" />
-    <HorizontalLayout mouse="false">
-      <GText name="lbl_confirm" font="3" textcolor="#FFFFFFFF" valign="vcenter" textpadding="70,26,0,0" mouse="false"
-             resourcetext="true" text="un.confirm.title" accname="@text" />
-      <VerticalLayout width="242" padding="0,0,65,0" mouse="false">
-        <Control height="113" mouse="false" />
-        <RecycleIcon name="recycle_icon" height="190" color="#A6FFFFFF" mouse="false" />
-        <Control mouse="false" />
-      </VerticalLayout>
-    </HorizontalLayout>
+    <ScaledImage name="un_confirm_bg" image="images/finish_bg.jpg" />
+    <AlphaImage name="un_confirm_icon" image="images/un_icon.jpg" mask="images/un_icon_mask.png" float="true" pos="246,186,531,505" />
+    <GText name="lbl_confirm" font="9" textcolor="#FF19373B" align="center" valign="top" float="true"
+           pos="0,80,760,130" mouse="false" resourcetext="true" text="un.confirm.title" accname="@text" />
   </Container>
   <HorizontalLayout height="130" bkcolor="#FFF5F5F5">
     <HorizontalLayout width="330" padding="27,0,0,0" childvalign="vcenter">

@@ -1,6 +1,7 @@
 #include "controls/CarouselUI.h"
 
 #include <cmath>
+#include <memory>
 
 #include "a11y/AccessibleWindow.h"
 #include "app/Log.h"
@@ -32,6 +33,60 @@ constexpr float kTextWidth = 340.0f;
 constexpr float kTextHeight = 40.0f;
 constexpr int kFontTitle = 8;  // Microsoft YaHei UI 24 px bold (window.xml)
 constexpr int kFontBody = 4;   // Microsoft YaHei UI 12 px regular
+
+std::unique_ptr<Gdiplus::Bitmap> LoadSlideArt(const std::wstring& image, const std::wstring& mask, int scalePercent) {
+    auto art = images::Load(image, scalePercent);
+    if (!art || mask.empty()) return art;
+    auto maskSrc = images::Load(mask, scalePercent);
+    if (!maskSrc) return art;
+    const int w = static_cast<int>(art->GetWidth()), h = static_cast<int>(art->GetHeight());
+    if (w <= 0 || h <= 0) return art;
+    auto out = std::make_unique<Gdiplus::Bitmap>(w, h, PixelFormat32bppPARGB);
+    if (!out || out->GetLastStatus() != Gdiplus::Ok) return art;
+    {
+        Gdiplus::Graphics g(out.get());
+        g.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+        g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        g.DrawImage(art.get(), Gdiplus::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), 0.0f, 0.0f,
+                    static_cast<float>(w), static_cast<float>(h), Gdiplus::UnitPixel);
+    }
+    Gdiplus::Bitmap maskArgb(w, h, PixelFormat32bppARGB);
+    if (maskArgb.GetLastStatus() != Gdiplus::Ok) return art;
+    {
+        Gdiplus::Graphics mg(&maskArgb);
+        mg.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+        mg.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        mg.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        mg.Clear(Gdiplus::Color(255, 0, 0, 0));
+        mg.DrawImage(maskSrc.get(), Gdiplus::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), 0.0f, 0.0f,
+                     static_cast<float>(maskSrc->GetWidth()), static_cast<float>(maskSrc->GetHeight()),
+                     Gdiplus::UnitPixel);
+    }
+    Gdiplus::BitmapData outData{}, maskData{};
+    const Gdiplus::Rect rc(0, 0, w, h);
+    if (out->LockBits(&rc, Gdiplus::ImageLockModeRead | Gdiplus::ImageLockModeWrite, PixelFormat32bppPARGB, &outData) !=
+            Gdiplus::Ok ||
+        maskArgb.LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &maskData) != Gdiplus::Ok) {
+        return art;
+    }
+    for (int y = 0; y < h; ++y) {
+        auto* dst = reinterpret_cast<DWORD*>(static_cast<BYTE*>(outData.Scan0) + y * outData.Stride);
+        const auto* m = reinterpret_cast<const DWORD*>(static_cast<const BYTE*>(maskData.Scan0) + y * maskData.Stride);
+        for (int x = 0; x < w; ++x) {
+            const BYTE a = static_cast<BYTE>((m[x] >> 16) & 0xFF);
+            if (a == 255) continue;
+            const DWORD c = dst[x];
+            const BYTE r = static_cast<BYTE>(((c >> 16) & 0xFF) * a / 255);
+            const BYTE gg = static_cast<BYTE>(((c >> 8) & 0xFF) * a / 255);
+            const BYTE b = static_cast<BYTE>((c & 0xFF) * a / 255);
+            dst[x] = (static_cast<DWORD>(a) << 24) | (r << 16) | (gg << 8) | b;
+        }
+    }
+    out->UnlockBits(&outData);
+    maskArgb.UnlockBits(&maskData);
+    return out;
+}
 
 std::vector<std::wstring> SplitList(const std::wstring& value) {
     std::vector<std::wstring> out;
@@ -89,6 +144,9 @@ void CarouselUI::SetAttribute(LPCTSTR name, LPCTSTR value) {
         slides_ = SplitList(value);
         cache_.assign(slides_.size(), SlideBitmap{});
         model_.SetCount(static_cast<int>(slides_.size()));
+    } else if (_tcsicmp(name, L"masks") == 0) {
+        masks_ = SplitList(value);
+        ClearCache();
     } else if (_tcsicmp(name, L"texts") == 0) {
         textKeys_ = SplitList(value);
         ClearCache();
@@ -223,7 +281,8 @@ HBITMAP CarouselUI::ComposeSlide(HDC hDC, int index, int w, int h, int scalePerc
 
     // Layer 2: transparent illustration, same height and centre for every slide.
     if (index >= 0 && index < static_cast<int>(slides_.size())) {
-        auto art = images::Load(slides_[index], scalePercent);
+        const std::wstring mask = index < static_cast<int>(masks_.size()) ? masks_[index] : std::wstring();
+        auto art = LoadSlideArt(slides_[index], mask, scalePercent);
         if (art) {
             Gdiplus::Graphics g(mem);
             g.SetSmoothingMode(Gdiplus::SmoothingModeHighQuality);

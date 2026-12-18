@@ -23,7 +23,7 @@ void ConfirmPage::Enter() {
     // FR-014: close button, Esc and Alt+F4 leave at once. No confirmation dialog.
     w_.SetCloseHandler([this] { result_ = Result::Cancel; });
     w_.SetCloseEnabled(true);
-    w_.SetCaptionTheme(false);  // uninstall confirm uses the old dark hero art
+    w_.SetCaptionTheme(true);  // light cloud confirm page uses the installer caption theme
     w_.ShowPage(InstallerWindow::Page::Welcome);
 }
 
@@ -85,7 +85,7 @@ void UninstallProgressPage::Attach() {
     w_.SetNotifyHandler(nullptr);
     // Closing is disabled while uninstalling; the done page takes over once the bar reaches 100 %.
     w_.SetCloseHandler(nullptr);
-    w_.SetCaptionTheme(false);  // uninstall progress uses the old dark hero art
+    w_.SetCaptionTheme(true);  // progress page uses the light cloud background
     w_.ShowPage(InstallerWindow::Page::Progress);
     w_.SetCloseEnabled(false);
     if (auto* bar = Bar(w_)) {
@@ -166,6 +166,10 @@ bool DonePage::FeedbackWanted() const {
 
 void DonePage::Enter() {
     closed_ = false;
+    if (auto* brand = w_.Find<CControlUI>(L"lbl_brand")) {
+        const std::wstring& name = App::Get().BrandName();
+        if (!name.empty()) brand->SetText(name.c_str());
+    }
     if (auto* chk = w_.Find<COptionUI>(L"chk_feedback")) {
         chk->Selected(true, false);  // every run starts opted in
         chk->SetVisible(feedbackEnabled_);

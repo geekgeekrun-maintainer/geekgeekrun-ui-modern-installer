@@ -4,7 +4,7 @@
 <Window>
 <Container name="page_finish">
   <ScaledImage name="finish_bg" image="images/finish_bg.jpg" />
-  <AlphaImage name="finish_icon" image="images/finish_icon.png" float="true" pos="113,122,302,311" />
+  <AlphaImage name="finish_icon" image="images/finish_icon.jpg" mask="images/finish_icon_mask.png" float="true" pos="113,122,302,311" />
   <AlphaImage name="finish_check" image="images/finish_check.png" float="true" pos="260,260,315,315" />
   <GText name="lbl_done" font="9" textcolor="#FF19373B" align="left" valign="top" float="true"
          pos="380,152,740,190" resourcetext="true" text="finish.done" accname="@text" />

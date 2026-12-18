@@ -76,7 +76,7 @@ public static class UnTestMouse {
     }
     function script:Walk-ToProgress($w) {
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-        Find-UiaElement $w '期待再见!' -TimeoutSec 10 | Out-Null
+        Find-UiaElement $w '*感谢你的陪伴*' -Like -TimeoutSec 10 | Out-Null
     }
     function script:Open-ClearDialog($w) {
         Invoke-UiaElement (Find-UiaElement $w '保留所有程序配置、职位数据及缓存 (K)')
@@ -148,7 +148,7 @@ Describe 'Confirm page' {
             [UnTestMouse]::Cursor() | Should -Be 'HAND' -Because $name
         }
         Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-        Find-UiaElement $w '期待再见!' -TimeoutSec 10 | Out-Null
+        Find-UiaElement $w '*感谢你的陪伴*' -Like -TimeoutSec 10 | Out-Null
         Hover (Find-UiaElement $w '关闭')   # disabled while the uninstall runs
         [UnTestMouse]::Cursor() | Should -Be 'NO'
     }
@@ -200,13 +200,15 @@ Describe 'Uninstall flow' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
         Walk-ToProgress $w
-        Find-UiaElement $w '期待再见!' | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '*感谢你的陪伴*' -Like | Should -Not -BeNullOrEmpty
         Find-UiaElement $w '下一步(N)' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
         Find-UiaElement $w '不能满足我的需求' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
         Find-UiaElement $w '联系方式' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
         Find-UiaElement $w '正在删除文件(*%)' -Like -TimeoutSec 10 | Should -Not -BeNullOrEmpty
         $close = Wait-Done $w
-        Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w 'ABCD' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '甲乙丙丁' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '卸载成功，祝你顺利' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
 
@@ -412,7 +414,9 @@ Describe 'Uninstall flow' {
         Find-UiaElement $w '下一步(N)' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
         # The bar completes by itself; no Next exists and none is clicked.
         $close = Wait-Done $w
-        Find-UiaElement $w 'ABCD 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w 'ABCD' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '甲乙丙丁' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+        Find-UiaElement $w '卸载成功，祝你顺利' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
         Invoke-UiaElement $close
         $p.WaitForExit(10000) | Should -BeTrue
     }

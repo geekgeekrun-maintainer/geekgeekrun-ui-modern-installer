@@ -61,12 +61,14 @@ Describe 'Pre-uninstall product command' {
             $un = Start-Uninstaller $target
             $w = Get-InstallerWindowElement -Process $un
             Invoke-UiaElement (Find-UiaElement $w '开始卸载(U)')
-            Find-UiaElement $w '期待再见!' -TimeoutSec 10 | Out-Null   # the placeholder page is on screen
+            Find-UiaElement $w '*感谢你的陪伴*' -Like -TimeoutSec 10 | Out-Null   # the placeholder page is on screen
             # The pre-uninstall command ignores the quit flag, so the installer's timeout runs taskkill.
             Wait-Until { $product.Refresh(); $product.HasExited } -TimeoutSec 20 -Message 'product stopped before deletion'
             Find-UiaElement $w 'GeekGeekRun 正在运行' -TimeoutSec 1 -Optional | Should -BeNullOrEmpty
             $close = Find-UiaElement $w '关闭(C)' -TimeoutSec 90
-            Find-UiaElement $w 'GeekGeekRun 已卸载成功' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+            Find-UiaElement $w 'GeekGeekRun' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+            Find-UiaElement $w '牛人快跑' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
+            Find-UiaElement $w '卸载成功，祝你顺利' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
             Invoke-UiaElement $close
             $un.WaitForExit(15000) | Should -BeTrue
             Join-Path $target 'abcd.exe' | Should -Not -Exist
