@@ -9,6 +9,7 @@
   <Text id="welcome.browse_title" value="Choose install location" />
   <Text id="welcome.shortcut" value="&amp;Desktop shortcut" />
   <Text id="welcome.clean" value="Perform a clean install (&amp;C)" />
+  <Text id="welcome.clean_confirm_body" value="Are you sure you want to clear the settings, job data, and cache kept from the previous installation?" />
   <Text id="welcome.install" value="&amp;Install" />
 
   <!-- Install range (plugin contract 2.2.0): only shown when NSIS asks for the selector. -->

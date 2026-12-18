@@ -9,6 +9,7 @@
   <Text id="welcome.browse_title" value="选择安装位置" />
   <Text id="welcome.shortcut" value="创建桌面快捷方式(&amp;D)" />
   <Text id="welcome.clean" value="进行干净安装(&amp;C)" />
+  <Text id="welcome.clean_confirm_body" value="你确定要清除本程序的较旧安装保留的配置、职位数据和缓存吗？" />
   <Text id="welcome.install" value="开始安装(&amp;I)" />
 
   <!-- 安装范围（插件契约 2.2.0）：只有 NSIS 要求时才显示这个选择行。 -->

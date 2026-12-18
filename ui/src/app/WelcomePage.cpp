@@ -427,7 +427,7 @@ bool WelcomePage::TryClearPendingRebootDeletes(const std::wstring& path) const {
 bool WelcomePage::AskClean() {
     DialogSpec spec;
     spec.title = LangText(L"un.clear.title");
-    spec.body = LangText(L"un.clear.body1");
+    spec.body = LangText(L"welcome.clean_confirm_body");
     spec.buttons = {LangText(L"un.clear.confirm"), LangText(L"un.clear.cancel")};
     spec.defaultIndex = 1;  // Cancel: the safe action is the primary / Enter button
     spec.cancelIndex = 1;   // Esc, the dialog's close button, the window's close button
