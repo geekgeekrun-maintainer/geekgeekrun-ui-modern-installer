@@ -102,6 +102,14 @@ if ('smoke' -notin $Skip) {
             if ($LASTEXITCODE) { throw "build of $name failed" }
         }
     }
+    $analyticsExe = Join-Path $root 'dist\setup-hooks-analytics.exe'
+    if ($Rebuild -or (Test-StaleInstaller $analyticsExe)) {
+        if (-not $Rebuild -and (Test-Path $analyticsExe)) { Write-Host 'stale: setup-hooks-analytics.exe is older than its inputs' }
+        Step 'Building setup-hooks-analytics.exe'
+        & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -InstallerOnly -NoBaseline -SkipTests -Sign:$Sign -TestHooks `
+            -ProductConfig (Join-Path $root 'tests\fixtures\product\analytics.json') -OutName setup-hooks-analytics.exe
+        if ($LASTEXITCODE) { throw 'build of setup-hooks-analytics.exe failed' }
+    }
     $pesterPaths += Join-Path $root 'tests\smoke'
 }
 

@@ -198,6 +198,14 @@ Var DuiHookInstDir    ; uninstaller: install_dir from the install record
   !endif
 
   ${If} $DuiHookDecision == "abort"
+    !ifdef GTAG_MEASUREMENT_ID
+    !ifndef __UNINSTALL__
+      StrCpy $DuiAnalyticsFailureReason "hook_abort"
+      ${If} $DuiHookStatus == "timeout"
+        StrCpy $DuiAnalyticsFailureReason "hook_timeout"
+      ${EndIf}
+    !endif
+    !endif
     !if "${_DH_KIND}" == "section"
       ; Install: .onInstFailed rolls back; uninstall: un.onUninstFailed (no rollback). FR-017
       ${IfNot} ${Silent}

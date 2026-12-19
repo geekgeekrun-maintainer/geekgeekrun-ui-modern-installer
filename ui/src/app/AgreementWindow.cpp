@@ -18,6 +18,7 @@
 #include "core/AgreementPage.h"
 #include "core/Scale.h"
 #include "dpi/DpiController.h"
+#include "plugin/Analytics.h"
 #include "plugin/App.h"
 
 namespace dui {
@@ -163,7 +164,13 @@ AgreementWindow::Result AgreementWindow::Run(HWND owner) {
     std::error_code cleanupError;
     std::filesystem::remove_all(AgreementDir(pluginDir_), cleanupError);
     DeleteFileW((pluginDir_ + L"\\agreement.html").c_str());  // a page written by an older build
-    return result_ == Result::None ? Result::Declined : result_;
+    const Result finalResult = result_ == Result::None ? Result::Declined : result_;
+    if (finalResult == Result::Accepted) {
+        analytics::Track(L"installer_agreement_accepted", {{L"install_scope", App::Get().GetInstallScope()}});
+    } else if (finalResult == Result::Declined) {
+        analytics::Track(L"installer_agreement_declined", {{L"install_scope", App::Get().GetInstallScope()}});
+    }
+    return finalResult;
 }
 
 bool AgreementWindow::WritePage() {
@@ -312,10 +319,16 @@ void AgreementWindow::OnAgree() {
         return;
     }
     checking_ = true;
-    pane_->Check([this](bool ok) {
+    pane_->Check([this](int missing) {
         checking_ = false;
-        Log(L"agreement: check -> %d", ok ? 1 : 0);
-        if (ok) result_ = Result::Accepted;
+        Log(L"agreement: check -> %d", missing);
+        if (missing == 0) {
+            result_ = Result::Accepted;
+        } else if (missing > 0) {
+            analytics::Track(L"installer_agreement_read_not_finished",
+                             {{L"install_scope", App::Get().GetInstallScope()},
+                              {L"unchecked_count", std::to_wstring(missing)}});
+        }
     });
 }
 

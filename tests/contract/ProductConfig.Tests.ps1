@@ -44,3 +44,32 @@ Describe 'Product config -> NSIS defines' {
         $script:defines | Should -Match '!define PRODUCT_PRE_UNINSTALL_TIMEOUT_MS 1500'
     }
 }
+
+Describe 'Analytics product config' {
+    BeforeAll {
+        $script:analyticsFixture = Join-Path $PSScriptRoot '..\fixtures\product\analytics.json'
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $script:build -ProductConfig $script:analyticsFixture `
+            -InstallerOnly -NoBaseline -OutName setup-product-analytics-test.exe | Out-Host
+        if ($LASTEXITCODE) { throw "analytics product-config build failed ($LASTEXITCODE)" }
+        $script:analyticsDefines = Get-Content -LiteralPath $script:definesFile -Raw -Encoding utf8
+    }
+
+    It 'writes the gtag measurement_id and api_secret defines' {
+        $script:analyticsDefines | Should -Match ([regex]::Escape('!define GTAG_MEASUREMENT_ID "test-measurement-id"'))
+        $script:analyticsDefines | Should -Match ([regex]::Escape('!define GTAG_API_SECRET "test-api-secret"'))
+    }
+
+    It 'rejects a config that provides only one of the two gtag fields' {
+        $cfg = Get-Content -LiteralPath $script:analyticsFixture -Raw -Encoding utf8 | ConvertFrom-Json
+        $cfg.gtagApiSecret = ''
+        $bad = Join-Path ([IO.Path]::GetTempPath()) ('analytics-bad-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.json')
+        try {
+            $cfg | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $bad -Encoding utf8
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $script:build -ProductConfig $bad `
+                -InstallerOnly -NoBaseline -OutName setup-product-bad.exe *> $null
+            $LASTEXITCODE | Should -Not -Be 0
+        } finally {
+            Remove-Item -LiteralPath $bad -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

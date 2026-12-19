@@ -1,7 +1,7 @@
-<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs), and the 3.1.0 clean-install option (SetCleanInstallAvailable + GetCleanInstall). Implemented by DuiInstaller.dll 3.5.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
-# Contract: DuiInstaller 插件（v3.5.0）
+<!-- Published copy of specs/001-modern-installer-ui/contracts/plugin-contract.md (T083) plus the 1.1.0 additions of specs/002-modern-uninstaller-ui/contracts/plugin-contract-delta.md and the 1.2.0 additions of specs/003-lifecycle-hooks/contracts/plugin-contract-delta.md, the 2.0.0 change (desktop shortcut on the welcome page, readme / website options on the finish page), the 2.1.0 `agreement` callback, the 2.2.0 install-scope exports, the 2.3.0 running-product check, the 2.4.0 finish-close action, the 2.5.0 lock diagnostics, the 2.6.0 pending-reboot-delete cleanup, and the 3.0.0 uninstaller changes (auto-advance, no survey, feedback + WaitMs), and the 3.1.0 clean-install option (SetCleanInstallAvailable + GetCleanInstall). Implemented by DuiInstaller.dll 3.6.0 (ui/src/plugin/exports.cpp). Keep them in sync. -->
+# Contract: DuiInstaller 插件（v3.6.0）
 
-**Status**: Implemented (DuiInstaller.dll 3.5.0)，正式文档（Constitution 原则 II）
+**Status**: Implemented (DuiInstaller.dll 3.6.0)，正式文档（Constitution 原则 II）
 **Plugin**: `DuiInstaller.dll`，Win32 x86 Unicode，`/MT` 静态链接，NSIS 3.13 插件 API
 
 ## 通用约定
@@ -388,3 +388,21 @@ specs/008-uninstaller-retention-feedback 移除了卸载调查表单与“下一
 - NSIS 在安装区段先完成旧版本清理，再在 `$CleanInstall=1` 时删除产品清理目录（模板 `~/.abcd-installer`，geekgeekrun `~/.geekgeekrun`），随后继续解压与写入主流程；卸载器“不保留配置”时也删除同一目录。
 - 测试构建（`TEST_HOOKS`）可用 `ABCD_CLEAN_DIR` 重定向产品清理目录，未设置时回退到 `GGR_FLAG_DIR` 作为测试替身。
 - `GetVersion` 返回 `3.5.0`。
+
+## v3.6.0：安装/卸载程序 GA4 埋点上报（只新增）
+
+新增 4 个导出，不改变已有函数签名、返回值与压栈顺序。事件与参数契约见
+[specs/021-installer-analytics/contracts/analytics-events.md](../specs/021-installer-analytics/contracts/analytics-events.md)。
+
+| 函数 | 时机 | 输入 | 输出 |
+|------|------|------|------|
+| `InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installType> <testHooks>` | 任意线程、`Init`/`InitUninstaller` 之前 | 构建期注入的 GA4 配置、应用版本/提交、`install_type`（`fresh`/`upgrade`）、测试钩子开关（仅 `TEST_HOOKS` 构建为 `1`） | `ok` \| `error`（缺配置或 `MachineGuid` 读取失败时返回 `error`，后续上报为空操作） |
+| `SetAnalyticsMode <modern\|native\|silent>` | 任意线程，上报前 | 当前界面模式；Modern 初始化失败回退 Native 时更新 | 无 |
+| `TrackEvent <name> <params>` | 任意线程 | 事件名必须属于契约白名单；`<params>` 为 `key=value;key=value` 扁平列表，仅接受契约白名单键（字符串/非负整数）；未知事件、未知键（如 `install_dir`）、非法值返回 `error` 且不发送 | `ok` \| `error` |
+| `FlushAnalytics <timeoutMs>` | 任意线程，退出前 | 等待内存队列发送完成的最长毫秒数 | 无 |
+
+- `testHooks=1` 时（仅 NSIS `TEST_HOOKS` 构建）允许 `DUI_GTAG_RECORD`（追加 `url=` / `body=` 记录行）与
+  `DUI_GTAG_ENDPOINT`（覆盖上报端点）；生产构建传 `0`，忽略这两个环境变量。
+- 测试构建不落盘、不打开浏览器、不启动产品；生产路径不创建任何临时上报文件。
+- 上报失败/离线/超时静默丢弃，不阻塞安装/卸载，不改变退出码。
+- `GetVersion` 返回 `3.6.0`。

@@ -66,19 +66,23 @@ public:
         }
     }
 
-    void Check(std::function<void(bool)> done) override {
-        bool ok = false;
+    void Check(std::function<void(int)> done) override {
+        int missing = -1;
         if (ready_ && browser_) {
             if (IDispatch* window = browser_->GetHtmlWindow()) {
                 VARIANT result;
                 VariantInit(&result);
-                if (SUCCEEDED(CWebBrowserUI::InvokeMethod(window, const_cast<LPOLESTR>(L"checkAgreement"), &result, nullptr, 0)))
-                    ok = result.vt == VT_BOOL && result.boolVal == VARIANT_TRUE;
+                if (SUCCEEDED(CWebBrowserUI::InvokeMethod(window, const_cast<LPOLESTR>(L"checkAgreement"), &result, nullptr, 0))) {
+                    if (result.vt == VT_I4 || result.vt == VT_UI4) missing = static_cast<int>(result.lVal);
+                    else if (result.vt == VT_I2) missing = result.iVal;
+                    else if (result.vt == VT_R8) missing = static_cast<int>(result.dblVal);
+                    else if (result.vt == VT_BOOL) missing = result.boolVal == VARIANT_TRUE ? 0 : -1;
+                }
                 VariantClear(&result);
                 window->Release();
             }
         }
-        done(ok);
+        done(missing);
     }
 
     // CWebBrowserEventHandler

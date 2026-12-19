@@ -13,6 +13,11 @@ Target x86-unicode
 !ifdef PRODUCT_DEFS
   !include "${PRODUCT_DEFS}"
 !endif
+; Classic MUI2 baseline has no plug-in: strip analytics defines so it stays a pure size baseline.
+!ifdef BASELINE
+  !undef GTAG_MEASUREMENT_ID
+  !undef GTAG_API_SECRET
+!endif
 
 !ifndef PRODUCT_NAME
   !define PRODUCT_NAME "ABCD"
@@ -61,6 +66,16 @@ Target x86-unicode
 !endif
 !ifndef PRODUCT_COPYRIGHT
   !define PRODUCT_COPYRIGHT "${PRODUCT_PUBLISHER}"
+!endif
+!ifdef PRODUCT_COMMIT
+  !define DUI_ANALYTICS_BUILD_HASH "${PRODUCT_COMMIT}"
+!else
+  !define DUI_ANALYTICS_BUILD_HASH ""
+!endif
+!ifdef TEST_HOOKS
+  !define DUI_ANALYTICS_TEST_HOOKS "1"
+!else
+  !define DUI_ANALYTICS_TEST_HOOKS "0"
 !endif
 ; The uninstall key is named after the product GUID when one is given: that is the identity the old
 ; electron-builder package registered under, so an upgrade keeps the same Control Panel entry.
@@ -136,6 +151,15 @@ ${UnStrRep}
 !include x64.nsh
 !include nsDialogs.nsh
 Var DuiNativeUi   ; "1" = native NSIS wizard (USE_NSIS_NATIVE_UI=1 or modern UI init failed)
+!ifdef GTAG_MEASUREMENT_ID
+Var DuiAnalyticsStarted
+Var DuiAnalyticsCompleted
+Var DuiAnalyticsCancelled
+Var DuiAnalyticsFailureReason
+Var DuiAnalyticsScopeTmp
+Var DuiAnalyticsCleanTmp
+Var DuiNativeStage
+!endif
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
 !include "include\Preflight.nsh"
@@ -191,6 +215,7 @@ Var DuiNativeUi   ; "1" = native NSIS wizard (USE_NSIS_NATIVE_UI=1 or modern UI 
   !define MUI_WELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\assets\native-wizard-placeholder.bmp"
   !define MUI_UNWELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}\assets\native-wizard-placeholder.bmp"
   !define MUI_CUSTOMFUNCTION_GUIINIT DuiOnGUIInit
+  !define MUI_CUSTOMFUNCTION_ABORT DuiOnUserAbort
   !define MUI_ABORTWARNING
   !define MUI_ABORTWARNING_CANCEL_DEFAULT
   !define MUI_ABORTWARNING_TEXT "$(native.exit.confirm)"
@@ -320,6 +345,69 @@ Var NativeKeepCheck
   !insertmacro DuiHookHandlers   ; the packager's handler functions (HOOK_<name>_HANDLER)
 !endif
 
+!ifdef GTAG_MEASUREMENT_ID
+!macro DuiAnalyticsTrack NAME PARAMS
+  Push $0
+  DuiInstaller::TrackEvent "${NAME}" "${PARAMS}"
+  Pop $0
+  Pop $0
+!macroend
+
+Function DuiAnalyticsScope
+  StrCpy $DuiAnalyticsScopeTmp "current"
+  ${If} $InstallScope == "machine"
+    StrCpy $DuiAnalyticsScopeTmp "all"
+  ${EndIf}
+FunctionEnd
+
+Function un.DuiAnalyticsScope
+  StrCpy $DuiAnalyticsScopeTmp "current"
+  ${If} $InstallScope == "machine"
+    StrCpy $DuiAnalyticsScopeTmp "all"
+  ${EndIf}
+FunctionEnd
+
+Function un.DuiAnalyticsClean
+  StrCpy $DuiAnalyticsCleanTmp "0"
+  ${If} $KeepConfig == "0"
+    StrCpy $DuiAnalyticsCleanTmp "1"
+  ${EndIf}
+FunctionEnd
+
+Function DuiAnalyticsInstallerStarted
+  ${If} $DuiAnalyticsStarted != "1"
+    Call DuiAnalyticsScope
+    !insertmacro DuiAnalyticsTrack "installer_started" "install_scope=$DuiAnalyticsScopeTmp"
+    StrCpy $DuiAnalyticsStarted "1"
+  ${EndIf}
+FunctionEnd
+
+; Preflight failure reports installer_started + installer_install_failed with the detected reasons.
+Function DuiAnalyticsPreflightFailed
+  Call DuiAnalyticsInstallerStarted
+  Call DuiAnalyticsScope
+  !insertmacro DuiAnalyticsTrack "installer_install_failed" "install_scope=$DuiAnalyticsScopeTmp;clean_install=0;failure_reason=$DuiPreflightReason"
+  DuiInstaller::FlushAnalytics 1500
+FunctionEnd
+!endif
+
+!ifndef BASELINE
+; Native NSIS wizard cancel: MUI2 calls this only after the user confirmed the abort warning.
+Function DuiOnUserAbort
+  !ifdef GTAG_MEASUREMENT_ID
+    ${If} $DuiNativeUi == "1"
+    ${AndIfNot} ${Silent}
+    ${AndIf} $DuiAnalyticsCompleted != "1"
+    ${AndIf} $DuiAnalyticsCancelled != "1"
+      Call DuiAnalyticsScope
+      !insertmacro DuiAnalyticsTrack "installer_cancelled" "install_scope=$DuiAnalyticsScopeTmp;clean_install=$CleanInstall;cancel_stage=$DuiNativeStage"
+      StrCpy $DuiAnalyticsCancelled "1"
+      DuiInstaller::FlushAnalytics 1500
+    ${EndIf}
+  !endif
+FunctionEnd
+!endif
+
 ; --- Callbacks ---------------------------------------------------------------------------------------
 Function .onInit
   ; Native NSIS wizard override: USE_NSIS_NATIVE_UI=1 (also used when the modern UI fails to initialise).
@@ -357,6 +445,28 @@ Function .onInit
   ; Scope, elevation, legacy detection and the locked-path check. May Quit (FR-004, FR-032).
   ; Sets $InstallScope, $UninstRoot and the shell context, so nothing below needs a compile-time mode.
   Call DuiScopeInit
+  !ifdef GTAG_MEASUREMENT_ID
+    StrCpy $DuiAnalyticsStarted "0"
+    StrCpy $DuiAnalyticsCompleted "0"
+    StrCpy $DuiAnalyticsCancelled "0"
+    StrCpy $DuiAnalyticsFailureReason "unknown"
+    StrCpy $DuiNativeStage "welcome"
+    Push $0
+    StrCpy $0 "fresh"
+    ${If} $LegacyFound == "1"
+      StrCpy $0 "upgrade"
+    ${EndIf}
+    DuiInstaller::InitAnalytics "${GTAG_MEASUREMENT_ID}" "${GTAG_API_SECRET}" "${PRODUCT_VERSION}" "${DUI_ANALYTICS_BUILD_HASH}" "$0" "${DUI_ANALYTICS_TEST_HOOKS}"
+    Pop $0
+    Pop $0
+    ${If} ${Silent}
+      DuiInstaller::SetAnalyticsMode "silent"
+    ${ElseIf} $DuiNativeUi == "1"
+      DuiInstaller::SetAnalyticsMode "native"
+    ${Else}
+      DuiInstaller::SetAnalyticsMode "modern"
+    ${EndIf}
+  !endif
   ; System requirements (specs/005-preflight-checks), before the hooks run and before the UI plug-in is loaded.
   ; With a UI the check runs at the start of .onGUIInit instead: NSIS only switches to the language chosen here
   ; ($LANGUAGE, /LANG=) after .onInit returns, and the native box must be in that language. Silent installs never
@@ -416,6 +526,9 @@ FunctionEnd
 Function DuiOnGUIInit
   Call DuiPreflight   ; native box + exit code 3 when the system requirements are not met; the UI is never loaded
   ${If} $DuiNativeUi == "1"
+    !ifdef GTAG_MEASUREMENT_ID
+      DuiInstaller::SetAnalyticsMode "native"
+    !endif
     Call DuiPrepareNativeWizardBitmap
     Return
   ${EndIf}
@@ -423,6 +536,9 @@ Function DuiOnGUIInit
     ReadEnvStr $0 ABCD_FORCE_UI_FAIL
     ${If} $0 == "1"
       StrCpy $DuiNativeUi "1"
+      !ifdef GTAG_MEASUREMENT_ID
+        DuiInstaller::SetAnalyticsMode "native"
+      !endif
       Call DuiPrepareNativeWizardBitmap
       Return
     ${EndIf}
@@ -432,6 +548,9 @@ Function DuiOnGUIInit
   ${If} $0 != "ok"
     ; Modern UI failed to initialise: fall back to the native NSIS wizard instead of aborting.
     StrCpy $DuiNativeUi "1"
+    !ifdef GTAG_MEASUREMENT_ID
+      DuiInstaller::SetAnalyticsMode "native"
+    !endif
     Call DuiPrepareNativeWizardBitmap
     Return
   ${EndIf}
@@ -487,13 +606,20 @@ Function WelcomeCreate
           DuiInstaller::SetScopeSelector 1 "current"
         ${EndIf}
       ${Else}
-        DuiInstaller::SetScopeSelector 0 "current"
+        ${If} $InstallScope == "machine"
+          DuiInstaller::SetScopeSelector 0 "all"
+        ${Else}
+          DuiInstaller::SetScopeSelector 0 "current"
+        ${EndIf}
       ${EndIf}
       StrCpy $CleanInstallAvailable "0"
       ${If} ${FileExists} "$CleanDataDir\*.*"
         StrCpy $CleanInstallAvailable "1"
       ${EndIf}
       DuiInstaller::SetCleanInstallAvailable $CleanInstallAvailable
+    !endif
+    !ifdef GTAG_MEASUREMENT_ID
+      Call DuiAnalyticsInstallerStarted
     !endif
     DuiInstaller::ShowWelcome
     Pop $0                ; next | cancel
@@ -542,6 +668,9 @@ Function NativeWelcomeSkip
   ${If} $DuiNativeUi != "1"
     Abort
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    StrCpy $DuiNativeStage "welcome"
+  !endif
 FunctionEnd
 
 Function NativeWelcomeShow
@@ -549,6 +678,9 @@ Function NativeWelcomeShow
     ; First page: the Back button must not be clickable; hide it.
     GetDlgItem $0 $HWNDPARENT 3
     ShowWindow $0 ${SW_HIDE}
+    !ifdef GTAG_MEASUREMENT_ID
+      Call DuiAnalyticsInstallerStarted
+    !endif
   ${EndIf}
 FunctionEnd
 
@@ -556,6 +688,9 @@ Function NativeDirectorySkip
   ${If} $DuiNativeUi != "1"
     Abort
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    StrCpy $DuiNativeStage "directory"
+  !endif
 FunctionEnd
 
 Function NativeDirectoryLeave
@@ -583,6 +718,9 @@ Function NativeOptionsCreate
   ${If} $DuiNativeUi != "1"
     Abort
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    StrCpy $DuiNativeStage "options"
+  !endif
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
@@ -646,6 +784,9 @@ FunctionEnd
 Function NativeFinishShow
   ${If} $DuiNativeUi == "1"
     ; Finish page has no previous step: hide Back.
+    !ifdef GTAG_MEASUREMENT_ID
+      StrCpy $DuiNativeStage "finish"
+    !endif
     GetDlgItem $0 $HWNDPARENT 3
     ShowWindow $0 ${SW_HIDE}
     !ifdef HOOK_finish_shown_CMD
@@ -669,6 +810,10 @@ Function NativeFinishLeave
   ${Else}
     StrCpy $2 "1"
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    Call DuiAnalyticsScope
+    !insertmacro DuiAnalyticsTrack "installer_finish_clicked" "finish_action=$0;open_website=$2;install_scope=$DuiAnalyticsScopeTmp"
+  !endif
   ${DuiHookSetFinish} $0 0 $2
   ${DuiHook} finish_closed
   ${DuiHookSaveState}
@@ -712,6 +857,9 @@ FunctionEnd
 
 Function InstShow
   ${If} $DuiNativeUi == "1"
+    !ifdef GTAG_MEASUREMENT_ID
+      StrCpy $DuiNativeStage "progress"
+    !endif
     !insertmacro MUI_HEADER_TEXT "$(native.progress.title)" "$(native.progress.subtitle)"
   ${Else}
     DuiInstaller::AttachProgress
@@ -729,6 +877,10 @@ Function FinishCreate
   ; specs/011-finish-close-exits: the caption's X exits the installer without any finish-page action;
   ; the website option is ignored even when it is checked.
   ${If} $0 != "close"
+    !ifdef GTAG_MEASUREMENT_ID
+      Call DuiAnalyticsScope
+      !insertmacro DuiAnalyticsTrack "installer_finish_clicked" "finish_action=$0;open_website=$2;install_scope=$DuiAnalyticsScopeTmp"
+    !endif
     ; Hook point 6: before the launch / website, so a hook can prepare the product's first run (research R1).
     ${DuiHookSetFinish} $0 $1 $2
     ${DuiHook} finish_closed
@@ -771,9 +923,16 @@ Function .onInstSuccess
   !ifdef TEST_HOOKS
     Call WritePluginsDirListing
   !endif
+  !ifdef GTAG_MEASUREMENT_ID
+    DuiInstaller::FlushAnalytics 1500
+  !endif
 FunctionEnd
 
 Function .onInstFailed
+  !ifdef GTAG_MEASUREMENT_ID
+    Call DuiAnalyticsScope
+    !insertmacro DuiAnalyticsTrack "installer_install_failed" "install_scope=$DuiAnalyticsScopeTmp;clean_install=$CleanInstall;failure_reason=$DuiAnalyticsFailureReason"
+  !endif
   ; Rollback: remove exactly what dui-install.log recorded (research R8). Files that existed before and
   ; were not overwritten, and any user files, are left untouched. Does not need uninstall.exe, which is
   ; only written after the payload (see the Install section).
@@ -824,6 +983,9 @@ Function .onInstFailed
         MessageBox MB_OK|MB_ICONSTOP "$(err.legacy)" /SD IDOK
       ${EndIf}
     ${EndIf}
+  !endif
+  !ifdef GTAG_MEASUREMENT_ID
+    DuiInstaller::FlushAnalytics 1500
   !endif
   Quit
 FunctionEnd
@@ -1245,6 +1407,9 @@ Section "Install" SEC_INSTALL
   ${If} $DuiNativeUi == "1"
     SetAutoClose true
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    Call DuiAnalyticsInstallerStarted
+  !endif
   ${If} ${Silent}
     ${DuiHook} before_progress   ; hook point 1 in silent mode (FR-023): nothing written yet
   !ifndef BASELINE
@@ -1371,6 +1536,11 @@ Section "Install" SEC_INSTALL
     ${EndIf}
   ${EndIf}
   FileClose $DuiLog
+  !ifdef GTAG_MEASUREMENT_ID
+    Call DuiAnalyticsScope
+    !insertmacro DuiAnalyticsTrack "installer_install_completed" "install_scope=$DuiAnalyticsScopeTmp;clean_install=$CleanInstall"
+    StrCpy $DuiAnalyticsCompleted "1"
+  !endif
 SectionEnd
 
 ; --- Uninstall ---------------------------------------------------------------------------------------
@@ -1386,6 +1556,19 @@ Function un.onInit
   Call un.DuiScopeRead
   Call un.DuiScopeEnsureElevated   ; machine-level only; may Quit (exit code 4)
   Call un.DuiScopeApply
+  !ifdef GTAG_MEASUREMENT_ID
+    Push $0
+    DuiInstaller::InitAnalytics "${GTAG_MEASUREMENT_ID}" "${GTAG_API_SECRET}" "${PRODUCT_VERSION}" "${DUI_ANALYTICS_BUILD_HASH}" "" "${DUI_ANALYTICS_TEST_HOOKS}"
+    Pop $0
+    Pop $0
+    ${If} ${Silent}
+      DuiInstaller::SetAnalyticsMode "silent"
+    ${ElseIf} $DuiNativeUi == "1"
+      DuiInstaller::SetAnalyticsMode "native"
+    ${Else}
+      DuiInstaller::SetAnalyticsMode "modern"
+    ${EndIf}
+  !endif
   ; The product is stopped in the Uninstall section, after hook point 7 and before anything is deleted.
   StrCpy $KeepConfig "1"
   StrCpy $DuiTombstone ""
@@ -1407,6 +1590,9 @@ FunctionEnd
 
 Function un.DuiOnGUIInit
   ${If} $DuiNativeUi == "1"
+    !ifdef GTAG_MEASUREMENT_ID
+      DuiInstaller::SetAnalyticsMode "native"
+    !endif
     Call un.DuiPrepareNativeWizardBitmap
     Return
   ${EndIf}
@@ -1414,6 +1600,9 @@ Function un.DuiOnGUIInit
     ReadEnvStr $0 ABCD_FORCE_UI_FAIL
     ${If} $0 == "1"
       StrCpy $DuiNativeUi "1"
+      !ifdef GTAG_MEASUREMENT_ID
+        DuiInstaller::SetAnalyticsMode "native"
+      !endif
       Call un.DuiPrepareNativeWizardBitmap
       Return
     ${EndIf}
@@ -1423,6 +1612,9 @@ Function un.DuiOnGUIInit
   ${If} $0 != "ok"
     ; Modern UI failed to initialise: fall back to the native NSIS wizard instead of aborting.
     StrCpy $DuiNativeUi "1"
+    !ifdef GTAG_MEASUREMENT_ID
+      DuiInstaller::SetAnalyticsMode "native"
+    !endif
     Call un.DuiPrepareNativeWizardBitmap
     Return
   ${EndIf}
@@ -1620,6 +1812,11 @@ Function un.NativeDoneLeave
       StrCpy $UninstallFeedback "1"
     ${EndIf}
   !endif
+  !ifdef GTAG_MEASUREMENT_ID
+    Call un.DuiAnalyticsScope
+    Call un.DuiAnalyticsClean
+    !insertmacro DuiAnalyticsTrack "uninstaller_feedback_clicked" "install_scope=$DuiAnalyticsScopeTmp;clean_uninstall=$DuiAnalyticsCleanTmp;feedback_checked=$UninstallFeedback"
+  !endif
   ${DuiHook} un_done_closed
 FunctionEnd
 
@@ -1646,6 +1843,11 @@ Function un.DoneCreate
   DuiInstaller::ShowUninstallDone
   DuiInstaller::GetUninstallFeedback
   Pop $UninstallFeedback
+  !ifdef GTAG_MEASUREMENT_ID
+    Call un.DuiAnalyticsScope
+    Call un.DuiAnalyticsClean
+    !insertmacro DuiAnalyticsTrack "uninstaller_feedback_clicked" "install_scope=$DuiAnalyticsScopeTmp;clean_uninstall=$DuiAnalyticsCleanTmp;feedback_checked=$UninstallFeedback"
+  !endif
   ${DuiHook} un_done_closed      ; hook point 12, before the window closes and the web page opens
   DuiInstaller::Close
   ; The compile-time switch also protects products without a feedback URL: GetUninstallFeedback defaults to 1.
@@ -1670,6 +1872,9 @@ Function un.onUninstSuccess
     ${DuiHook} un_done_shown     ; hook points 11 and 12 in silent mode (FR-023)
     ${DuiHook} un_done_closed
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    DuiInstaller::FlushAnalytics 1500
+  !endif
   ; The Uninstall section deletes the installed copy itself, and that only works while this process
   ; runs from the %TEMP% copy - so nothing is needed here. Kept as a backstop for an abort path that
   ; skips the section: the file cannot be removed while it is the running image, hence the reboot
@@ -1720,6 +1925,10 @@ Section "Uninstall"
   ${DuiUnStage} un.stage.config
   ${DuiUnProgress} 95
   ${If} $KeepConfig == "0"
+    !ifdef GTAG_MEASUREMENT_ID
+      Call un.DuiAnalyticsScope
+      !insertmacro DuiAnalyticsTrack "uninstaller_cleared_config" "install_scope=$DuiAnalyticsScopeTmp;clean_uninstall=1"
+    !endif
     ; The data directories belong to the current user even for a machine install, where $APPDATA
     ; would otherwise resolve to ProgramData.
     SetShellVarContext current
@@ -1776,5 +1985,20 @@ Section "Uninstall"
       RMDir /r "$DuiTombstone"
     ${EndIf}
   ${EndIf}
+  !ifdef GTAG_MEASUREMENT_ID
+    Call un.DuiAnalyticsScope
+    Call un.DuiAnalyticsClean
+    !insertmacro DuiAnalyticsTrack "uninstaller_completed" "install_scope=$DuiAnalyticsScopeTmp;clean_uninstall=$DuiAnalyticsCleanTmp"
+  !endif
   ${DuiUnProgress} 100
 SectionEnd
+
+!ifdef GTAG_MEASUREMENT_ID
+Function .onGUIEnd
+  DuiInstaller::FlushAnalytics 1500
+FunctionEnd
+
+Function un.onGUIEnd
+  DuiInstaller::FlushAnalytics 1500
+FunctionEnd
+!endif

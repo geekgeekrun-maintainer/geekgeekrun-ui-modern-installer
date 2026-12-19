@@ -27,8 +27,8 @@ public:
     virtual void SetBounds(const RECT& rc) = 0;       // client pixels of the agreement window
     virtual void SetScale(int percent) = 0;           // 100 = 96 DPI; follows DuiLib's scale (research R5)
     virtual void Focus(bool fromStart) = 0;
-    // Calls window.checkAgreement(); `done(false)` when the page is not ready or the call fails.
-    virtual void Check(std::function<void(bool)> done) = 0;
+    // Calls window.checkAgreement(); done(0) = all clauses checked, done(n>0) = n missing, done(-1) on failure/not ready.
+    virtual void Check(std::function<void(int)> done) = 0;
 };
 
 // `host` is the agreement window; `dataDir` the WebView2 user data folder.

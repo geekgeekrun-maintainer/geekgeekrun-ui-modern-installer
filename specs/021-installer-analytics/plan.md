@@ -62,9 +62,8 @@
    不通过 `/D...=` 命令行传递，避免出现在 makensis 命令行/日志。
 4. `installer.nsi` 用 `!ifdef GTAG_MEASUREMENT_ID` 包裹所有上报调用；未定义时不编译任何调用，
    演示/本地构建行为与体积不变。
-5. `build.ps1 -TestHooks` 为插件定义测试编译开关（例如
-   `DuiInstaller` 私有编译定义 `DUI_TEST_HOOKS=1`），只有测试插件响应
-   `DUI_GTAG_ENDPOINT` / `DUI_GTAG_RECORD` 环境变量；生产构建固定使用
+5. `InitAnalytics` 增加 `testHooks` 参数：只有 NSIS `TEST_HOOKS` 构建传 `1`，生产构建传 `0`；
+   测试构建才响应 `DUI_GTAG_ENDPOINT` / `DUI_GTAG_RECORD` 环境变量。生产构建固定使用
    `https://www.google-analytics.com/mp/collect`，忽略端点覆盖，防止被环境变量劫持。
 
 ### D3：client_id 与公共参数对齐 App
@@ -92,9 +91,9 @@
 
 | 导出 | 作用 | 输入/输出 |
 |------|------|-----------|
-| `InitAnalytics <measurementId> <apiSecret>` | 初始化配置、client_id、session_id、计时起点 | `ok` / `error`（缺任一配置或 MachineGuid 失败时 `error`，后续安全 no-op） |
+| `InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installType> <testHooks>` | 初始化配置、client_id、session_id、计时起点；`testHooks=1` 仅测试构建 | `ok` / `error`（缺任一配置或 MachineGuid 失败时 `error`，后续安全 no-op） |
 | `SetAnalyticsMode <modern\|native\|silent>` | 设置/更新当前 `ui_mode`（Modern 初始化失败切 Native 时更新） | 无 |
-| `TrackEvent <name> <paramsJson>` | 追加公共参数并排队发送一条事件；`paramsJson` 为扁平 `key:value` 对象，仅接受契约白名单键/数字/短枚举；`$INSTDIR` / `install_dir` / 任意路径、用户名等非白名单键必须拒绝或忽略 | `ok` / `error`；不阻塞 UI |
+| `TrackEvent <name> <params>` | 追加公共参数并排队发送一条事件；`<params>` 为 `key=value;key=value` 扁平列表，仅接受契约白名单键/数字/短枚举；`$INSTDIR` / `install_dir` / 任意路径、用户名等非白名单键必须拒绝 | `ok` / `error`；不阻塞 UI |
 | `FlushAnalytics <timeoutMs>` | 在退出前等待队列中请求完成（有界，例如 ≤1500ms） | 无 |
 
 - 插件内部维护一个工作线程与内存队列；`TrackEvent` 仅入队，不等待网络。退出路径调用
@@ -139,10 +138,10 @@
 
 ### D7：测试方案
 
-1. **测试构建开关**：`build.ps1 -TestHooks` 同时定义插件测试编译开关；测试用 dummy
-   `measurement_id`/`api_secret`（如 `test-measurement` / `test-secret`）并设置
-   `DUI_GTAG_ENDPOINT=http://127.0.0.1:<port>/mp/collect`（本地 mock HTTP 服务）或
-   `DUI_GTAG_RECORD=<file>` 记录请求 JSON；生产构建不响应这两个变量。
+1. **测试构建开关**：`tests/fixtures/product/analytics.json` 提供 dummy `measurement_id`/`api_secret`，
+   `build.ps1 -TestHooks -ProductConfig ... -OutName setup-hooks-analytics.exe` 构建测试包；测试通过
+   `DUI_GTAG_RECORD=<file>` 记录请求 URL 与 JSON body（`DUI_GTAG_ENDPOINT` 可指向本地 mock HTTP 服务）；
+   生产构建 `testHooks=0`，忽略这两个变量。
 2. **契约测试**：`tests/contract/` 新增 `analytics.nsi` 驱动 `InitAnalytics` /
    `SetAnalyticsMode` / `TrackEvent` / `FlushAnalytics`，验证请求 JSON、公共参数、参数合并、
    非法事件名/配置禁用、无密钥 no-op、`client_id` 算法。

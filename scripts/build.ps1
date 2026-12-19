@@ -173,6 +173,8 @@ $identity = [ordered]@{
     preUninstallArgs      = ''
     preUninstallTimeoutMs = '60000'
     cleanInstallDir       = ''
+    gtagMeasurementId     = ''
+    gtagApiSecret         = ''
     dataDirs              = @()
 }
 # The electron-builder package this installer replaces (installer/include/Legacy.nsh). Empty means
@@ -189,7 +191,7 @@ if ($ProductConfig) {
     foreach ($p in @('name', 'dir', 'exe', 'version', 'publisher', 'description', 'copyright', 'branding',
                      'guid', 'icon', 'uninstallerIcon', 'brandName', 'finishWebsiteUrl', 'uninstallDoneUrl',
                      'buildVersion', 'buildHash', 'preUninstallArgs', 'preUninstallTimeoutMs',
-                     'cleanInstallDir')) {
+                     'cleanInstallDir', 'gtagMeasurementId', 'gtagApiSecret')) {
         if ($cfg.PSObject.Properties.Name -contains $p) { $identity[$p] = [string] $cfg.$p }
     }
     if ($cfg.PSObject.Properties.Name -contains 'dataDirs') {
@@ -215,6 +217,10 @@ if ($ProductConfig) {
     }
 }
 if ($ProductVersion) { $identity.version = $ProductVersion }
+if (($identity.gtagMeasurementId -and -not $identity.gtagApiSecret) -or
+    (-not $identity.gtagMeasurementId -and $identity.gtagApiSecret)) {
+    throw 'gtagMeasurementId and gtagApiSecret must be provided together (or both left empty)'
+}
 if ($identity.version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
     throw "Product version must have 3 or 4 numeric parts: $($identity.version)"
 }
@@ -255,6 +261,10 @@ if ($configPath -or $ProductVersion) {
         @('LEGACY_EXE', $legacy.exe),
         @('LEGACY_OLD_UNINSTALLER', $legacy.oldUninstaller))) {
         if ($item[1]) { $lines += "!define $($item[0]) $(NsisStr $item[1])" }
+    }
+    if ($identity.gtagMeasurementId) {
+        $lines += "!define GTAG_MEASUREMENT_ID $(NsisStr $identity.gtagMeasurementId)"
+        $lines += "!define GTAG_API_SECRET $(NsisStr $identity.gtagApiSecret)"
     }
     if ($identity.cleanInstallDir) {
         # Keep NSIS variables ($PROFILE) unescaped; only escape quotes.

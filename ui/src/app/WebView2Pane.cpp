@@ -134,19 +134,19 @@ public:
             controller_->MoveFocus(fromStart ? COREWEBVIEW2_MOVE_FOCUS_REASON_NEXT : COREWEBVIEW2_MOVE_FOCUS_REASON_PREVIOUS);
     }
 
-    void Check(std::function<void(bool)> done) override {
+    void Check(std::function<void(int)> done) override {
         if (!webview_ || !ready_) {
-            done(false);
+            done(-1);
             return;
         }
         auto alive = alive_;
         const HRESULT hr = webview_->ExecuteScript(
-            L"typeof window.checkAgreement === 'function' && window.checkAgreement() === true",
+            L"typeof window.checkAgreement === 'function' ? Number(window.checkAgreement()) : -1",
             Callback<ICoreWebView2ExecuteScriptCompletedHandler>([alive, done](HRESULT r, LPCWSTR json) -> HRESULT {
-                if (*alive) done(SUCCEEDED(r) && json && wcscmp(json, L"true") == 0);
+                if (*alive) done(SUCCEEDED(r) && json ? _wtoi(json) : -1);
                 return S_OK;
             }).Get());
-        if (FAILED(hr)) done(false);
+        if (FAILED(hr)) done(-1);
     }
 
 private:

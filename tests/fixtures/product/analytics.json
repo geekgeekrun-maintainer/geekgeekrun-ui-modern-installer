@@ -1,0 +1,16 @@
+{
+  "name": "ABCD",
+  "dir": "abcd",
+  "exe": "abcd.exe",
+  "publisher": "ABCD Demo",
+  "description": "ABCD Setup",
+  "copyright": "ABCD Demo",
+  "branding": "ABCD 1.0.0",
+  "brandName": "甲乙丙丁",
+  "finishWebsiteUrl": "https://example.com/",
+  "uninstallDoneUrl": "http://example.com/uninstall-survey",
+  "buildVersion": "42",
+  "buildHash": "50c291029ac809820f45cf4e9d78622bfd1e6488",
+  "gtagMeasurementId": "test-measurement-id",
+  "gtagApiSecret": "test-api-secret"
+}

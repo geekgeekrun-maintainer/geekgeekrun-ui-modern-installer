@@ -15,6 +15,7 @@
 #include "app/SkinResources.h"
 #include "controls/ButtonControls.h"
 #include "core/PathRules.h"
+#include "plugin/Analytics.h"
 #include "plugin/App.h"
 
 namespace dui {
@@ -72,6 +73,7 @@ bool WelcomePage::CleanInstall() const {
 }
 
 std::wstring WelcomePage::ScopeSelection() const {
+    if (!scopeVisible_) return scopeDefault_;
     if (auto* all = w_.Find<COptionUI>(L"radio_scope_all")) {
         if (all->IsSelected()) return L"all";
     }
@@ -155,7 +157,13 @@ void WelcomePage::Enter(const std::wstring& initialPath) {
     w_.SetNotifyHandler([this](TNotifyUI& m) { OnNotify(m); });
     w_.SetKeyHandler([this](WPARAM k) { return OnKey(k); });
     w_.SetCloseHandler([this] {
-        if (ConfirmExit()) result_ = Result::Cancel;
+        if (ConfirmExit()) {
+            result_ = Result::Cancel;
+            analytics::Track(L"installer_cancelled",
+                             {{L"install_scope", App::Get().GetInstallScope()},
+                              {L"clean_install", CleanInstall() ? L"1" : L"0"},
+                              {L"cancel_stage", L"welcome"}});
+        }
     });
     w_.ShowPage(InstallerWindow::Page::Welcome);
 }

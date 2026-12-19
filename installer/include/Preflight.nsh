@@ -18,6 +18,7 @@
 
 !define PREFLIGHT_MIN_RAM_MB 1024
 !define PREFLIGHT_EXIT_CODE 3
+Var DuiPreflightReason
 
 ; Installed physical memory in MB -> $0 (GetPhysicallyInstalledSystemMemory: what the machine has, not what Windows
 ; can use; falls back to GlobalMemoryStatusEx's total).
@@ -47,6 +48,7 @@ Function DuiPreflight
   Push $2
   Push $3
   Push $4
+  StrCpy $DuiPreflightReason ""
   StrCpy $4 ""   ; collected problems
 
   ; --- operating system
@@ -65,6 +67,7 @@ Function DuiPreflight
   ${If} $1 < 10
   ${OrIf} $3 < 10240
     StrCpy $4 "$4$\r$\n- $(preflight.os) $1.$2 ($3)"
+    StrCpy $DuiPreflightReason "preflight_os"
   ${EndIf}
 
   ; --- processor: x64, or ARM64 that can run x64 programs
@@ -91,8 +94,18 @@ Function DuiPreflight
   !endif
   ${If} $0 == "x86"
     StrCpy $4 "$4$\r$\n- $(preflight.cpu) x86"
+    ${If} $DuiPreflightReason == ""
+      StrCpy $DuiPreflightReason "preflight_cpu"
+    ${Else}
+      StrCpy $DuiPreflightReason "$DuiPreflightReason+preflight_cpu"
+    ${EndIf}
   ${ElseIf} $0 == "arm64"
     StrCpy $4 "$4$\r$\n- $(preflight.cpu) $(preflight.cpu.arm64)"
+    ${If} $DuiPreflightReason == ""
+      StrCpy $DuiPreflightReason "preflight_cpu"
+    ${Else}
+      StrCpy $DuiPreflightReason "$DuiPreflightReason+preflight_cpu"
+    ${EndIf}
   ${EndIf}
 
   ; --- memory
@@ -105,11 +118,21 @@ Function DuiPreflight
   !endif
   ${If} $0 < ${PREFLIGHT_MIN_RAM_MB}
     StrCpy $4 "$4$\r$\n- $(preflight.ram) $0 MB"
+    ${If} $DuiPreflightReason == ""
+      StrCpy $DuiPreflightReason "preflight_ram"
+    ${Else}
+      StrCpy $DuiPreflightReason "$DuiPreflightReason+preflight_ram"
+    ${EndIf}
   ${EndIf}
 
   ${If} $4 != ""
     MessageBox MB_OK|MB_ICONSTOP "$(preflight.title)$\r$\n$4" /SD IDOK
     SetErrorLevel ${PREFLIGHT_EXIT_CODE}
+    !ifndef BASELINE
+    !ifdef GTAG_MEASUREMENT_ID
+      Call DuiAnalyticsPreflightFailed
+    !endif
+    !endif
     Quit
   ${EndIf}
   Pop $4

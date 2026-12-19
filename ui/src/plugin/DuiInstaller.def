@@ -33,3 +33,7 @@ EXPORTS
     SetUninstallFeedbackEnabled
     GetUninstallFeedback
     WaitMs
+    InitAnalytics
+    SetAnalyticsMode
+    TrackEvent
+    FlushAnalytics

@@ -139,8 +139,8 @@
 
 ## 6. 测试钩子与隐私要求
 
-- 生产构建固定使用 Google Analytics 端点；测试构建通过编译期测试开关允许
-  `DUI_GTAG_ENDPOINT`（本地 mock）或 `DUI_GTAG_RECORD`（记录完整请求 JSON）替代真实网络。
+- 生产构建固定使用 Google Analytics 端点；测试构建（`TEST_HOOKS`）通过 `InitAnalytics` 的 `testHooks=1` 允许
+  `DUI_GTAG_ENDPOINT`（本地 mock）或 `DUI_GTAG_RECORD`（记录请求 URL 与 JSON body）替代真实网络。
 - 生产路径不得创建 `.url`、`.lnk`、HTML 或任何临时上报文件；断网/超时直接丢弃。
 - 不上报用户名、安装路径、设备名、协议正文、邮箱、职位数据或任何用户输入内容；只上报本契约列出的
   版本、系统、流程与选择字段。

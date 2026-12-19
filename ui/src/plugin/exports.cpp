@@ -1,4 +1,4 @@
-// NSIS plug-in exports (docs/plugin-contract.md v3.5.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.6.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "app/Log.h"
+#include "plugin/Analytics.h"
 #include "plugin/App.h"
 #include "plugin/NsisBridge.h"
 
@@ -24,7 +25,10 @@ using dui::App;
 namespace nsis = dui::nsis;
 
 namespace {
-void OnUnload() { App::Get().Unload(); }
+void OnUnload() {
+    dui::analytics::Shutdown();
+    App::Get().Unload();
+}
 
 #define DUI_ENTER()                                                                                                \
     nsis::Enter(hwndParent, string_size, variables, stacktop, extra);                                             \
@@ -180,7 +184,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "3.5.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.6.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -564,6 +568,42 @@ DUI_NSIS_EXPORT(HookDialog) {
         }
     }
     nsis::Push(result);
+}
+
+// ---- Analytics (contract 3.6.0, specs/021-installer-analytics) ------------------------------------
+
+// InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installType> <testHooks> -> ok | error
+DUI_NSIS_EXPORT(InitAnalytics) {
+    DUI_ENTER();
+    const std::wstring measurement = nsis::Pop();
+    const std::wstring secret = nsis::Pop();
+    const std::wstring version = nsis::Pop();
+    const std::wstring buildHash = nsis::Pop();
+    const std::wstring installType = nsis::Pop();
+    const std::wstring testHooks = nsis::Pop();
+    nsis::Push(dui::analytics::Init(measurement, secret, version, buildHash, installType, testHooks == L"1") ? L"ok"
+                                                                                                            : L"error");
+}
+
+// SetAnalyticsMode <modern|native|silent>
+DUI_NSIS_EXPORT(SetAnalyticsMode) {
+    DUI_ENTER();
+    dui::analytics::SetMode(nsis::Pop());
+}
+
+// TrackEvent <name> <params> -> ok | error
+// <params> is a flat list of key=value pairs separated by ';' (contract whitelist only).
+DUI_NSIS_EXPORT(TrackEvent) {
+    DUI_ENTER();
+    const std::wstring name = nsis::Pop();
+    const std::wstring params = nsis::Pop();
+    nsis::Push(dui::analytics::TrackKv(name, params) ? L"ok" : L"error");
+}
+
+// FlushAnalytics <timeoutMs>
+DUI_NSIS_EXPORT(FlushAnalytics) {
+    DUI_ENTER();
+    dui::analytics::Flush(nsis::PopInt(1500));
 }
 
 // ---- Lock diagnostics (contract 2.5.0, specs/016-lock-diagnostics) --------------------------------

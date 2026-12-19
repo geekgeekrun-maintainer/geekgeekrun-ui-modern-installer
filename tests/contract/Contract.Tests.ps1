@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (docs/plugin-contract.md v3.5.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (docs/plugin-contract.md v3.6.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,9 +8,9 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 3.5.0' {
+    It 'returns the contract version 3.6.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '3.5.0'
+        $r.version | Should -Be '3.6.0'
     }
 }
 
@@ -19,7 +19,7 @@ Describe 'Uninstaller feedback (contract 3.0.0+)' {
         $r = Invoke-ContractNsi (Build-ContractNsi uninstall-feedback) -Arguments '/S'
         $r.init | Should -Be 'ok'
         $r.feedback | Should -Be '1'
-        $r.version | Should -Be '3.5.0'
+        $r.version | Should -Be '3.6.0'
     }
 }
 
@@ -29,7 +29,7 @@ Describe 'Install scope and path lock (contract 2.2.0)' {
         $r.default_scope | Should -Be 'current'
         $r.after_select | Should -Be 'current'
         $r.clean_install | Should -Be '0'
-        $r.version | Should -Be '3.5.0'
+        $r.version | Should -Be '3.6.0'
     }
 }
 
@@ -195,6 +195,53 @@ Describe 'OpenUrl (contract 3.5.0)' {
             (Get-Content -LiteralPath $out -Raw).Trim() | Should -Be $url
         } finally {
             Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'Analytics (contract 3.6.0)' {
+    It 'records whitelisted events with common params and rejects non-whitelist keys/events' {
+        $record = Join-Path ([IO.Path]::GetTempPath()) ('dui-analytics-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+        try {
+            $r = Invoke-ContractNsi (Build-ContractNsi analytics) -Arguments '/S' -Environment @{ DUI_GTAG_RECORD = $record }
+            $r.init | Should -Be 'ok'
+            $r.started | Should -Be 'ok'
+            $r.failed | Should -Be 'ok'
+            $r.badkey | Should -Be 'error'
+            $r.badevent | Should -Be 'error'
+            $r.finish | Should -Be 'ok'
+            $lines = Get-Content -LiteralPath $record
+            $pairs = @()
+            for ($i = 0; $i -lt $lines.Count; $i += 2) {
+                $url = ($lines[$i] -replace '^url=', '')
+                $body = (($lines[$i + 1] -replace '^body=', '') | ConvertFrom-Json)
+                $pairs += [pscustomobject]@{ Url = $url; Body = $body; Event = $body.events[0] }
+            }
+            $pairs.Count | Should -Be 3
+            foreach ($p in $pairs) {
+                $p.Url | Should -Be 'https://www.google-analytics.com/mp/collect?measurement_id=test-measurement-id&api_secret=test-api-secret'
+                $p.Body.client_id | Should -Match '^[0-9a-f]{64}$'
+                $p.Event.params.app_version | Should -Be '0.17.5'
+                $p.Event.params.app_build_hash | Should -Be '50c291029ac809820f45cf4e9d78622bfd1e6488'
+                $p.Event.params.os_info | Should -Match '^Windows_NT \| \d+\.\d+\.\d+ \| (x64|ia32|arm64)$'
+                $p.Event.params.ui_mode | Should -Be 'native'
+                $p.Event.params.install_type | Should -Be 'fresh'
+                $p.Event.params.session_id | Should -Be $pairs[0].Event.params.session_id
+                $p.Event.params.engagement_time_msec | Should -Be 100
+                $p.Event.params.PSObject.Properties.Name | Should -Not -Contain 'install_dir'
+            }
+            $pairs[0].Event.name | Should -Be 'installer_started'
+            $pairs[0].Event.params.install_scope | Should -Be 'current'
+            $pairs[1].Event.name | Should -Be 'installer_install_failed'
+            $pairs[1].Event.params.failure_reason | Should -Be 'preflight_os+preflight_cpu'
+            $pairs[1].Event.params.clean_install | Should -Be 0
+            $pairs[1].Event.params.duration_msec | Should -BeOfType [long]
+            $pairs[2].Event.name | Should -Be 'installer_finish_clicked'
+            $pairs[2].Event.params.finish_action | Should -Be 'launch'
+            $pairs[2].Event.params.open_website | Should -Be 0
+            $pairs[2].Event.params.install_scope | Should -Be 'all'
+        } finally {
+            Remove-Item -LiteralPath $record -Force -ErrorAction SilentlyContinue
         }
     }
 }
