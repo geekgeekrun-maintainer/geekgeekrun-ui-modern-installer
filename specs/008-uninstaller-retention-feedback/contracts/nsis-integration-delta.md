@@ -81,20 +81,14 @@ Function un.DoneCreate
   ${If} "${UNINSTALL_FEEDBACK}" == "1"
   ${AndIf} $UninstallFeedback == "1"
     Call un.FeedbackUrl
-    !ifdef TEST_HOOKS
-      FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
-      FileWrite $9 "$0"
-      FileClose $9
-    !else
-      Exec '"$WINDIR\explorer.exe" "$0"'
-    !endif
+    Call un.OpenFeedbackUrl   ; 写入 $TEMP\${PRODUCT_DIR}-feedback.url 后由 Explorer 打开该短路径
   ${EndIf}
 FunctionEnd
 ```
 
 - 不再调用 `GetUninstallSurveyText`；没有问卷摘要。
 - 未勾选或产品未配置反馈网址时，`$TEMP\abcd-uninstall-url.txt` 不存在。
-- 浏览器启动仍走 `Exec`（CreateProcess），不经过 shell（工程约定 §1）。
+- 浏览器启动仍走 `Exec`（CreateProcess），不经过 shell（工程约定 §1）。长 URL 不直接作为 Explorer 参数（Explorer 约 260 字符处会截断），而是先写入 `[InternetShortcut]` 临时文件；Native UI 完成页也复用 `un.OpenFeedbackUrl`。`un.onGUIEnd` 在窗口关闭后等待 1 秒（让 Explorer 读完）再删除该临时文件。
 
 ## `un.FeedbackUrl`
 

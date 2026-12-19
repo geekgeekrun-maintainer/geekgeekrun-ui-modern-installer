@@ -25,6 +25,7 @@ EXPORTS
     SetBrandName
     IsProductRunning
     StopProductAtPath
+    PrepareWizardBitmap
     ShowRunningApp
     WhoLocks
     ClearPendingRebootDeletes

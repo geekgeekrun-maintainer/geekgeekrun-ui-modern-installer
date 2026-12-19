@@ -1,9 +1,10 @@
-// NSIS plug-in exports (docs/plugin-contract.md v3.3.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.4.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
 #include <restartmanager.h>
 #include <shlwapi.h>
+#include <gdiplus.h>
 
 #include <utility>
 #include <vector>
@@ -86,7 +87,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "3.3.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.4.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -139,6 +140,42 @@ DUI_NSIS_EXPORT(SetBrandName) {
     const std::wstring name = nsis::Pop();
     if (nsis::IsSilent()) return;
     App::Get().SetBrandName(name);
+}
+
+// PrepareWizardBitmap <sourceImage> <outputBmp> -> ok | error   (native fallback wizard; any thread)
+// Decodes a JPEG/PNG into a 24-bit BMP for MUI2's modern-wizard.bmp. Using a compressed source keeps
+// the full-colour illustration out of the uncompressed 3x-embedded BMP overhead.
+DUI_NSIS_EXPORT(PrepareWizardBitmap) {
+    DUI_ENTER();
+    const std::wstring source = nsis::Pop();
+    const std::wstring output = nsis::Pop();
+    bool ok = false;
+    if (!source.empty() && !output.empty()) {
+        Gdiplus::GdiplusStartupInput input;
+        ULONG_PTR token = 0;
+        if (Gdiplus::GdiplusStartup(&token, &input, nullptr) == Gdiplus::Ok) {
+            {
+                Gdiplus::Bitmap bitmap(source.c_str(), FALSE);
+                if (bitmap.GetLastStatus() == Gdiplus::Ok) {
+                    UINT count = 0, size = 0;
+                    if (Gdiplus::GetImageEncodersSize(&count, &size) == Gdiplus::Ok && size > 0) {
+                        std::vector<BYTE> buffer(size);
+                        auto* codecs = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buffer.data());
+                        if (Gdiplus::GetImageEncoders(count, size, codecs) == Gdiplus::Ok) {
+                            for (UINT i = 0; i < count; ++i) {
+                                if (codecs[i].MimeType && lstrcmpiW(codecs[i].MimeType, L"image/bmp") == 0) {
+                                    ok = bitmap.Save(output.c_str(), &codecs[i].Clsid, nullptr) == Gdiplus::Ok;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Gdiplus::GdiplusShutdown(token);
+        }
+    }
+    nsis::Push(ok ? L"ok" : L"error");
 }
 
 // ---- Running-product check (contract 2.3.0) --------------------------------------------------------
