@@ -51,9 +51,21 @@ function Get-SdkBin {
 }
 
 function Get-MtExe {
-    $mt = Join-Path (Get-SdkBin) 'x86\mt.exe'
-    if (-not (Test-Path $mt)) { throw "mt.exe not found: $mt" }
-    $mt
+    # Prefer the pinned SDK; prebuilt packaging only needs mt.exe and may run on a runner that has
+    # another Windows SDK build installed. Full toolchain validation still requires the pinned SDK
+    # through Get-SdkBin in Assert-Toolchain.
+    $pinnedBin = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin\$($script:Pinned.Sdk)"
+    $pinnedMt = Join-Path $pinnedBin 'x86\mt.exe'
+    if (Test-Path $pinnedMt) { return $pinnedMt }
+    $kitsBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    if (Test-Path $kitsBin) {
+        $candidates = Get-ChildItem -LiteralPath $kitsBin -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x86\mt.exe' } |
+            Where-Object { Test-Path $_ }
+        if ($candidates) { return @($candidates)[0] }
+    }
+    throw "mt.exe not found (expected Windows SDK $($script:Pinned.Sdk) or another installed Windows SDK under $kitsBin)."
 }
 
 function Get-NsisDir {
@@ -69,6 +81,7 @@ function Get-MakeNsisExe { Join-Path (Get-NsisDir) 'makensis.exe' }
 
 function Assert-Toolchain {
     $vs = Get-VsInstall
+    $null = Get-SdkBin
     [pscustomobject]@{
         VisualStudio = "$($vs.Version) (MSVC $($vs.Msvc))"
         Sdk          = $script:Pinned.Sdk

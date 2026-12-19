@@ -36,7 +36,11 @@ param(
     [string] $SignThumbprint,
     # Product agreement page built by the product repo (page.html or its folder). Its folder replaces
     # ui/skin/agreement in the skin; without it the demo page is used (specs/008-product-agreement-page).
-    [string] $AgreementPage
+    [string] $AgreementPage,
+    # Precompiled DuiInstaller.dll/HookRunner.dll bundle (zip or directory, see scripts/prebuild.ps1).
+    # When set, CMake/MSVC are not invoked at all; skin.zip (with -AgreementPage) is injected into a copy
+    # of DuiInstaller.dll with UpdateResource and NSIS packages the installer.
+    [string] $PrebuiltBundle
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,16 +61,29 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 function Step($name) { Write-Host "==> $name" -ForegroundColor Cyan }
 
-Step 'Checking pinned toolchain'
-$tc = Assert-Toolchain
-$tc | Format-List | Out-String | Write-Host
-$cmake = Get-CMakeExe
+$prebuiltMode = -not [string]::IsNullOrWhiteSpace($PrebuiltBundle)
+$prebuiltBundlePath = ''
 $makensis = Get-MakeNsisExe
+if ($prebuiltMode) {
+    if (-not (Test-Path -LiteralPath $PrebuiltBundle)) { throw "Prebuilt bundle not found: $PrebuiltBundle" }
+    $prebuiltBundlePath = (Resolve-Path -LiteralPath $PrebuiltBundle).Path
+    $mtExe = Get-MtExe
+    Step 'Using prebuilt bundle (no CMake/MSVC build)'
+    Write-Host "  bundle: $prebuiltBundlePath"
+    Write-Host "  NSIS:   $((& $makensis /VERSION).Trim())"
+    Write-Host "  mt.exe: $mtExe"
+} else {
+    Step 'Checking pinned toolchain'
+    $tc = Assert-Toolchain
+    $tc | Format-List | Out-String | Write-Host
+    $mtExe = $tc.MtExe
+    $cmake = Get-CMakeExe
 
-if (-not (Test-Path (Join-Path $root 'third_party\duilib\DuiLib\UIlib.h'))) {
-    Step 'Initializing submodules'
-    git -C $root submodule update --init --recursive
-    if ($LASTEXITCODE) { throw 'git submodule update failed' }
+    if (-not (Test-Path (Join-Path $root 'third_party\duilib\DuiLib\UIlib.h'))) {
+        Step 'Initializing submodules'
+        git -C $root submodule update --init --recursive
+        if ($LASTEXITCODE) { throw 'git submodule update failed' }
+    }
 }
 
 $agreementPagePath = ''
@@ -76,7 +93,7 @@ if ($AgreementPage) {
 }
 
 # A changed agreement page has to be re-packed into the skin, so -InstallerOnly cannot skip CMake then.
-if (-not $InstallerOnly -or $agreementPagePath) {
+if (-not $prebuiltMode -and (-not $InstallerOnly -or $agreementPagePath)) {
     Step "CMake configure ($preset)"
     $configureArgs = @('--preset', $preset, '-S', $root)
     # Always pass it: an empty value clears a page chosen by an earlier build, otherwise the CMake cache
@@ -104,12 +121,42 @@ Step 'Checking bitmap scale variants'
 & (Join-Path $PSScriptRoot 'check-assets.ps1')
 if ($LASTEXITCODE) { throw 'Asset check failed' }
 
-$pluginDir = Join-Path $buildDir "ui\$Config"
-if (-not (Test-Path (Join-Path $pluginDir 'DuiInstaller.dll'))) { throw "DuiInstaller.dll not found in $pluginDir" }
-$hookRunnerDir = Join-Path $buildDir "hookrunner\$Config"
-if ($Hooks) {
-    if (-not (Test-Path (Join-Path $hookRunnerDir 'HookRunner.dll'))) { throw "HookRunner.dll not found in $hookRunnerDir" }
-    $hooksFile = (Resolve-Path $Hooks).Path
+if ($prebuiltMode) {
+    New-Item -ItemType Directory -Force $buildDir | Out-Null
+    $prebuiltWorkDir = Join-Path $buildDir 'prebuilt'
+    $extractDir = Join-Path $prebuiltWorkDir 'bundle'
+    if (Test-Path -LiteralPath $extractDir) { Remove-Item -LiteralPath $extractDir -Recurse -Force }
+    New-Item -ItemType Directory -Force $prebuiltWorkDir, $extractDir | Out-Null
+    if (Test-Path -LiteralPath $prebuiltBundlePath -PathType Container) {
+        $bundleRoot = $prebuiltBundlePath
+    } else {
+        Expand-Archive -LiteralPath $prebuiltBundlePath -DestinationPath $extractDir -Force
+        $bundleRoot = $extractDir
+    }
+    $builtDll = Get-ChildItem -LiteralPath $bundleRoot -Filter 'DuiInstaller.dll' -File -Recurse | Select-Object -First 1
+    $builtHook = Get-ChildItem -LiteralPath $bundleRoot -Filter 'HookRunner.dll' -File -Recurse | Select-Object -First 1
+    if (-not $builtDll) { throw "DuiInstaller.dll not found in prebuilt bundle: $prebuiltBundlePath" }
+    if ($Hooks -and -not $builtHook) { throw "HookRunner.dll not found in prebuilt bundle: $prebuiltBundlePath" }
+    $pluginDir = Join-Path $prebuiltWorkDir 'plugin'
+    if (Test-Path -LiteralPath $pluginDir) { Remove-Item -LiteralPath $pluginDir -Recurse -Force }
+    New-Item -ItemType Directory -Force $pluginDir | Out-Null
+    Copy-Item -LiteralPath $builtDll.FullName -Destination (Join-Path $pluginDir 'DuiInstaller.dll') -Force
+    if ($builtHook) { Copy-Item -LiteralPath $builtHook.FullName -Destination (Join-Path $pluginDir 'HookRunner.dll') -Force }
+    $skinZip = Join-Path $prebuiltWorkDir 'skin.zip'
+    $packArgs = @{ SkinDir = (Join-Path $root 'ui\skin'); OutFile = $skinZip }
+    if ($agreementPagePath) { $packArgs.AgreementPage = $agreementPagePath }
+    & (Join-Path $PSScriptRoot 'pack-skin.ps1') @packArgs
+    & (Join-Path $PSScriptRoot 'inject-skin.ps1') -Dll (Join-Path $pluginDir 'DuiInstaller.dll') -SkinZip $skinZip
+    $hookRunnerDir = $pluginDir
+    if ($Hooks) { $hooksFile = (Resolve-Path $Hooks).Path }
+} else {
+    $pluginDir = Join-Path $buildDir "ui\$Config"
+    if (-not (Test-Path (Join-Path $pluginDir 'DuiInstaller.dll'))) { throw "DuiInstaller.dll not found in $pluginDir" }
+    $hookRunnerDir = Join-Path $buildDir "hookrunner\$Config"
+    if ($Hooks) {
+        if (-not (Test-Path (Join-Path $hookRunnerDir 'HookRunner.dll'))) { throw "HookRunner.dll not found in $hookRunnerDir" }
+        $hooksFile = (Resolve-Path $Hooks).Path
+    }
 }
 
 Step 'Generating payload script'
@@ -316,7 +363,7 @@ $defines = @()
 if (-not $productDefines) {
     $defines += '/DPRODUCT_NAME=ABCD', '/DPRODUCT_DIR=abcd', "/DPRODUCT_EXE=$productExe", '/DPRODUCT_VERSION=1.0.0'
 }
-$defines += "/DMT_EXE=$($tc.MtExe)", "/DPLUGIN_DIR=$pluginDir", "/DPAYLOAD_NSH=$payloadNsh", "/DOUTFILE=$outFile"
+$defines += "/DMT_EXE=$mtExe", "/DPLUGIN_DIR=$pluginDir", "/DPAYLOAD_NSH=$payloadNsh", "/DOUTFILE=$outFile"
 if ($productDefines) { $defines += "/DPRODUCT_DEFS=$productDefines" }
 if ($productDataNsh) { $defines += "/DPRODUCT_DATA_NSH=$productDataNsh" }
 if ($productQuitArgs) { $defines += "/DPRODUCT_QUIT_ARGS=$productQuitArgs" }

@@ -2,6 +2,7 @@
 build/
 out/
 dist/
+prebuilt/
 *.exe
 *.dll
 *.pdb

@@ -47,6 +47,16 @@ git submodule update --init --recursive
 → 校验位图倍率（`check-assets.ps1`）→ 生成 payload 脚本 → makensis → 校验 Per-Monitor v2 manifest
 → 与经典 MUI2 基线包对比体积（`dist/*-size-report.txt`，UI 增量预算 3 MB）。
 
+### 预编译发布包与产品 CI
+
+在 `geekgeekrun` 分支上执行 `./scripts/prebuild.ps1`（或手动触发
+`.github/workflows/release-prebuilt.yml`）生成自包含的
+`prebuilt/nsis-modern-ui-prebuilt.zip`。包内包含预编译的 `DuiInstaller.dll` / `HookRunner.dll`、
+`prebuilt.json`、打包脚本、`installer/` 与 `ui/skin/`，作为 GitHub Release 资产发布后，产品仓库
+GeekGeekRun 的打包流程只需下载该 zip、NSIS 3.13 和 runner 上的 `mt.exe`，无需 checkout 本仓库或
+编译 C++。产品脚本通过 `-PrebuiltBundle <zip>` 调用，会在临时目录解压后以预编译模式运行
+`scripts/build.ps1`，并用产品协议页重新生成皮肤、注入 DLL 后执行 `makensis`。
+
 ## 安装前检查
 
 安装界面出现之前（见 [specs/005-preflight-checks](specs/005-preflight-checks/spec.md)）：

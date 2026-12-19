@@ -1,0 +1,75 @@
+name: Release prebuilt bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag that receives nsis-modern-ui-prebuilt.zip'
+        required: true
+        type: string
+      ref:
+        description: 'Ref to build (use geekgeekrun for the product-ready skin)'
+        required: true
+        default: 'geekgeekrun'
+        type: string
+
+jobs:
+  build_prebuilt:
+    runs-on: windows-2022
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Download NSIS 3.13
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'nsis-3.13.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'nsis-3.13'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest -Uri 'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip' -OutFile $zip -UseBasicParsing
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          $makensis = Get-ChildItem -LiteralPath $dir -Filter 'makensis.exe' -Recurse -File | Select-Object -First 1
+          if (-not $makensis) { throw 'makensis.exe not found after extracting NSIS 3.13' }
+          $nsisVersion = (& $makensis.FullName /VERSION).Trim()
+          if ($nsisVersion -ne 'v3.13') { throw "Expected NSIS v3.13, got $nsisVersion" }
+          "NSIS_DIR=$($makensis.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "NSIS $nsisVersion at $($makensis.DirectoryName)"
+
+      - name: Build self-contained prebuilt bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prebuild.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Upload prebuilt artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsis-modern-ui-prebuilt-${{ github.sha }}
+          path: prebuilt/nsis-modern-ui-prebuilt.zip
+          overwrite: true
+
+      - name: Publish release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = 'prebuilt/nsis-modern-ui-prebuilt.zip'
+          & gh release view $env:TAG_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            & gh release create $env:TAG_NAME $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:TAG_NAME --notes 'Self-contained NSIS Modern UI prebuilt bundle.'
+          } else {
+            & gh release upload $env:TAG_NAME $asset --repo $env:GITHUB_REPOSITORY --clobber
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
