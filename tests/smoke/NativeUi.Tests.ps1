@@ -118,8 +118,7 @@ Describe 'Native NSIS wizard' {
         Set-Content (Join-Path $cfg 'settings.ini') 'x'
         $finishOpen = Join-Path ([IO.Path]::GetTempPath()) 'abcd-finish-open.txt'
         $unUrl = Join-Path ([IO.Path]::GetTempPath()) 'abcd-uninstall-url.txt'
-        $unShortcut = Join-Path ([IO.Path]::GetTempPath()) 'abcd-feedback.url'
-        Remove-Item $finishOpen, $unUrl, $unShortcut -ErrorAction SilentlyContinue
+        Remove-Item $finishOpen, $unUrl -ErrorAction SilentlyContinue
         $env:USE_NSIS_NATIVE_UI = '1'
         $env:ABCD_CLEAN_DIR = $cfg
         $p = $null
@@ -198,9 +197,6 @@ Describe 'Native NSIS wizard' {
             $url | Should -Match 'uninstall-survey'
             $body = [Uri]::UnescapeDataString(($url -split 'body=', 2)[1].Replace('+', ' '))
             $body | Should -Match '^\n\n\n-----\n版本号：1\.0\.0\n操作系统信息: `Windows_NT` / `10\.0\.\d+` / `(x64|ia32|arm64)`$'
-            $shortcut = @(Get-Content $unShortcut)
-            $shortcut[0] | Should -Be '[InternetShortcut]'
-            ($shortcut | Where-Object { $_ -like 'URL=*' }) | Should -Be "URL=$url"
         } finally {
             if ($p -and -not $p.HasExited) { $p.Kill() }
             if ($un -and -not $un.HasExited) { $un.Kill() }

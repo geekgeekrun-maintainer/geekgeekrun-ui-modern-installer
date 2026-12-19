@@ -16,7 +16,6 @@ BeforeAll {
     $env:ABCD_CLEAN_DIR = $script:cfgDir
     $script:listener = Join-Path $PSScriptRoot '..\..\scripts\survey-listener.ps1'
     $script:urlFile = Join-Path ([IO.Path]::GetTempPath()) 'abcd-uninstall-url.txt'   # test builds write the URL here instead of opening a browser
-    $script:urlShortcut = Join-Path ([IO.Path]::GetTempPath()) 'abcd-feedback.url'
 
     if (-not ('UnTestMouse' -as [type])) {
         Add-Type -TypeDefinition @'
@@ -219,7 +218,6 @@ Describe 'Uninstall flow' {
         $body | Should -Match '^\n\n\n-----\n版本号：1\.0\.0\n操作系统信息: `Windows_NT` / `10\.0\.\d+` / `(x64|ia32|arm64)`$'
         $body | Should -Not -Match '提交：'
         $body | Should -Not -Match '联系方式|QQ|E-mail|微信'
-        @(Get-Content $script:urlShortcut) | Should -Contain "URL=$url"
 
         Join-Path $script:target 'abcd.exe' | Should -Not -Exist
         Test-Path $script:target | Should -BeFalse               # specs/012: the install directory itself is gone

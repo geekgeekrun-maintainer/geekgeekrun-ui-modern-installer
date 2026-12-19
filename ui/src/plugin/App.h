@@ -40,7 +40,7 @@ int StopProcessesAtPath(const std::wstring& fullPath, bool force);
 class App {
 public:
     static App& Get();
-    static constexpr const wchar_t* kVersion = L"3.4.0";
+    static constexpr const wchar_t* kVersion = L"3.5.0";
 
     void SetModule(HINSTANCE module) { module_ = module; }
     HINSTANCE Module() const { return module_; }

@@ -40,7 +40,7 @@
 - **InstFiles 进度页**：页眉显示“正在卸载 {product} / 正在删除程序文件并清理配置，请稍候。”；完成后自动进入完成页（`SetAutoClose true`）。
 - **完成页**（MUI2 全窗样式，与安装完成页一致：左侧全彩向导插图 `installer/assets/native-unwizard.jpg`（由 `un.DuiOnGUIInit` 在原生模式下解码为 `$PLUGINSDIR\modern-wizard.bmp`）+ 右侧“正在完成 … 卸载向导”标题/“已从你的系统卸载”正文/复选框；隐藏“上一步”，主按钮“完成”）：
   - `我期望反馈卸载原因` 复选框（`UNINSTALL_FEEDBACK=1` 时显示），默认勾选
-  - 点击 `关闭`/完成时执行反馈动作：如勾选则生成卸载反馈 URL，写入 `$TEMP\${PRODUCT_DIR}-feedback.url`（Internet Shortcut）后由 Explorer 打开（避免 Explorer 命令行约 260 字符截断长 URL；窗口关闭后 `un.onGUIEnd` 会等待约 1 秒再删除该临时文件）；测试构建写入
+  - 点击 `关闭`/完成时执行反馈动作：如勾选则生成卸载反馈 URL，并通过 `DuiInstaller::OpenUrl` 在 Explorer 进程内调用 Shell COM（`IShellDispatch2::ShellExecute`）打开（不落盘文件、不受 Explorer 命令行长度截断、浏览器以普通用户令牌运行）；测试构建写入
     `%TEMP%\abcd-uninstall-url.txt`。
 
 ## 实现与测试

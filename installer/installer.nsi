@@ -136,7 +136,6 @@ ${UnStrRep}
 !include x64.nsh
 !include nsDialogs.nsh
 Var DuiNativeUi   ; "1" = native NSIS wizard (USE_NSIS_NATIVE_UI=1 or modern UI init failed)
-Var DuiFeedbackShortcutOpened   ; uninstaller: remove the temporary .url after Explorer opened it
 !include "include\DuiInstaller.nsh"
 !include "include\Validate.nsh"
 !include "include\Preflight.nsh"
@@ -1579,25 +1578,17 @@ Function un.FeedbackUrl
   Pop $1
 FunctionEnd
 
-; Opens the feedback URL after the uninstaller closes. Explorer truncates long URLs passed directly
-; on its command line (~260 chars), so the URL goes into a temporary Internet Shortcut and Explorer
-; opens that short file path instead; the browser still receives the complete URL, de-elevated.
-Function un.WriteFeedbackShortcut
-  FileOpen $9 "$TEMP\${PRODUCT_DIR}-feedback.url" w
-  FileWrite $9 "[InternetShortcut]$\r$\nURL=$0$\r$\n"
-  FileClose $9
-FunctionEnd
-
+; Opens the feedback URL after the uninstaller closes through the desktop shell's Shell COM
+; (IShellDispatch2::ShellExecute, executed in Explorer's medium-integrity process): no temp file,
+; no Explorer 260-character command-line truncation, and no elevated browser.
 Function un.OpenFeedbackUrl
   !ifdef TEST_HOOKS
     FileOpen $9 "$TEMP\abcd-uninstall-url.txt" w
     FileWrite $9 "$0"
     FileClose $9
-  !endif
-  Call un.WriteFeedbackShortcut
-  !ifndef TEST_HOOKS
-    StrCpy $DuiFeedbackShortcutOpened "1"
-    Exec '"$WINDIR\explorer.exe" "$TEMP\${PRODUCT_DIR}-feedback.url"'
+  !else
+    DuiInstaller::OpenUrl "$0"
+    Pop $0
   !endif
 FunctionEnd
 
@@ -1671,18 +1662,6 @@ Function un.onUninstFailed
       DuiInstaller::Close
     ${EndIf}
   ${EndIf}
-FunctionEnd
-
-; Runs after the uninstaller window has closed. Explorer opens the .url asynchronously, so give it a
-; moment to read the shortcut before deleting the temporary file (hidden from the user).
-Function un.onGUIEnd
-  !ifndef TEST_HOOKS
-    ${If} $DuiFeedbackShortcutOpened == "1"
-      Sleep 1000
-      Delete "$TEMP\${PRODUCT_DIR}-feedback.url"
-      StrCpy $DuiFeedbackShortcutOpened "0"
-    ${EndIf}
-  !endif
 FunctionEnd
 !endif
 

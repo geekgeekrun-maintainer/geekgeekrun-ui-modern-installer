@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (docs/plugin-contract.md v3.4.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (docs/plugin-contract.md v3.5.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,9 +8,9 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 3.4.0' {
+    It 'returns the contract version 3.5.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '3.4.0'
+        $r.version | Should -Be '3.5.0'
     }
 }
 
@@ -19,7 +19,7 @@ Describe 'Uninstaller feedback (contract 3.0.0+)' {
         $r = Invoke-ContractNsi (Build-ContractNsi uninstall-feedback) -Arguments '/S'
         $r.init | Should -Be 'ok'
         $r.feedback | Should -Be '1'
-        $r.version | Should -Be '3.4.0'
+        $r.version | Should -Be '3.5.0'
     }
 }
 
@@ -29,7 +29,7 @@ Describe 'Install scope and path lock (contract 2.2.0)' {
         $r.default_scope | Should -Be 'current'
         $r.after_select | Should -Be 'current'
         $r.clean_install | Should -Be '0'
-        $r.version | Should -Be '3.4.0'
+        $r.version | Should -Be '3.5.0'
     }
 }
 
@@ -180,5 +180,20 @@ Describe 'Worker thread calls' {
         $r.stages | Should -Be '200'
         $r.retry | Should -Be 'retry'
         $r._elapsedMs | Should -BeLessThan 15000
+    }
+}
+
+Describe 'OpenUrl (contract 3.5.0)' {
+    It 'accepts long http(s) URLs, records them via the test hook, and rejects other schemes' {
+        $out = Join-Path ([IO.Path]::GetTempPath()) ('dui-openurl-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+        $url = 'https://github.com/geekgeekrun/geekgeekrun/discussions/new?category=uninstall-survey&body=%0A%0A%0A-----%0A%E7%89%88%E6%9C%AC%E5%8F%B7%EF%BC%9A0.17.5%2842%29%0A%E6%8F%90%E4%BA%A4%3A50c291%0A%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E4%BF%A1%E6%81%AF%3A+%60Windows_NT%60+%2F+%6010.0.28000%60+%2F+%60x64%60'
+        try {
+            $r = Invoke-ContractNsi (Build-ContractNsi openurl) -Environment @{ DUI_OPEN_URL_FILE = $out }
+            $r.result | Should -Be 'ok'
+            $r.invalid | Should -Be 'error'
+            (Get-Content -LiteralPath $out -Raw).Trim() | Should -Be $url
+        } finally {
+            Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+        }
     }
 }

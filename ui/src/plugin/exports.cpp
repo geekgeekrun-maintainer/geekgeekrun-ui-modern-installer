@@ -1,10 +1,15 @@
-// NSIS plug-in exports (docs/plugin-contract.md v3.4.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.5.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
 #include <restartmanager.h>
 #include <shlwapi.h>
+#include <shlobj.h>
+#include <shldisp.h>
+#include <exdisp.h>
+#include <shlguid.h>
 #include <gdiplus.h>
+#include <wrl.h>
 
 #include <utility>
 #include <vector>
@@ -76,6 +81,94 @@ bool ReadPendingPairs(const wchar_t* key, const wchar_t* name,
     }
     return true;
 }
+bool StartsWithNoCase(const std::wstring& text, const wchar_t* prefix) {
+    const size_t n = wcslen(prefix);
+    return text.size() >= n &&
+           CompareStringOrdinal(text.c_str(), static_cast<int>(n), prefix, static_cast<int>(n), TRUE) == CSTR_EQUAL;
+}
+
+bool WriteUtf8File(const std::wstring& path, const std::wstring& text) {
+    const int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    std::string bytes("\xEF\xBB\xBF");
+    const size_t bom = bytes.size();
+    bytes.resize(bom + static_cast<size_t>(n));
+    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), bytes.data() + bom, n, nullptr, nullptr);
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool ok = WriteFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
+                    written == bytes.size();
+    CloseHandle(f);
+    return ok;
+}
+
+// Opens an http(s) URL through the running desktop shell (Explorer, medium integrity). The desktop
+// shell window's automation object (IShellDispatch2) runs in Explorer, so a per-machine uninstaller
+// running elevated does not start the browser with an admin token; the URL travels as a BSTR, with
+// no 260-character command-line limit and no temporary shortcut/url file on disk.
+bool OpenUrlViaDesktopShell(const std::wstring& url) {
+    using Microsoft::WRL::ComPtr;
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool shouldUninitialize = SUCCEEDED(init);
+    bool ok = false;
+    {
+        ComPtr<IShellWindows> shellWindows;
+        if (SUCCEEDED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER,
+                                       IID_PPV_ARGS(shellWindows.ReleaseAndGetAddressOf())))) {
+            VARIANT loc;
+            VariantInit(&loc);
+            loc.vt = VT_I4;
+            loc.lVal = CSIDL_DESKTOP;
+            VARIANT empty;
+            VariantInit(&empty);
+            long hwnd = 0;
+            ComPtr<IDispatch> desktop;
+            if (SUCCEEDED(shellWindows->FindWindowSW(&loc, &empty, SWC_DESKTOP, &hwnd, SWFO_NEEDDISPATCH,
+                                                      &desktop))) {
+                ComPtr<IServiceProvider> provider;
+                ComPtr<IShellBrowser> browser;
+                if (SUCCEEDED(desktop.As(&provider)) &&
+                    SUCCEEDED(provider->QueryService(SID_STopLevelBrowser, IID_PPV_ARGS(&browser)))) {
+                    ComPtr<IShellView> view;
+                    if (SUCCEEDED(browser->QueryActiveShellView(&view))) {
+                        ComPtr<IDispatch> background;
+                        if (SUCCEEDED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&background)))) {
+                            ComPtr<IShellFolderViewDual> folderView;
+                            if (SUCCEEDED(background.As(&folderView))) {
+                                ComPtr<IDispatch> app;
+                                if (SUCCEEDED(folderView->get_Application(&app))) {
+                                    ComPtr<IShellDispatch2> shell;
+                                    if (SUCCEEDED(app.As(&shell))) {
+                                        BSTR file = SysAllocString(url.c_str());
+                                        VARIANT args, dir, operation, show;
+                                        VariantInit(&args);
+                                        VariantInit(&dir);
+                                        VariantInit(&operation);
+                                        VariantInit(&show);
+                                        operation.vt = VT_BSTR;
+                                        operation.bstrVal = SysAllocString(L"open");
+                                        show.vt = VT_I4;
+                                        show.lVal = SW_SHOWNORMAL;
+                                        if (file && operation.bstrVal) {
+                                            ok = SUCCEEDED(shell->ShellExecute(file, args, dir, operation, show));
+                                        }
+                                        if (file) SysFreeString(file);
+                                        VariantClear(&args);
+                                        VariantClear(&dir);
+                                        VariantClear(&operation);
+                                        VariantClear(&show);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (shouldUninitialize) CoUninitialize();
+    return ok;
+}
 }  // namespace
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
@@ -87,7 +180,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "3.4.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.5.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -140,6 +233,31 @@ DUI_NSIS_EXPORT(SetBrandName) {
     const std::wstring name = nsis::Pop();
     if (nsis::IsSilent()) return;
     App::Get().SetBrandName(name);
+}
+
+// OpenUrl <url> -> ok | error   (any thread; no UI state, never writes files in production)
+// Accepts http/https only. Uses the desktop shell's IShellDispatch2::ShellExecute so the browser runs
+// de-elevated even when called from an elevated uninstaller. DUI_OPEN_URL_FILE records the URL in
+// tests instead of launching a browser. A direct ShellExecuteW is the last-resort fallback.
+DUI_NSIS_EXPORT(OpenUrl) {
+    DUI_ENTER();
+    const std::wstring url = nsis::Pop();
+    bool ok = false;
+    if (StartsWithNoCase(url, L"https://") || StartsWithNoCase(url, L"http://")) {
+        wchar_t record[MAX_PATH * 4] = {};
+        const DWORD n = GetEnvironmentVariableW(L"DUI_OPEN_URL_FILE", record, ARRAYSIZE(record));
+        if (n > 0 && n < ARRAYSIZE(record)) {
+            ok = WriteUtf8File(record, url);
+        } else {
+            ok = OpenUrlViaDesktopShell(url);
+            if (!ok) {
+                dui::Log(L"OpenUrl: desktop shell COM failed, falling back to ShellExecuteW");
+                ok = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr,
+                                                             SW_SHOWNORMAL)) > 32;
+            }
+        }
+    }
+    nsis::Push(ok ? L"ok" : L"error");
 }
 
 // PrepareWizardBitmap <sourceImage> <outputBmp> -> ok | error   (native fallback wizard; any thread)
