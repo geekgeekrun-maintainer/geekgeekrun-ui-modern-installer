@@ -1,4 +1,4 @@
-# DuiInstaller plug-in contract tests (docs/plugin-contract.md v3.6.0). Requires a built plug-in
+# DuiInstaller plug-in contract tests (docs/plugin-contract.md v3.7.0). Requires a built plug-in
 # (scripts/build.ps1). UI cases drive the real window through UI Automation.
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
@@ -8,9 +8,9 @@ BeforeAll {
 }
 
 Describe 'GetVersion' {
-    It 'returns the contract version 3.6.0' {
+    It 'returns the contract version 3.7.0' {
         $r = Invoke-ContractNsi (Build-ContractNsi getversion)
-        $r.version | Should -Be '3.6.0'
+        $r.version | Should -Be '3.7.0'
     }
 }
 
@@ -19,7 +19,7 @@ Describe 'Uninstaller feedback (contract 3.0.0+)' {
         $r = Invoke-ContractNsi (Build-ContractNsi uninstall-feedback) -Arguments '/S'
         $r.init | Should -Be 'ok'
         $r.feedback | Should -Be '1'
-        $r.version | Should -Be '3.6.0'
+        $r.version | Should -Be '3.7.0'
     }
 }
 
@@ -29,7 +29,7 @@ Describe 'Install scope and path lock (contract 2.2.0)' {
         $r.default_scope | Should -Be 'current'
         $r.after_select | Should -Be 'current'
         $r.clean_install | Should -Be '0'
-        $r.version | Should -Be '3.6.0'
+        $r.version | Should -Be '3.7.0'
     }
 }
 
@@ -199,7 +199,7 @@ Describe 'OpenUrl (contract 3.5.0)' {
     }
 }
 
-Describe 'Analytics (contract 3.6.0)' {
+Describe 'Analytics (contract 3.7.0)' {
     It 'records whitelisted events with common params and rejects non-whitelist keys/events' {
         $record = Join-Path ([IO.Path]::GetTempPath()) ('dui-analytics-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
         try {
@@ -223,6 +223,8 @@ Describe 'Analytics (contract 3.6.0)' {
                 $p.Body.client_id | Should -Match '^[0-9a-f]{64}$'
                 $p.Event.params.app_version | Should -Be '0.17.5'
                 $p.Event.params.app_build_hash | Should -Be '50c291029ac809820f45cf4e9d78622bfd1e6488'
+                $p.Event.params.installer_version | Should -Be '0.17.6'
+                $p.Event.params.installer_commit_hash | Should -Be 'abcdef0123456789abcdef0123456789abcdef01'
                 $p.Event.params.os_info | Should -Match '^Windows_NT \| \d+\.\d+\.\d+ \| (x64|ia32|arm64)$'
                 $p.Event.params.ui_mode | Should -Be 'native'
                 $p.Event.params.install_type | Should -Be 'fresh'

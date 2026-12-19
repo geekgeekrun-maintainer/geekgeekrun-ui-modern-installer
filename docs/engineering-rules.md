@@ -92,7 +92,7 @@ Deny ACE：覆盖 `ReadKey` 的拒绝规则连安全描述符一起挡住，之�
 `master` 是可复用的安装器骨架：产品身份由 `-ProductConfig` 的 JSON 注入，`Legacy.nsh` 里"被替换的
 旧 electron-builder 包"也从同一个 JSON 的 `legacy` 块取（`LEGACY_UNINST_KEY` / `LEGACY_EXE` /
 `LEGACY_OLD_UNINSTALLER`），没有配置时全部为空。皮肤文案、协议正文这类只属于某个产品的内容放在
-产品分支（当前是 `geekgeekrun`，`git diff master geekgeekrun` 只应有 `ui/skin/agreement/*.html`）。
+产品分支（当前是 `ggr`，`git diff master ggr` 只应有 `ui/skin/agreement/*.html`）。
 
 - 通用改动提交到 `master`，再 `git cherry-pick`（或 merge）到产品分支。
 - 产品分支相对 `master` 只多出产品文案；`master` 上永远不要提交产品协议或产品名，否则以后合并会把

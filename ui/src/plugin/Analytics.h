@@ -9,6 +9,7 @@ namespace dui::analytics {
 
 bool Init(const std::wstring& measurementId, const std::wstring& apiSecret,
           const std::wstring& appVersion, const std::wstring& appBuildHash,
+          const std::wstring& installerVersion, const std::wstring& installerCommitHash,
           const std::wstring& installType, bool testHooks);
 void SetMode(const std::wstring& mode);
 

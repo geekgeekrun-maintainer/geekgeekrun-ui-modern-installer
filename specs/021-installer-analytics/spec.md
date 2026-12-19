@@ -163,7 +163,7 @@ Modern UI 初始化失败或设置 `USE_NSIS_NATIVE_UI=1` 时使用原生向导�
   密钥 MUST NOT 提交到仓库或打印到日志。
 - **FR-002**: 上报 MUST 使用 GA4 Measurement Protocol（`/mp/collect?measurement_id=...&api_secret=...`
   POST JSON，每个事件一次请求）；公共参数 MUST 与 `getCommonParams()` / `Analytics.fireEvent()` 一致：
-  `app_version`、`app_build_hash`、`os_info`、`t`、`session_id`、`engagement_time_msec`，请求体顶层带
+  `app_version`、`app_build_hash`、`installer_version`、`installer_commit_hash`、`os_info`、`t`、`session_id`、`engagement_time_msec`，请求体顶层带
   `client_id`。
 - **FR-003**: `client_id` MUST 与 `node-machine-id` 默认 `machineId()` 在 Windows 上的结果一致：读取
   64 位注册表视图 `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`，去除首尾/内部空白、转小写后

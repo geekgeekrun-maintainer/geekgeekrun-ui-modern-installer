@@ -21,7 +21,7 @@
 枚举与事件顺序统一维护在 [contracts/analytics-events.md](contracts/analytics-events.md)，本 plan 不重复
 表格；实现与测试以该契约为准。实现时需要特别注意：
 
-- 业务公共参数（所有事件）：`client_id`（请求体顶层）+ `app_version`、`app_build_hash`、`os_info`、
+- 业务公共参数（所有事件）：`client_id`（请求体顶层）+ `app_version`、`app_build_hash`、`installer_version`、`installer_commit_hash`、`os_info`、
   `t`、`session_id`、`engagement_time_msec`；`session_id` 由安装器/卸载器进程首次上报时生成，
   与 App 的 `Analytics.ts` 规则一致。
 - 安装包公共参数：`ui_mode`、`install_scope`、`install_type` 按契约适用事件携带；`clean_install`
@@ -82,6 +82,9 @@
   实现后用同机 Node/Electron 实际运行 `getCommonParams()` 对比验证，不靠手写样例。
 - **app_version / app_build_hash**：使用已有产品配置 `PRODUCT_VERSION` / `PRODUCT_COMMIT`
   （来自 `build-info.json` 的 `version` / 完整 `buildHash`）。
+- **installer_version / installer_commit_hash**：预编译发布包取 `prebuilt.json.installerVersion`（形如
+  `ggr-installer-<YYYYMMDDHHmmss>`）与安装器仓库提交；源码/演示构建回退 `PRODUCT_VERSION` / 安装器 git HEAD。
+  安装程序与卸载程序的所有事件都携带（契约 3.7.0）。
 - **session_id / t / engagement_time_msec**：与 `Analytics.ts` 相同；`session_id` 为进程内首次上报
   的毫秒时间戳字符串，`engagement_time_msec=100`，`t` 为事件生成时的毫秒数字。
 
@@ -91,7 +94,7 @@
 
 | 导出 | 作用 | 输入/输出 |
 |------|------|-----------|
-| `InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installType> <testHooks>` | 初始化配置、client_id、session_id、计时起点；`testHooks=1` 仅测试构建 | `ok` / `error`（缺任一配置或 MachineGuid 失败时 `error`，后续安全 no-op） |
+| `InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installerVersion> <installerCommitHash> <installType> <testHooks>` | 初始化配置、client_id、session_id、计时起点；`testHooks=1` 仅测试构建 | `ok` / `error`（缺任一配置或 MachineGuid 失败时 `error`，后续安全 no-op） |
 | `SetAnalyticsMode <modern\|native\|silent>` | 设置/更新当前 `ui_mode`（Modern 初始化失败切 Native 时更新） | 无 |
 | `TrackEvent <name> <params>` | 追加公共参数并排队发送一条事件；`<params>` 为 `key=value;key=value` 扁平列表，仅接受契约白名单键/数字/短枚举；`$INSTDIR` / `install_dir` / 任意路径、用户名等非白名单键必须拒绝 | `ok` / `error`；不阻塞 UI |
 | `FlushAnalytics <timeoutMs>` | 在退出前等待队列中请求完成（有界，例如 ≤1500ms） | 无 |

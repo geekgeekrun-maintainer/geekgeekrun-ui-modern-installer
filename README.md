@@ -49,13 +49,22 @@ git submodule update --init --recursive
 
 ### 预编译发布包与产品 CI
 
-在 `geekgeekrun` 分支上执行 `./scripts/prebuild.ps1`（或手动触发
-`.github/workflows/release-prebuilt.yml`）生成自包含的
-`prebuilt/nsis-modern-ui-prebuilt.zip`。包内包含预编译的 `DuiInstaller.dll` / `HookRunner.dll`、
-`prebuilt.json`、打包脚本、`installer/` 与 `ui/skin/`，作为 GitHub Release 资产发布后，产品仓库
-GeekGeekRun 的打包流程只需下载该 zip、NSIS 3.13 和 runner 上的 `mt.exe`，无需 checkout 本仓库或
-编译 C++。产品脚本通过 `-PrebuiltBundle <zip>` 调用，会在临时目录解压后以预编译模式运行
-`scripts/build.ps1`，并用产品协议页重新生成皮肤、注入 DLL 后执行 `makensis`。
+在 `ggr` 分支上执行 `./scripts/release.ps1`：
+
+1. 生成 `ggr-installer-<YYYYMMDDHHmmss>` 版本并写入 `installer-release.json`，提交到当前分支；
+2. 创建并推送 `releasing/ggr-installer-<YYYYMMDDHHmmss>` 分支，触发
+   `.github/workflows/release-prebuilt.yml`；
+3. workflow 构建自包含的 `prebuilt/nsis-modern-ui-prebuilt.zip`，创建版本化 GitHub Release 和同名
+   tag `ggr-installer-<YYYYMMDDHHmmss>`；
+4. 删除旧 tag 后把标记 tag `ggr-installer-latest` 指向同一提交（仅作最新版本指针，不单独维护 Release）；
+5. 发布完成后删除远端的 `releasing/ggr-installer-<YYYYMMDDHHmmss>` 分支（之前任一步失败则保留分支以便排查）。
+
+包内包含预编译的 `DuiInstaller.dll` / `HookRunner.dll`、`prebuilt.json`（含 `installerVersion` 与
+`installerCommit`）、打包脚本、`installer/` 与 `ui/skin/`。产品仓库 GeekGeekRun 的打包流程先通过
+`ggr-installer-latest` 标签解析对应提交上的版本化 tag，再下载该 Release 的 zip；只需 NSIS 3.13 和
+runner 上的 `mt.exe`，无需 checkout 本仓库或编译 C++。产品脚本通过 `-PrebuiltBundle <zip>` 调用，会
+在临时目录解压后以预编译模式运行 `scripts/build.ps1`，将 `ggr-installer-*` 版本与安装器提交写入埋点，
+并用产品协议页重新生成皮肤、注入 DLL 后执行 `makensis`。
 
 ## 安装前检查
 

@@ -27,6 +27,8 @@ std::wstring g_measurementId;
 std::wstring g_apiSecret;
 std::wstring g_appVersion;
 std::wstring g_appBuildHash;
+std::wstring g_installerVersion;
+std::wstring g_installerCommitHash;
 std::wstring g_installType;
 std::wstring g_mode = L"modern";
 std::wstring g_clientId;
@@ -301,6 +303,8 @@ std::wstring BuildBody(const std::wstring& name, const Params& params) {
     };
     add(L"app_version", g_appVersion, false);
     add(L"app_build_hash", g_appBuildHash, false);
+    add(L"installer_version", g_installerVersion, false);
+    add(L"installer_commit_hash", g_installerCommitHash, false);
     add(L"os_info", g_osInfo, false);
     add(L"t", std::to_wstring(NowMs()), true);
     add(L"session_id", g_sessionId, false);
@@ -330,7 +334,8 @@ std::wstring BuildBody(const std::wstring& name, const Params& params) {
 }  // namespace
 
 bool Init(const std::wstring& measurementId, const std::wstring& apiSecret, const std::wstring& appVersion,
-          const std::wstring& appBuildHash, const std::wstring& installType, bool testHooks) {
+          const std::wstring& appBuildHash, const std::wstring& installerVersion,
+          const std::wstring& installerCommitHash, const std::wstring& installType, bool testHooks) {
     try {
         std::lock_guard<std::mutex> lock(g_mu);
         g_enabled = false;
@@ -342,6 +347,8 @@ bool Init(const std::wstring& measurementId, const std::wstring& apiSecret, cons
         g_apiSecret = apiSecret;
         g_appVersion = appVersion;
         g_appBuildHash = appBuildHash;
+        g_installerVersion = installerVersion;
+        g_installerCommitHash = installerCommitHash;
         g_installType = installType;
         g_clientId = clientId;
         const long long now = NowMs();

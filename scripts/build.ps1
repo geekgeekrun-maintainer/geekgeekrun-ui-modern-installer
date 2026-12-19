@@ -40,7 +40,10 @@ param(
     # Precompiled DuiInstaller.dll/HookRunner.dll bundle (zip or directory, see scripts/prebuild.ps1).
     # When set, CMake/MSVC are not invoked at all; skin.zip (with -AgreementPage) is injected into a copy
     # of DuiInstaller.dll with UpdateResource and NSIS packages the installer.
-    [string] $PrebuiltBundle
+    [string] $PrebuiltBundle,
+    # Installer package identity reported by analytics (defaults to prebuilt.json / installer-release.json).
+    [string] $InstallerVersion,
+    [string] $InstallerCommitHash
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,6 +66,8 @@ function Step($name) { Write-Host "==> $name" -ForegroundColor Cyan }
 
 $prebuiltMode = -not [string]::IsNullOrWhiteSpace($PrebuiltBundle)
 $prebuiltBundlePath = ''
+$bundleInstallerVersion = ''
+$bundleInstallerCommit = ''
 $makensis = Get-MakeNsisExe
 if ($prebuiltMode) {
     if (-not (Test-Path -LiteralPath $PrebuiltBundle)) { throw "Prebuilt bundle not found: $PrebuiltBundle" }
@@ -137,6 +142,22 @@ if ($prebuiltMode) {
     $builtHook = Get-ChildItem -LiteralPath $bundleRoot -Filter 'HookRunner.dll' -File -Recurse | Select-Object -First 1
     if (-not $builtDll) { throw "DuiInstaller.dll not found in prebuilt bundle: $prebuiltBundlePath" }
     if ($Hooks -and -not $builtHook) { throw "HookRunner.dll not found in prebuilt bundle: $prebuiltBundlePath" }
+    $prebuiltMetaFile = Join-Path $bundleRoot 'prebuilt.json'
+    if (-not (Test-Path -LiteralPath $prebuiltMetaFile)) {
+        $foundMeta = Get-ChildItem -LiteralPath $bundleRoot -Filter 'prebuilt.json' -File -Recurse | Select-Object -First 1
+        if ($foundMeta) { $prebuiltMetaFile = $foundMeta.FullName }
+    }
+    if (Test-Path -LiteralPath $prebuiltMetaFile) {
+        $prebuiltMeta = Read-Utf8Text -Path $prebuiltMetaFile | ConvertFrom-Json
+        if (($prebuiltMeta.PSObject.Properties.Name -contains 'installerVersion') -and $prebuiltMeta.installerVersion) {
+            $bundleInstallerVersion = [string] $prebuiltMeta.installerVersion
+        }
+        if (($prebuiltMeta.PSObject.Properties.Name -contains 'installerCommit') -and $prebuiltMeta.installerCommit) {
+            $bundleInstallerCommit = [string] $prebuiltMeta.installerCommit
+        } elseif (($prebuiltMeta.PSObject.Properties.Name -contains 'gitCommit') -and $prebuiltMeta.gitCommit) {
+            $bundleInstallerCommit = [string] $prebuiltMeta.gitCommit
+        }
+    }
     $pluginDir = Join-Path $prebuiltWorkDir 'plugin'
     if (Test-Path -LiteralPath $pluginDir) { Remove-Item -LiteralPath $pluginDir -Recurse -Force }
     New-Item -ItemType Directory -Force $pluginDir | Out-Null
@@ -272,6 +293,36 @@ if ($identity.version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
     throw "Product version must have 3 or 4 numeric parts: $($identity.version)"
 }
 
+# Installer package identity for analytics: installer_version is the release version
+# (ggr-installer-<timestamp>) from the prebuilt bundle or installer-release.json, falling back to the
+# product version for source/demo builds. installer_commit_hash identifies the installer build commit.
+$resolvedInstallerVersion = $InstallerVersion
+if (-not $resolvedInstallerVersion) { $resolvedInstallerVersion = $bundleInstallerVersion }
+if (-not $resolvedInstallerVersion) {
+    $releaseFile = Join-Path $root 'installer-release.json'
+    if (Test-Path -LiteralPath $releaseFile) {
+        try {
+            $release = Read-Utf8Text -Path $releaseFile | ConvertFrom-Json
+            if ($release.version) { $resolvedInstallerVersion = [string] $release.version }
+        } catch { }
+    }
+}
+if (-not $resolvedInstallerVersion) { $resolvedInstallerVersion = $identity.version }
+$resolvedInstallerCommit = $InstallerCommitHash
+if (-not $resolvedInstallerCommit) { $resolvedInstallerCommit = $bundleInstallerCommit }
+if (-not $resolvedInstallerCommit) {
+    try {
+        $head = & git -C $root rev-parse HEAD 2>$null
+        if ($LASTEXITCODE -eq 0 -and $head) { $resolvedInstallerCommit = ([string] $head).Trim() }
+    } catch { }
+}
+if (-not $resolvedInstallerCommit) { $resolvedInstallerCommit = $identity.buildHash }
+foreach ($pair in @(@('installer version', $resolvedInstallerVersion), @('installer commit', $resolvedInstallerCommit))) {
+    if ($pair[1] -and $pair[1] -notmatch '^[A-Za-z0-9._+-]+$') {
+        throw "Invalid $($pair[0]) for NSIS define: $($pair[1])"
+    }
+}
+
 $productDefines = ''
 $productDataNsh = ''
 if ($configPath -or $ProductVersion) {
@@ -366,6 +417,8 @@ if (-not $productDefines) {
 $defines += "/DMT_EXE=$mtExe", "/DPLUGIN_DIR=$pluginDir", "/DPAYLOAD_NSH=$payloadNsh", "/DOUTFILE=$outFile"
 if ($productDefines) { $defines += "/DPRODUCT_DEFS=$productDefines" }
 if ($productDataNsh) { $defines += "/DPRODUCT_DATA_NSH=$productDataNsh" }
+if ($resolvedInstallerVersion) { $defines += "/DDUI_ANALYTICS_INSTALLER_VERSION=$resolvedInstallerVersion" }
+if ($resolvedInstallerCommit) { $defines += "/DDUI_ANALYTICS_INSTALLER_COMMIT_HASH=$resolvedInstallerCommit" }
 if ($productQuitArgs) { $defines += "/DPRODUCT_QUIT_ARGS=$productQuitArgs" }
 if ($TestHooks) { $defines += '/DTEST_HOOKS' }
 if ($Hooks) { $defines += "/DHOOKRUNNER_DIR=$hookRunnerDir", "/DHOOKS_FILE=$hooksFile" }

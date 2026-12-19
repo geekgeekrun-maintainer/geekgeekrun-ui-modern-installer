@@ -1,9 +1,9 @@
-; Contract 3.6.0: analytics exports, whitelist validation and recorded request payload.
+; Contract 3.7.0: analytics exports, whitelist validation and recorded request payload.
 !include "common.nsh"
 SilentInstall silent
 
 Section
-  DuiInstaller::InitAnalytics "test-measurement-id" "test-api-secret" "0.17.5" "50c291029ac809820f45cf4e9d78622bfd1e6488" "fresh" "1"
+  DuiInstaller::InitAnalytics "test-measurement-id" "test-api-secret" "0.17.5" "50c291029ac809820f45cf4e9d78622bfd1e6488" "0.17.6" "abcdef0123456789abcdef0123456789abcdef01" "fresh" "1"
   Pop $0
   ${WriteResult} init $0
   DuiInstaller::SetAnalyticsMode "native"

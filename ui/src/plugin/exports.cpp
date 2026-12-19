@@ -1,4 +1,4 @@
-// NSIS plug-in exports (docs/plugin-contract.md v3.6.0).
+// NSIS plug-in exports (docs/plugin-contract.md v3.7.0).
 // Parameters are popped left to right; results are pushed. Exceptions never cross the DLL boundary.
 #include <windows.h>
 
@@ -184,7 +184,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 
-// GetVersion -> "3.6.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
+// GetVersion -> "3.7.0"  (exported as GetVersion via DuiInstaller.def; the C++ name avoids kernel32's GetVersion)
 DUI_NSIS_EXPORT(DuiGetVersion) {
     DUI_ENTER();
     nsis::Push(App::kVersion);
@@ -570,19 +570,24 @@ DUI_NSIS_EXPORT(HookDialog) {
     nsis::Push(result);
 }
 
-// ---- Analytics (contract 3.6.0, specs/021-installer-analytics) ------------------------------------
+// ---- Analytics (contract 3.7.0, specs/021-installer-analytics) ------------------------------------
 
-// InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installType> <testHooks> -> ok | error
+// InitAnalytics <measurementId> <apiSecret> <appVersion> <appBuildHash> <installerVersion> <installerCommitHash>
+//               <installType> <testHooks> -> ok | error
 DUI_NSIS_EXPORT(InitAnalytics) {
     DUI_ENTER();
     const std::wstring measurement = nsis::Pop();
     const std::wstring secret = nsis::Pop();
     const std::wstring version = nsis::Pop();
     const std::wstring buildHash = nsis::Pop();
+    const std::wstring installerVersion = nsis::Pop();
+    const std::wstring installerCommitHash = nsis::Pop();
     const std::wstring installType = nsis::Pop();
     const std::wstring testHooks = nsis::Pop();
-    nsis::Push(dui::analytics::Init(measurement, secret, version, buildHash, installType, testHooks == L"1") ? L"ok"
-                                                                                                            : L"error");
+    nsis::Push(dui::analytics::Init(measurement, secret, version, buildHash, installerVersion, installerCommitHash,
+                                    installType, testHooks == L"1")
+                   ? L"ok"
+                   : L"error");
 }
 
 // SetAnalyticsMode <modern|native|silent>

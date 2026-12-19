@@ -18,7 +18,10 @@
 param(
     [string] $OutFile,
     [ValidateSet('Release', 'Debug')] [string] $Config = 'Release',
-    [switch] $SkipBuild
+    [switch] $SkipBuild,
+    # Installer release version reported by analytics (ggr-installer-<YYYYMMDDHHmmss>). When omitted,
+    # installer-release.json or a releasing/ggr-installer-* branch name is used, then ggr-installer-dev.
+    [string] $InstallerVersion
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -59,15 +62,36 @@ try { $branch = (& git -C $root rev-parse --abbrev-ref HEAD 2>$null).Trim() } ca
 $dirty = $false
 try { $dirty = [bool](& git -C $root status --porcelain 2>$null) } catch { }
 
+$resolvedInstallerVersion = $InstallerVersion
+if (-not $resolvedInstallerVersion) {
+    $releaseFile = Join-Path $root 'installer-release.json'
+    if (Test-Path -LiteralPath $releaseFile) {
+        try {
+            $release = Get-Content -LiteralPath $releaseFile -Raw -Encoding utf8 | ConvertFrom-Json
+            if ($release.version) { $resolvedInstallerVersion = [string] $release.version }
+        } catch { }
+    }
+}
+if (-not $resolvedInstallerVersion) {
+    $m = [regex]::Match($branch, '^releasing/(ggr-installer-\d{14})$')
+    if ($m.Success) { $resolvedInstallerVersion = $m.Groups[1].Value }
+}
+if (-not $resolvedInstallerVersion) { $resolvedInstallerVersion = 'ggr-installer-dev' }
+if ($resolvedInstallerVersion -notmatch '^[A-Za-z0-9._+-]+$') {
+    throw "Installer version contains characters unsafe for NSIS defines: $resolvedInstallerVersion"
+}
+
 $meta = [ordered]@{
-    schema          = 2
-    selfContained   = $true
-    contractVersion = $contract
-    gitCommit       = $commit
-    gitBranch       = $branch
-    gitDirty        = $dirty
-    builtUtc        = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    files           = [ordered]@{
+    schema           = 3
+    selfContained    = $true
+    contractVersion  = $contract
+    installerVersion = $resolvedInstallerVersion
+    installerCommit  = $commit
+    gitCommit        = $commit
+    gitBranch        = $branch
+    gitDirty         = $dirty
+    builtUtc         = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    files            = [ordered]@{
         'DuiInstaller.dll' = (Get-FileHash -LiteralPath $pluginDll -Algorithm SHA256).Hash.ToLowerInvariant()
         'HookRunner.dll'   = (Get-FileHash -LiteralPath $hookRunnerDll -Algorithm SHA256).Hash.ToLowerInvariant()
     }

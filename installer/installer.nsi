@@ -72,6 +72,13 @@ Target x86-unicode
 !else
   !define DUI_ANALYTICS_BUILD_HASH ""
 !endif
+; Installer package identity reported with every installer/uninstaller analytics event.
+!ifndef DUI_ANALYTICS_INSTALLER_VERSION
+  !define DUI_ANALYTICS_INSTALLER_VERSION "${PRODUCT_VERSION}"
+!endif
+!ifndef DUI_ANALYTICS_INSTALLER_COMMIT_HASH
+  !define DUI_ANALYTICS_INSTALLER_COMMIT_HASH "${DUI_ANALYTICS_BUILD_HASH}"
+!endif
 !ifdef TEST_HOOKS
   !define DUI_ANALYTICS_TEST_HOOKS "1"
 !else
@@ -456,7 +463,7 @@ Function .onInit
     ${If} $LegacyFound == "1"
       StrCpy $0 "upgrade"
     ${EndIf}
-    DuiInstaller::InitAnalytics "${GTAG_MEASUREMENT_ID}" "${GTAG_API_SECRET}" "${PRODUCT_VERSION}" "${DUI_ANALYTICS_BUILD_HASH}" "$0" "${DUI_ANALYTICS_TEST_HOOKS}"
+    DuiInstaller::InitAnalytics "${GTAG_MEASUREMENT_ID}" "${GTAG_API_SECRET}" "${PRODUCT_VERSION}" "${DUI_ANALYTICS_BUILD_HASH}" "${DUI_ANALYTICS_INSTALLER_VERSION}" "${DUI_ANALYTICS_INSTALLER_COMMIT_HASH}" "$0" "${DUI_ANALYTICS_TEST_HOOKS}"
     Pop $0
     Pop $0
     ${If} ${Silent}
@@ -1558,7 +1565,7 @@ Function un.onInit
   Call un.DuiScopeApply
   !ifdef GTAG_MEASUREMENT_ID
     Push $0
-    DuiInstaller::InitAnalytics "${GTAG_MEASUREMENT_ID}" "${GTAG_API_SECRET}" "${PRODUCT_VERSION}" "${DUI_ANALYTICS_BUILD_HASH}" "" "${DUI_ANALYTICS_TEST_HOOKS}"
+    DuiInstaller::InitAnalytics "${GTAG_MEASUREMENT_ID}" "${GTAG_API_SECRET}" "${PRODUCT_VERSION}" "${DUI_ANALYTICS_BUILD_HASH}" "${DUI_ANALYTICS_INSTALLER_VERSION}" "${DUI_ANALYTICS_INSTALLER_COMMIT_HASH}" "" "${DUI_ANALYTICS_TEST_HOOKS}"
     Pop $0
     Pop $0
     ${If} ${Silent}

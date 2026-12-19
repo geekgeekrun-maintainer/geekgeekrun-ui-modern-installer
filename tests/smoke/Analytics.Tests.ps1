@@ -12,6 +12,11 @@ BeforeAll {
     $analyticsDir = if ($env:ABCD_INSTALLER_DIR) { $env:ABCD_INSTALLER_DIR } else { Join-Path $PSScriptRoot '..\..\dist' }
     $script:analyticsInstaller = Join-Path $analyticsDir 'setup-hooks-analytics.exe'
     $script:plainInstaller = Get-TestInstaller
+    $script:installerCommit = '50c291029ac809820f45cf4e9d78622bfd1e6488'
+    try {
+        $head = & git -C (Join-Path $PSScriptRoot '..\..') rev-parse HEAD 2>$null
+        if ($LASTEXITCODE -eq 0 -and $head) { $script:installerCommit = ([string]$head).Trim() }
+    } catch { }
     if (-not (Test-Path -LiteralPath $script:analyticsInstaller)) {
         throw "setup-hooks-analytics.exe not found: run scripts/test.ps1 -Rebuild or build it with -ProductConfig tests/fixtures/product/analytics.json"
     }
@@ -188,6 +193,8 @@ Describe 'Analytics: Modern UI' {
                 $e.ClientId | Should -Match '^[0-9a-f]{64}$'
                 $e.Params.app_version | Should -Be '1.0.0'
                 $e.Params.app_build_hash | Should -Be '50c291029ac809820f45cf4e9d78622bfd1e6488'
+                $e.Params.installer_version | Should -Be '1.0.0'
+                $e.Params.installer_commit_hash | Should -Be $script:installerCommit
                 $e.Params.os_info | Should -Match '^Windows_NT \| \d+\.\d+\.\d+ \| (x64|ia32|arm64)$'
                 $e.Params.ui_mode | Should -Be 'modern'
                 $e.Params.install_type | Should -Be 'fresh'
@@ -286,6 +293,10 @@ Describe 'Analytics: Modern UI' {
             $events.Name -join ',' | Should -Be 'uninstaller_completed,uninstaller_feedback_clicked'
             $events[0].Params.clean_uninstall | Should -Be 0
             $events[0].Params.install_scope | Should -Be 'current'
+            $events[0].Params.installer_version | Should -Be '1.0.0'
+            $events[0].Params.installer_commit_hash | Should -Be $script:installerCommit
+            $events[1].Params.installer_version | Should -Be '1.0.0'
+            $events[1].Params.installer_commit_hash | Should -Be $script:installerCommit
             $events[1].Params.feedback_checked | Should -Be 0
             $events[1].Params.clean_uninstall | Should -Be 0
             $events[1].Params.ui_mode | Should -Be 'modern'
@@ -431,6 +442,8 @@ Describe 'Analytics: Native UI and silent' {
             $events.Name -join ',' | Should -Be 'uninstaller_completed'
             $events[0].Params.ui_mode | Should -Be 'silent'
             $events[0].Params.clean_uninstall | Should -Be 0
+            $events[0].Params.installer_version | Should -Be '1.0.0'
+            $events[0].Params.installer_commit_hash | Should -Be $script:installerCommit
 
             Remove-Item -LiteralPath $record -Force
             $bad = New-TestTarget 'analytics-preflight'

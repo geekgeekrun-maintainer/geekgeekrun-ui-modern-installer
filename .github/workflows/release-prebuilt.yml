@@ -1,17 +1,13 @@
 name: Release prebuilt bundle
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag that receives nsis-modern-ui-prebuilt.zip'
-        required: true
-        type: string
-      ref:
-        description: 'Ref to build (use geekgeekrun for the product-ready skin)'
-        required: true
-        default: 'geekgeekrun'
-        type: string
+  push:
+    branches:
+      - 'releasing/ggr-installer-*'
+
+concurrency:
+  group: ggr-installer-release
+  cancel-in-progress: false
 
 jobs:
   build_prebuilt:
@@ -23,9 +19,26 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
-          submodules: recursive
           fetch-depth: 0
+          submodules: recursive
+
+      - name: Resolve installer release version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $branch = $env:GITHUB_REF_NAME
+          $m = [regex]::Match($branch, '^releasing/(ggr-installer-\d{14})$')
+          if (-not $m.Success) { throw "Unexpected release branch: $branch" }
+          $version = $m.Groups[1].Value
+          if (-not (Test-Path -LiteralPath 'installer-release.json')) {
+            throw 'installer-release.json is missing; create the release branch with scripts/release.ps1'
+          }
+          $release = Get-Content -LiteralPath 'installer-release.json' -Raw -Encoding utf8 | ConvertFrom-Json
+          if ($release.version -ne $version) {
+            throw "installer-release.json version '$($release.version)' does not match branch '$version'"
+          }
+          "INSTALLER_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Installer version: $version"
 
       - name: Download NSIS 3.13
         shell: pwsh
@@ -48,7 +61,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          & powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prebuild.ps1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\prebuild.ps1 -InstallerVersion $env:INSTALLER_VERSION
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload prebuilt artifact
@@ -58,18 +71,49 @@ jobs:
           path: prebuilt/nsis-modern-ui-prebuilt.zip
           overwrite: true
 
-      - name: Publish release asset
+      - name: Publish versioned release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $version = $env:INSTALLER_VERSION
           $asset = 'prebuilt/nsis-modern-ui-prebuilt.zip'
-          & gh release view $env:TAG_NAME --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -ne 0) {
-            & gh release create $env:TAG_NAME $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $env:TAG_NAME --notes 'Self-contained NSIS Modern UI prebuilt bundle.'
-          } else {
-            & gh release upload $env:TAG_NAME $asset --repo $env:GITHUB_REPOSITORY --clobber
-          }
+          & gh release view $version --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { throw "Release $version already exists" }
+          & gh release create $version $asset --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title $version --notes "Self-contained NSIS Modern UI prebuilt bundle $version."
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Move ggr-installer-latest marker tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $latest = 'ggr-installer-latest'
+          $version = $env:INSTALLER_VERSION
+          & git fetch --tags --force origin
+          if ($LASTEXITCODE) { throw 'git fetch --tags failed' }
+          $oldSha = (& git rev-parse -q --verify "refs/tags/$latest" 2>$null)
+          if ($LASTEXITCODE -eq 0 -and $oldSha) {
+            $oldVersions = @(& git tag --points-at $oldSha | Where-Object { $_ -match '^ggr-installer-\d{14}$' } | Sort-Object -Descending)
+            if ($oldVersions.Count -gt 0 -and $oldVersions[0] -gt $version) {
+              Write-Host "Existing marker version $($oldVersions[0]) is newer than $version; keeping $latest."
+              exit 0
+            }
+            & git push origin ":refs/tags/$latest"
+            if ($LASTEXITCODE) { throw "Failed to delete remote tag $latest" }
+            & git tag -d $latest | Out-Null
+          }
+          & git tag $latest $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw "git tag $latest failed" }
+          & git push origin "refs/tags/$latest"
+          if ($LASTEXITCODE) { throw "Failed to push tag $latest" }
+          Write-Host "$latest -> $version ($env:GITHUB_SHA)"
+
+      - name: Delete release branch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $branch = $env:GITHUB_REF_NAME
+          & git push origin ":refs/heads/$branch"
+          if ($LASTEXITCODE) { throw "Failed to delete release branch $branch" }
+          Write-Host "Deleted release branch: $branch"

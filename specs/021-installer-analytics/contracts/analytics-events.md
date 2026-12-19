@@ -18,6 +18,8 @@
       "params": {
         "app_version": "0.17.5",
         "app_build_hash": "50c291029ac809820f45cf4e9d78622bfd1e6488",
+        "installer_version": "ggr-installer-20261219194500",
+        "installer_commit_hash": "7898ec51bfc755f2d97344e101a29e51823fc294",
         "os_info": "Windows_NT | 10.0.28000 | x64",
         "t": 1794666115197,
         "session_id": "1794666115000",
@@ -47,6 +49,8 @@
 | `client_id` | string | `SHA-256(lowercase(trim(MachineGuid)))` 小写十六进制 | 与 `node-machine-id` 默认 `machineId()` 一致；位于请求体顶层，不在 `events[].params` 中 |
 | `app_version` | string | 产品配置的版本，即 `build-info.json.version` | 如 `0.17.5` |
 | `app_build_hash` | string | 产品配置的完整 `buildHash` | 完整 40 位 commit hash |
+| `installer_version` | string | 安装包发布版本：预编译发布包取 `prebuilt.json.installerVersion`；源码/演示构建回退 `PRODUCT_VERSION` | 如 `ggr-installer-20261219194500` |
+| `installer_commit_hash` | string | 安装器构建提交：预编译发布包取 `prebuilt.json.installerCommit` / `gitCommit`，源码构建取安装器仓库 git HEAD；无法取得时回退 `PRODUCT_COMMIT` | 完整 40 位 commit hash |
 | `os_info` | string | `${os.type()} \| ${os.release()} \| ${os.arch()}` | 如 `Windows_NT \| 10.0.28000 \| x64` |
 | `t` | number | 事件生成时的 Unix 毫秒时间戳 | 每个事件不同 |
 | `session_id` | string | 本次安装器/卸载器进程首次生成事件时的毫秒时间戳字符串 | 同一进程内所有事件共用，用来串联同一轮流程；与 App 的 `Analytics.ts` 生成方式一致 |
@@ -144,6 +148,8 @@
 - 生产路径不得创建 `.url`、`.lnk`、HTML 或任何临时上报文件；断网/超时直接丢弃。
 - 不上报用户名、安装路径、设备名、协议正文、邮箱、职位数据或任何用户输入内容；只上报本契约列出的
   版本、系统、流程与选择字段。
+- 安装程序与卸载程序的所有事件都携带 `installer_version` 与 `installer_commit_hash`，由安装包构建期
+  从预编译包元数据 / `installer-release.json` / 安装器仓库提交注入（插件契约 3.7.0 起）。
 - 安装路径（`$INSTDIR`、`install_dir`、用户选择的安装目录或其父目录）MUST NOT 出现在任何事件名、参数值
   或 `failure_reason` 中；失败原因只使用 §5 的固定枚举代码，不拼接路径或错误原文。
 - `api_secret` 与 `measurement_id` 由 CI 注入构建，不提交仓库、不打印到日志。
