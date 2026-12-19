@@ -135,26 +135,26 @@ Describe 'DuiInstaller 1.2.0 hook support' {
         $r.info | Should -Be 'ok'
     }
 
-    It 'calls finish_shown once the page is visible; the callback may re-enter the plug-in; busy defers closing' {
+    It 'calls finish_shown once; busy disables the finish page and the caption close stays disabled' {
         $r = Invoke-ContractNsi $script:ui -TimeoutSec 60 -Environment @{ DUI_AUTOMATION = '1'; HOOKUI_CASE = 'finish' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
             Find-UiaElement $w '回调中的对话框' -TimeoutSec 15 | Out-Null
             Invoke-UiaElement (Find-UiaElement $w '确定(O)')
-            # The finish page was already shown when the callback ran; it is disabled while busy.
+            # The finish page was already shown when the callback ran; its actions are disabled while busy.
             Test-UiaEnabled (Find-UiaElement $w '完成安装(F)' -TimeoutSec 5) | Should -BeFalse
-            Invoke-UiaElement (Find-UiaElement $w '关闭')                             # deferred
+            Test-UiaEnabled (Find-UiaElement $w '关闭') | Should -BeFalse
             Start-Sleep -Milliseconds 800
             $p.HasExited | Should -BeFalse
+            Wait-Until { Test-UiaEnabled (Find-UiaElement $w '完成安装(F)') } -TimeoutSec 20 -Message 'finish page usable'
+            Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
         }
         $r.shown | Should -Be '1'
         $r.cb_dialog | Should -Be 'ok'
         $r.cb_wait | Should -Be 'ok'
         $r.busy_done | Should -Be '1'
-        # The deferred close was applied after SetBusy 0; the X still reports "close" (specs/011).
-        # The X ignores the finish options (FR-003), so both flags come back unchecked.
-        $r.action | Should -Be 'close'
+        $r.action | Should -Be 'finish'
         $r.readme | Should -Be '0'
-        $r.website | Should -Be '0'
+        $r.website | Should -Be '1'
     }
 }

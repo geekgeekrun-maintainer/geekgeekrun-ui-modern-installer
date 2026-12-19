@@ -1,5 +1,5 @@
-# T078 (US4): close is disabled while installing (FR-004); minimise keeps installing; welcome close asks
-# and leaves no trace (FR-005).
+# T078 (US4): close is disabled while installing (FR-004) and on the finish/done pages; minimise keeps
+# installing; welcome close asks and leaves no trace (FR-005).
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.5.0' }
 
 BeforeAll {
@@ -66,7 +66,7 @@ Describe 'While installing' {
         Wait-Until { Find-UiaElement $script:w '完成安装(F)' -TimeoutSec 1 } -TimeoutSec 90 -Message 'finish page'
         [DuiTest.Win32]::IsIconic($h) | Should -BeTrue      # the finish page did not steal focus
         [void][DuiTest.Win32]::ShowWindow($h, 9)            # SW_RESTORE
-        Test-UiaEnabled (Find-UiaElement $script:w '关闭') | Should -BeTrue
+        Test-UiaEnabled (Find-UiaElement $script:w '关闭') | Should -BeFalse
         Invoke-UiaElement (Find-UiaElement $script:w '完成安装(F)')
         $script:p.WaitForExit(10000) | Should -BeTrue
         Join-Path $script:target 'abcd.exe' | Should -Exist

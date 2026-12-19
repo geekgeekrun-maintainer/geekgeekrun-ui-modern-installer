@@ -34,11 +34,11 @@ void FinishPage::Enter() {
         result_ = Result::Launch;  // primary action
         return true;
     });
-    // The caption's X means "exit", not "finish": specs/011-finish-close-exits. The finish options
-    // are ignored and no website / product is opened.
-    w_.SetCloseHandler([this] { result_ = Result::Closed; });  // FR-005 / FR-044
-    w_.SetCloseEnabled(true);
+    // The finish page can only be left through its explicit actions: the caption X, Esc, Alt+F4 and
+    // WM_CLOSE are disabled while the user chooses between "立刻启动" and "完成安装".
+    w_.SetCloseHandler(nullptr);
     w_.ShowPage(InstallerWindow::Page::Finish);
+    w_.SetCloseEnabled(false);
 }
 
 FinishPage::Result FinishPage::Run() {

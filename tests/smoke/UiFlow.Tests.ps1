@@ -4,6 +4,7 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'helpers\Smoke.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot 'helpers\Uia.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot 'helpers\Win32.psm1') -Force
     $script:installer = Get-TestInstaller
 }
 
@@ -65,12 +66,12 @@ Describe 'Install through the UI' {
     }
 }
 
-# specs/011-finish-close-exits
+# Finish page caption close is disabled; only the explicit finish actions leave the page.
 Describe 'Finish page close' {
     BeforeAll { $script:closeTarget = New-TestTarget 'ui-close' }
     AfterAll { Remove-TestInstall $script:closeTarget }
 
-    It 'exits without opening the checked options when the caption close button is used' {
+    It 'keeps the caption close button disabled and ignores WM_CLOSE until a finish action is used' {
         Remove-Item (Join-Path $env:TEMP 'abcd-finish-open.txt') -ErrorAction SilentlyContinue
         $p = Start-Installer $script:installer
         try {
@@ -80,11 +81,18 @@ Describe 'Finish page close' {
             Invoke-UiaElement (Find-UiaElement $w '开始安装(I)')
             Complete-Agreement $w
             Find-UiaElement $w '完成安装(F)' -TimeoutSec 60 | Should -Not -BeNullOrEmpty
+            Test-UiaEnabled (Find-UiaElement $w '关闭') | Should -BeFalse
+            $h = Wait-InstallerWindow -Process $p
+            [void][DuiTest.Win32]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)  # WM_CLOSE
+            Start-Sleep -Milliseconds 800
+            $p.HasExited | Should -BeFalse
+            Find-UiaElement $w '完成安装(F)' -TimeoutSec 2 | Should -Not -BeNullOrEmpty
             Get-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') | Should -BeTrue
-            Invoke-UiaElement (Find-UiaElement $w '关闭')
+            Set-UiaToggle (Find-UiaElement $w '访问项目主页 (W)') $false
+            Invoke-UiaElement (Find-UiaElement $w '完成安装(F)' -TimeoutSec 5)
             $p.WaitForExit(15000) | Should -BeTrue
             Join-Path $script:closeTarget 'abcd.exe' | Should -Exist
-            Join-Path $env:TEMP 'abcd-finish-open.txt' | Should -Not -Exist
+            (Get-Content (Join-Path $env:TEMP 'abcd-finish-open.txt')) -join ',' | Should -Be 'readme=0,website=0'
             @(Get-Process abcd -ErrorAction SilentlyContinue |
                 Where-Object { $_.Path -eq (Join-Path $script:closeTarget 'abcd.exe') }).Count | Should -Be 0
         } finally {

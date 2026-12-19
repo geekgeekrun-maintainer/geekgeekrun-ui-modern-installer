@@ -184,10 +184,12 @@ void DonePage::Enter() {
         closed_ = true;
         return true;
     });
-    w_.SetCloseHandler([this] { closed_ = true; });
-    w_.SetCloseEnabled(true);
+    // The done page can only be closed with its "关闭(C)" button / Enter; the caption X, Esc, Alt+F4 and
+    // WM_CLOSE stay disabled, as on the progress page.
+    w_.SetCloseHandler(nullptr);
     w_.SetCaptionTheme(true);  // done page now shares the light finish background
     w_.ShowPage(InstallerWindow::Page::Finish);
+    w_.SetCloseEnabled(false);
 }
 
 void DonePage::Run() { modal::Run([this] { return closed_; }); }

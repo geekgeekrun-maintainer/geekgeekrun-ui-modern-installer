@@ -102,13 +102,14 @@ Describe 'ShowFinish' {
         $r.website | Should -Be '1'
     }
 
-    It 'returns "close" for the caption close button (specs/011)' {
+    It 'keeps the caption close button disabled on the finish page' {
         $r = Invoke-ContractNsi $script:built -Environment @{ DUI_AUTOMATION = '1' } -Driver {
             param($p)
             $w = Get-InstallerWindowElement -Process $p
-            Invoke-UiaElement (Find-UiaElement $w '关闭')
+            Test-UiaEnabled (Find-UiaElement $w '关闭') | Should -BeFalse
+            Invoke-UiaElement (Find-UiaElement $w '完成安装(F)')
         }
-        $r.action | Should -Be 'close'
+        $r.action | Should -Be 'finish'
     }
 }
 

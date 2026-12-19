@@ -405,6 +405,25 @@ Describe 'Uninstall flow' {
         }
     }
 
+    It 'disables the caption close button on the done page and ignores WM_CLOSE' {
+        $p = Start-Uninstaller $script:target
+        try {
+            $w = Get-InstallerWindowElement -Process $p
+            Walk-ToProgress $w
+            Find-UiaElement $w '关闭(C)' -TimeoutSec 90 | Out-Null
+            Test-UiaEnabled (Find-UiaElement $w '关闭') | Should -BeFalse
+            $h = Wait-InstallerWindow -Process $p
+            [void][DuiTest.Win32]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)  # WM_CLOSE
+            Start-Sleep -Milliseconds 800
+            $p.HasExited | Should -BeFalse
+            Find-UiaElement $w '关闭(C)' -TimeoutSec 2 | Should -Not -BeNullOrEmpty
+            Invoke-UiaElement (Find-UiaElement $w '关闭(C)' -TimeoutSec 5)
+            $p.WaitForExit(10000) | Should -BeTrue
+        } finally {
+            if ($p -and -not $p.HasExited) { $p.Kill() }
+        }
+    }
+
     It 'auto-advances to the done page without a Next click' {
         $p = Start-Uninstaller $script:target
         $w = Get-InstallerWindowElement -Process $p
