@@ -85,15 +85,17 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
             Set-UiaToggle $boxes[0] $true
             Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议(D)')
             Wait-Closed $s
-            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)   # exit confirmation: stay
-            Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
+            # Declining closes the agreement and returns to the welcome page without an exit confirmation.
+            (Find-UiaElement $s.W '退出安装' -TimeoutSec 1 -Optional) | Should -BeNullOrEmpty
+            Find-UiaElement $s.W '开始安装(I)' -TimeoutSec 3 | Should -Not -BeNullOrEmpty
+            $s.P.HasExited | Should -BeFalse
             Test-Path $script:target | Should -BeFalse
 
             Reopen $s
             Get-UiaToggle (Get-AgreementCheckBoxes $s.A)[0] | Should -BeFalse   # FR-011: reset
             Invoke-UiaElement (Find-UiaElement $s.A '关闭对话框')
             Wait-Closed $s
-            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)
+            Find-UiaElement $s.W '开始安装(I)' -TimeoutSec 3 | Should -Not -BeNullOrEmpty
 
             Reopen $s
             $h = [IntPtr]$s.A.Current.NativeWindowHandle
@@ -101,8 +103,8 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
             [void][DuiTest.Win32]::PostMessage($h, 0x0100, [IntPtr]0x1B, [IntPtr]1)
             [void][DuiTest.Win32]::PostMessage($h, 0x0101, [IntPtr]0x1B, [IntPtr]0xC0000001)
             Wait-Closed $s
-            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)
             $s.P.HasExited | Should -BeFalse
+            Find-UiaElement $s.W '开始安装(I)' -TimeoutSec 3 | Should -Not -BeNullOrEmpty
             Test-Path $script:target | Should -BeFalse
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
@@ -121,7 +123,7 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
 
-    It 'Alt+D opens the exit confirmation; 否 keeps the welcome page' {
+    It 'Alt+D closes the agreement and keeps the welcome page' {
         Remove-TestInstall $script:target
         $s = Open-Agreement $script:target
         try {
@@ -129,9 +131,8 @@ Describe 'Agreement window (WebView2)' -Tag NonElevated {
             Import-Module (Join-Path $PSScriptRoot 'helpers\Win32.psm1') -Force
             [void][DuiTest.Win32]::PostMessage($h, 0x0104, [IntPtr][int][char]'D', [IntPtr]0)
             Wait-Closed $s
-            Find-UiaElement $s.W '退出安装' -TimeoutSec 5 | Should -Not -BeNullOrEmpty
-            Invoke-UiaElement (Find-UiaElement $s.W '否(N)')
-            Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
+            (Find-UiaElement $s.W '退出安装' -TimeoutSec 1 -Optional) | Should -BeNullOrEmpty
+            Find-UiaElement $s.W '开始安装(I)' -TimeoutSec 3 | Should -Not -BeNullOrEmpty
             Test-Path $script:target | Should -BeFalse
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }
     }
@@ -206,8 +207,7 @@ Describe 'Agreement window (IE fallback)' {
         try {
             Wait-Until { (Get-AgreementEngine $s.A) -eq 'ie' } -TimeoutSec 20 -Message 'IE page'
             Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议(D)')
-            Wait-Closed $s
-            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)   # exit confirmation: stay
+            Wait-Closed $s   # exit confirmation: stay
             Find-UiaElement $s.W '开始安装(I)' | Should -Not -BeNullOrEmpty
             Test-Path $script:target | Should -BeFalse
         } finally { if (-not $s.P.HasExited) { $s.P.Kill() } }

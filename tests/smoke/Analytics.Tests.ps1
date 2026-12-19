@@ -246,7 +246,7 @@ Describe 'Analytics: Modern UI' {
             Find-UiaElement $s.A '我不同意上方协议(D)' | Out-Null
             Invoke-UiaElement (Find-UiaElement $s.A '我不同意上方协议(D)')
             Wait-AgreementClosed $s.W
-            Invoke-UiaElement (Find-UiaElement $s.W '否(N)' -TimeoutSec 5)
+            (Find-UiaElement $s.W '退出安装' -TimeoutSec 1 -Optional) | Should -BeNullOrEmpty
             $events = @(Read-Events $record)
             @($events | Where-Object Name -eq 'installer_agreement_declined').Count | Should -Be 1
             @($events | Where-Object Name -eq 'installer_cancelled').Count | Should -Be 0

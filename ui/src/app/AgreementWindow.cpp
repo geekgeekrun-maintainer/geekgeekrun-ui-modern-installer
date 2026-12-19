@@ -285,6 +285,10 @@ void AgreementWindow::StartEngine(bool ie) {
     if (!pane_->Navigate(url_)) {
         pane_.reset();
         result_ = Result::Failed;
+    } else {
+        // IE normally fires DocumentComplete/NavigateError quickly for a local page; this timeout keeps a
+        // hung/never-completing control from leaving the agreement window stuck in the "not ready" state.
+        SetTimer(m_hWnd, kTimerWebView2, kWebView2TimeoutMs, nullptr);
     }
 }
 
@@ -430,11 +434,16 @@ LRESULT AgreementWindow::HandleCustomMessage(UINT uMsg, WPARAM wParam, LPARAM lP
         if (wParam == kTimerWebView2) {
             bHandled = TRUE;
             KillTimer(m_hWnd, kTimerWebView2);
-            if (!ready_ && !usingIe_) {
-                Log(L"agreement: WebView2 not ready after %u ms", kWebView2TimeoutMs);
-                pane_.reset();
-                TerminateOwnWebViewBrowsers();  // e.g. stuck behind its own error box
-                StartEngine(true);
+            if (!ready_) {
+                if (usingIe_) {
+                    Log(L"agreement: IE page not ready after %u ms", kWebView2TimeoutMs);
+                    result_ = Result::Failed;
+                } else {
+                    Log(L"agreement: WebView2 not ready after %u ms", kWebView2TimeoutMs);
+                    pane_.reset();
+                    TerminateOwnWebViewBrowsers();  // e.g. stuck behind its own error box
+                    StartEngine(true);
+                }
             }
             return 0;
         }

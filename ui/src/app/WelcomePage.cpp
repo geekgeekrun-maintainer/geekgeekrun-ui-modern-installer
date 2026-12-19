@@ -466,9 +466,8 @@ bool WelcomePage::AskAgreement() {
         ShowError(LangText(L"agreement.err"));  // FR-016: no way around the agreement
         return false;
     default:
-        // "I do not agree" / close / Esc / Alt+D: ask before cancelling the whole install (specs/014).
-        // "否" stays on the welcome page; "是" cancels the install without writing anything.
-        if (ConfirmExit()) result_ = Result::Cancel;
+        // "I do not agree" / close / Esc / Alt+D: close the agreement window and stay on the welcome page.
+        // The installer is not cancelled here; the user can try again or use the welcome window's close button.
         return false;
     }
 }

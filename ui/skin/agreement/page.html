@@ -116,8 +116,8 @@
     hideTimer = setTimeout(hideToast, 3000);
   }
 
-  // Called by the native "agree" button. 0: every clause is checked; otherwise the unchecked clauses are
-  // highlighted, the toast says how many, and the count is returned.
+  // Called by the native "agree" button. true: every clause is checked. false: the unchecked clauses are
+  // highlighted, the toast says how many, and the first one is scrolled into view.
   window.checkAgreement = function () {
     var list = clauses(), missing = 0, first = null;
     for (var i = 0; i < list.length; i++) {
@@ -128,7 +128,7 @@
       box.setAttribute('aria-invalid', 'true');
       if (!first) first = list[i];
     }
-    if (!missing) { hideToast(); return 0; }
+    if (!missing) { hideToast(); return true; }
     showToast(missing);
     // Only when the first unchecked clause is not fully visible (the title stays in view otherwise).
     var r = first.getBoundingClientRect();
@@ -137,7 +137,7 @@
       try { first.scrollIntoView({ block: 'center', behavior: motion ? 'smooth' : 'auto' }); }
       catch (e) { first.scrollIntoView(true); }
     }
-    return missing;
+    return false;
   };
 
   // Checking a highlighted clause clears its highlight; unchecking never highlights (only "agree" does).

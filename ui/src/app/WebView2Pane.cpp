@@ -140,8 +140,13 @@ public:
             return;
         }
         auto alive = alive_;
+        // Strict agreement-page contract: only literal boolean true accepts. Anything else (false, 0,
+        // "true", null, missing method, execution error) keeps the agreement open. When it returns false
+        // we count unchecked inputs in the DOM so the read-not-finished event still has unchecked_count.
         const HRESULT hr = webview_->ExecuteScript(
-            L"typeof window.checkAgreement === 'function' ? Number(window.checkAgreement()) : -1",
+            L"(function(){var r=window.checkAgreement();if(r===true)return 0;"
+            L"if(r===false){var c=document.querySelectorAll('input[type=checkbox]'),m=0;"
+            L"for(var i=0;i<c.length;i++){if(!c[i].checked)m++;}return m>0?m:-1;}return -1;})()",
             Callback<ICoreWebView2ExecuteScriptCompletedHandler>([alive, done](HRESULT r, LPCWSTR json) -> HRESULT {
                 if (*alive) done(SUCCEEDED(r) && json ? _wtoi(json) : -1);
                 return S_OK;

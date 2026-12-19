@@ -1,6 +1,7 @@
 // IE WebBrowser fallback for the agreement page (specs/004-agreement-dialog research R3): DuiLib's CWebBrowserUI,
 // forced into its ActiveX (IE) mode, with a handler that locks the browser down to our page.
 #include <exdisp.h>
+#include <mshtml.h>
 #include <mshtmhst.h>
 
 #include "app/Log.h"
@@ -73,10 +74,31 @@ public:
                 VARIANT result;
                 VariantInit(&result);
                 if (SUCCEEDED(CWebBrowserUI::InvokeMethod(window, const_cast<LPOLESTR>(L"checkAgreement"), &result, nullptr, 0))) {
-                    if (result.vt == VT_I4 || result.vt == VT_UI4) missing = static_cast<int>(result.lVal);
-                    else if (result.vt == VT_I2) missing = result.iVal;
-                    else if (result.vt == VT_R8) missing = static_cast<int>(result.dblVal);
-                    else if (result.vt == VT_BOOL) missing = result.boolVal == VARIANT_TRUE ? 0 : -1;
+                    // Strict page contract: only VT_BOOL true accepts; every other result keeps the dialog open.
+                    if (result.vt == VT_BOOL) {
+                        missing = result.boolVal == VARIANT_TRUE ? 0 : -1;
+                        if (missing < 0) {
+                            IHTMLWindow2* htmlWindow = nullptr;
+                            if (SUCCEEDED(window->QueryInterface(IID_PPV_ARGS(&htmlWindow))) && htmlWindow) {
+                                BSTR script = SysAllocString(
+                                    L"(function(){var c=document.querySelectorAll('input[type=checkbox]'),m=0;"
+                                    L"for(var i=0;i<c.length;i++){if(!c[i].checked)m++;}return m;})()");
+                                BSTR language = SysAllocString(L"JavaScript");
+                                VARIANT count;
+                                VariantInit(&count);
+                                if (SUCCEEDED(htmlWindow->execScript(script, language, &count))) {
+                                    if (count.vt == VT_I4 || count.vt == VT_UI4) missing = static_cast<int>(count.lVal);
+                                    else if (count.vt == VT_I2) missing = count.iVal;
+                                    else if (count.vt == VT_R8) missing = static_cast<int>(count.dblVal);
+                                    if (missing <= 0) missing = -1;  // false with no unchecked boxes: never accept
+                                }
+                                VariantClear(&count);
+                                SysFreeString(script);
+                                SysFreeString(language);
+                                htmlWindow->Release();
+                            }
+                        }
+                    }
                 }
                 VariantClear(&result);
                 window->Release();
