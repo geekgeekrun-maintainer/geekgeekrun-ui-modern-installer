@@ -253,23 +253,38 @@ void SendHttp(const std::wstring& body) {
 
 void Worker() {
     for (;;) {
-        std::wstring body;
-        {
-            std::unique_lock<std::mutex> lock(g_mu);
-            g_cv.wait(lock, [] { return g_stop || !g_queue.empty(); });
-            if (g_queue.empty()) {
-                if (g_stop) return;
-                continue;
+        try {
+            std::wstring body;
+            {
+                std::unique_lock<std::mutex> lock(g_mu);
+                g_cv.wait(lock, [] { return g_stop || !g_queue.empty(); });
+                if (g_queue.empty()) {
+                    if (g_stop) return;
+                    continue;
+                }
+                body = std::move(g_queue.front());
+                g_queue.pop_front();
+                g_inFlight = true;
             }
-            body = std::move(g_queue.front());
-            g_queue.pop_front();
-            g_inFlight = true;
-        }
-        SendHttp(body);
-        {
-            std::lock_guard<std::mutex> lock(g_mu);
-            g_inFlight = false;
-            if (g_queue.empty()) g_cv.notify_all();
+            try {
+                SendHttp(body);
+            } catch (...) {
+                // Network/WinHTTP failures are already return-code based; swallow any allocation failure too.
+            }
+            {
+                std::lock_guard<std::mutex> lock(g_mu);
+                g_inFlight = false;
+                if (g_queue.empty()) g_cv.notify_all();
+            }
+        } catch (...) {
+            // Never let an exception cross the worker-thread boundary (that would terminate the installer).
+            try {
+                std::lock_guard<std::mutex> lock(g_mu);
+                g_inFlight = false;
+                g_cv.notify_all();
+            } catch (...) {
+            }
+            return;
         }
     }
 }
@@ -316,88 +331,109 @@ std::wstring BuildBody(const std::wstring& name, const Params& params) {
 
 bool Init(const std::wstring& measurementId, const std::wstring& apiSecret, const std::wstring& appVersion,
           const std::wstring& appBuildHash, const std::wstring& installType, bool testHooks) {
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_enabled = false;
-    g_testHooks = testHooks;
-    if (measurementId.empty() || apiSecret.empty()) return false;
-    const std::wstring clientId = ClientId();
-    if (clientId.empty()) return false;
-    g_measurementId = measurementId;
-    g_apiSecret = apiSecret;
-    g_appVersion = appVersion;
-    g_appBuildHash = appBuildHash;
-    g_installType = installType;
-    g_clientId = clientId;
-    const long long now = NowMs();
-    g_sessionId = std::to_wstring(now);
-    g_osInfo = OsInfo();
-    g_processTick = GetTickCount64();
-    g_installStartedTick = g_processTick;
-    g_enabled = true;
-    return true;
+    try {
+        std::lock_guard<std::mutex> lock(g_mu);
+        g_enabled = false;
+        g_testHooks = testHooks;
+        if (measurementId.empty() || apiSecret.empty()) return false;
+        const std::wstring clientId = ClientId();
+        if (clientId.empty()) return false;
+        g_measurementId = measurementId;
+        g_apiSecret = apiSecret;
+        g_appVersion = appVersion;
+        g_appBuildHash = appBuildHash;
+        g_installType = installType;
+        g_clientId = clientId;
+        const long long now = NowMs();
+        g_sessionId = std::to_wstring(now);
+        g_osInfo = OsInfo();
+        g_processTick = GetTickCount64();
+        g_installStartedTick = g_processTick;
+        g_enabled = true;
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
 void SetMode(const std::wstring& mode) {
     if (mode != L"modern" && mode != L"native" && mode != L"silent") return;
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_mode = mode;
+    try {
+        std::lock_guard<std::mutex> lock(g_mu);
+        g_mode = mode;
+    } catch (...) {
+    }
 }
 
 bool Track(const std::wstring& name, const Params& params) {
-    std::lock_guard<std::mutex> lock(g_mu);
-    if (!g_enabled || !AllowedEvent(name)) return false;
-    std::wstring body = BuildBody(name, params);
-    if (body.empty()) return false;
-    if (g_testHooks) {
-        wchar_t record[MAX_PATH * 4] = {};
-        if (GetEnvironmentVariableW(L"DUI_GTAG_RECORD", record, _countof(record)) > 0) {
-            return AppendRecord(record, body);
+    try {
+        std::lock_guard<std::mutex> lock(g_mu);
+        if (!g_enabled || !AllowedEvent(name)) return false;
+        std::wstring body = BuildBody(name, params);
+        if (body.empty()) return false;
+        if (g_testHooks) {
+            wchar_t record[MAX_PATH * 4] = {};
+            if (GetEnvironmentVariableW(L"DUI_GTAG_RECORD", record, _countof(record)) > 0) {
+                return AppendRecord(record, body);
+            }
         }
+        if (g_queue.size() >= 32) return false;
+        g_queue.push_back(std::move(body));
+        if (!g_worker.joinable()) {
+            g_stop = false;
+            g_worker = std::thread(Worker);
+        }
+        g_cv.notify_one();
+        return true;
+    } catch (...) {
+        return false;
     }
-    if (g_queue.size() >= 32) return false;
-    g_queue.push_back(std::move(body));
-    if (!g_worker.joinable()) {
-        g_stop = false;
-        g_worker = std::thread(Worker);
-    }
-    g_cv.notify_one();
-    return true;
 }
 
 bool TrackKv(const std::wstring& name, const std::wstring& kv) {
-    Params params;
-    size_t pos = 0;
-    while (pos < kv.size()) {
-        size_t end = kv.find(L';', pos);
-        if (end == std::wstring::npos) end = kv.size();
-        const std::wstring part = kv.substr(pos, end - pos);
-        if (!part.empty()) {
-            const size_t eq = part.find(L'=');
-            if (eq == std::wstring::npos || eq == 0) return false;
-            params.emplace_back(part.substr(0, eq), part.substr(eq + 1));
+    try {
+        Params params;
+        size_t pos = 0;
+        while (pos < kv.size()) {
+            size_t end = kv.find(L';', pos);
+            if (end == std::wstring::npos) end = kv.size();
+            const std::wstring part = kv.substr(pos, end - pos);
+            if (!part.empty()) {
+                const size_t eq = part.find(L'=');
+                if (eq == std::wstring::npos || eq == 0) return false;
+                params.emplace_back(part.substr(0, eq), part.substr(eq + 1));
+            }
+            pos = end + 1;
         }
-        pos = end + 1;
+        return Track(name, params);
+    } catch (...) {
+        return false;
     }
-    return Track(name, params);
 }
 
 void Flush(int timeoutMs) {
-    std::unique_lock<std::mutex> lock(g_mu);
-    if (!g_enabled || !g_worker.joinable()) return;
-    if (timeoutMs < 0) timeoutMs = 0;
-    g_cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
-                  [] { return g_queue.empty() && !g_inFlight; });
+    try {
+        std::unique_lock<std::mutex> lock(g_mu);
+        if (!g_enabled || !g_worker.joinable()) return;
+        if (timeoutMs < 0) timeoutMs = 0;
+        g_cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                      [] { return g_queue.empty() && !g_inFlight; });
+    } catch (...) {
+    }
 }
 
 void Shutdown() {
-    {
-        std::lock_guard<std::mutex> lock(g_mu);
-        g_enabled = false;
-        g_stop = true;
-        g_queue.clear();
+    try {
+        {
+            std::lock_guard<std::mutex> lock(g_mu);
+            g_enabled = false;
+            g_stop = true;
+            g_queue.clear();
+        }
+        g_cv.notify_all();
+        if (g_worker.joinable()) g_worker.join();
+    } catch (...) {
     }
-    g_cv.notify_all();
-    if (g_worker.joinable()) g_worker.join();
 }
 
 }  // namespace dui::analytics

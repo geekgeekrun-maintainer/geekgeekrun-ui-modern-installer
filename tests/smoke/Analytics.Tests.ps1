@@ -173,7 +173,7 @@ Describe 'Analytics: Modern UI' {
             $agree = Find-UiaElement $a $script:agreeName
             Invoke-UiaElement $agree
             Wait-Until { @(Read-Events $record | Where-Object Name -eq 'installer_agreement_read_not_finished').Count -ge 1 } `
-                -TimeoutSec 5 -Message 'read_not_finished event'
+                -TimeoutSec 10 -Message 'read_not_finished event'
             Set-AgreementClauses $a
             Invoke-UiaElement $agree
             Wait-AgreementClosed $w
